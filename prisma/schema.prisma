@@ -998,6 +998,16 @@ model P2PCapacity {
   manualPaymentClp    Decimal?  @db.Decimal(18, 2)
   manualPaymentsClp   Decimal?  @db.Decimal(18, 2)
   manualPayments      Json?
+  // Ultima foto del motor de Capacity (lib/p2p-capacity-engine.ts) para un
+  // capacity TODAVIA activo -- no es un valor autoritativo (eso solo existe
+  // en los campos final* de un capacity ya "finished"), es solo una pista
+  // barata para que el precio del bot no siga leyendo un capacity que el
+  // motor ya vio en $0 pero que todavia no termino de voltearse a
+  // "finished" (hay un candado que a veces hace esperar una vuelta mas, ver
+  // AGENTS.md). Se actualiza cada vez que el motor corre para CUALQUIER
+  // capacity activo, no solo los que se cierran.
+  livePendingClp      Decimal?  @db.Decimal(18, 2)
+  liveComputedAt      DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

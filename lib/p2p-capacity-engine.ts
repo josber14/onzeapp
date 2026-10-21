@@ -243,6 +243,28 @@ async function processTenantCapacityEngineLocked(tenantId: number) {
     }
   }
 
+  // Pedido explícito del usuario (oct 2026): mientras un capacity espera su
+  // turno para voltearse a "finished" (candado ocupado, o recién se detectó
+  // la venta que lo llenó), el precio del bot (getActiveCapacity en
+  // engine.ts) no debe seguir leyéndolo como si todavía tuviera saldo. Guardar
+  // acá el `pendingClp` fresco de CADA capacity activo (se cierre o no en
+  // esta misma corrida) le da al bot una pista barata para saltarlo sin tener
+  // que repetir este cálculo completo en cada ciclo de precio -- no es un
+  // valor autoritativo, es solo la última foto de este motor.
+  const justFinishedIds = new Set(authoritative ? toFinish.map((c) => c.id) : []);
+  const stillActive = result.capacities.filter((c) => c.status === "active" && !justFinishedIds.has(c.id));
+  if (stillActive.length) {
+    const now = new Date();
+    await Promise.all(
+      stillActive.map((cap) =>
+        prisma.p2PCapacity.updateMany({
+          where: { id: cap.id, tenantId, status: "active" },
+          data: { livePendingClp: cap.pendingClp, liveComputedAt: now },
+        })
+      )
+    );
+  }
+
   return {
     tenantId,
     authoritative,

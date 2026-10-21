@@ -2723,13 +2723,22 @@ function addP2PBotStyles(){
     if(!config) return;
   }
 
+  // Un capacity activo puede quedar con livePendingClp <= 1 (el motor de
+  // Capacity ya lo vio en $0) un ratico antes de voltearse a "finished" de
+  // verdad -- mientras tanto no debe seguir siendo la fuente del precio. Ver
+  // el mismo criterio del lado del servidor en getActiveCapacity()
+  // (lib/p2p-bot/engine.ts).
+  function isCapacityExhausted(c){
+    return c.livePendingClp != null && Number(c.livePendingClp) <= 1;
+  }
+
   function getActiveCapacityBuyPrice(){
     const cache = window.__p2pCapacityCache;
     if(cache && Array.isArray(cache)){
       const sorted = cache.slice().sort(function(a,b){
         return new Date(a.createdAt || a.date || 0).getTime() - new Date(b.createdAt || b.date || 0).getTime();
       });
-      const active = sorted.find(c => c.buyPrice && c.status !== "finished" && c.status !== "_capital");
+      const active = sorted.find(c => c.buyPrice && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c));
       if(active?.buyPrice) return Number(active.buyPrice);
     }
     return null;
@@ -2740,7 +2749,7 @@ function addP2PBotStyles(){
     var sorted = arr.slice().sort(function(a,b){
       return new Date(a.createdAt || a.date || 0).getTime() - new Date(b.createdAt || b.date || 0).getTime();
     });
-    return sorted.find(function(c){ return c.buyPrice && c.status !== "finished" && c.status !== "_capital"; }) || null;
+    return sorted.find(function(c){ return c.buyPrice && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c); }) || null;
   }
 
   function renderBotLogs(logs){

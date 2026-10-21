@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { computeFreshCapacityFifoResult, claimCapacityEngineLock, releaseCapacityEngineLock } from "@/lib/p2p-capacity-engine";
+import type { FifoCapacityResult } from "@/lib/p2p-capacity-fifo";
 
 export const dynamic = "force-dynamic";
 
@@ -205,6 +206,11 @@ export async function GET(req: NextRequest) {
       manualPaymentClp: it.manualPaymentClp !== null ? Number(it.manualPaymentClp) : null,
       manualPaymentsClp: it.manualPaymentsClp !== null ? Number(it.manualPaymentsClp) : null,
       manualPayments: it.manualPayments || [],
+      // Ver AGENTS.md / lib/p2p-capacity-engine.ts -- pista barata (no
+      // autoritativa) de si este capacity activo ya quedó en $0 según la
+      // última corrida del motor, aunque el status todavía no se haya
+      // volteado a "finished".
+      livePendingClp: it.livePendingClp !== null ? Number(it.livePendingClp) : null,
       createdAt: it.createdAt.toISOString(),
     };
   });
@@ -368,6 +374,10 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Detalle fresco calculado por EL SERVIDOR para este capacity -- solo se
+  // llena cuando este POST va a finalizar el capacity a mano (ver más abajo).
+  let freshCapForWrite: FifoCapacityResult | null = null;
+
   try {
     if (isNewFinish && manualAction) {
       try {
@@ -387,6 +397,19 @@ export async function POST(req: NextRequest) {
               { status: 409 }
             );
           }
+          // Bug real confirmado en vivo (oct 2026, plata real afectada,
+          // tenant 1, $950.000 contados dos veces): esta validación solo
+          // compara el TOTAL (claimedReceived vs realReceived) -- un capacity
+          // grande con muchas ventas puede alcanzar el MISMO total sumando un
+          // combo de órdenes distinto al que el servidor acaba de calcular
+          // (ej. porque OTRO capacity se cerró segundos antes y ya bloqueó
+          // alguna de las órdenes que esta pantalla todavía creía libres). El
+          // total pasa la validación, pero el DETALLE (finalSaleParts) que se
+          // guardaba era el que mandó el navegador -- repitiendo órdenes ya
+          // usadas en otro capacity. Ahora se guarda SIEMPRE el detalle que
+          // el servidor acaba de calcular fresco (freshCap), nunca el del
+          // navegador -- el total ya se validó arriba, así que coinciden.
+          freshCapForWrite = freshCap;
         }
       } catch (e: any) {
         console.warn("[P2P POST] Error validando Completar saldo contra el servidor:", e?.message);
@@ -404,12 +427,17 @@ export async function POST(req: NextRequest) {
       date: String(item.date || ""),
       status: incomingStatus,
       finishedAt: item.finishedAt ? new Date(item.finishedAt) : null,
-      finalSoldUsdt: item.finalSoldUsdt !== undefined && item.finalSoldUsdt !== null ? Number(item.finalSoldUsdt) : null,
-      finalClpReceived: item.finalClpReceived !== undefined && item.finalClpReceived !== null ? Number(item.finalClpReceived) : null,
-      finalCommissionUsdt: item.finalCommissionUsdt !== undefined && item.finalCommissionUsdt !== null ? Number(item.finalCommissionUsdt) : null,
-      finalCommissionClp: item.finalCommissionClp !== undefined && item.finalCommissionClp !== null ? Number(item.finalCommissionClp) : null,
-      finalSaleParts: (item.finalSaleParts && Array.isArray(item.finalSaleParts) ? item.finalSaleParts : null)
-        || (item.saleParts && Array.isArray(item.saleParts) ? item.saleParts : null),
+      finalSoldUsdt: freshCapForWrite ? freshCapForWrite.usedUsdt
+        : (item.finalSoldUsdt !== undefined && item.finalSoldUsdt !== null ? Number(item.finalSoldUsdt) : null),
+      finalClpReceived: freshCapForWrite ? freshCapForWrite.clpReceived
+        : (item.finalClpReceived !== undefined && item.finalClpReceived !== null ? Number(item.finalClpReceived) : null),
+      finalCommissionUsdt: freshCapForWrite ? freshCapForWrite.commissionUsdt
+        : (item.finalCommissionUsdt !== undefined && item.finalCommissionUsdt !== null ? Number(item.finalCommissionUsdt) : null),
+      finalCommissionClp: freshCapForWrite ? freshCapForWrite.commissionClp
+        : (item.finalCommissionClp !== undefined && item.finalCommissionClp !== null ? Number(item.finalCommissionClp) : null),
+      finalSaleParts: freshCapForWrite ? (freshCapForWrite.saleParts as any)
+        : ((item.finalSaleParts && Array.isArray(item.finalSaleParts) ? item.finalSaleParts : null)
+          || (item.saleParts && Array.isArray(item.saleParts) ? item.saleParts : null)),
       manualPaymentClp: item.manualPaymentClp !== undefined && item.manualPaymentClp !== null ? Number(item.manualPaymentClp) : null,
       manualPaymentsClp: item.manualPaymentsClp !== undefined && item.manualPaymentsClp !== null ? Number(item.manualPaymentsClp) : null,
       manualPayments: Array.isArray(item.manualPayments) ? item.manualPayments : null,

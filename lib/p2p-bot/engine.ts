@@ -762,12 +762,26 @@ function normalizeBinanceAd(ad: any): any {
   };
 }
 
+// Pedido explícito del usuario (oct 2026): un capacity puede quedarse
+// "active" un ratico después de que el motor de Capacity ya lo vio en $0 de
+// saldo (candado ocupado, o la vuelta todavía no corrió) -- mientras tanto,
+// el precio del bot no debe seguir usando SU buyPrice. `livePendingClp` es
+// la última foto que ese motor dejó (ver processTenantCapacityEngineLocked
+// en p2p-capacity-engine.ts); si ya está en $0 o menos, se salta al próximo
+// capacity activo aunque el status en Neon todavía no se haya volteado a
+// "finished". Si nunca corrió el motor para este capacity (livePendingClp
+// null, ej. recién creado), se usa igual -- mismo comportamiento de siempre.
 async function getActiveCapacity(prisma: any, tenantId: number) {
-  const cap = await prisma.p2PCapacity.findFirst({
+  const candidates = await prisma.p2PCapacity.findMany({
     where: { tenantId, status: "active", finishedAt: null },
     orderBy: { createdAt: "asc" },
+    take: 5,
   });
-  return cap;
+  for (const cap of candidates) {
+    const exhausted = cap.livePendingClp != null && Number(cap.livePendingClp) <= 1;
+    if (!exhausted) return cap;
+  }
+  return candidates[0] ?? null;
 }
 
 async function fetchMyBinanceAds(client: BinanceP2PClient): Promise<any[]> {
