@@ -47,10 +47,33 @@ export function binanceApiBase(): string {
   return proxyEnabled ? PROXY_URL! : "https://api.binance.com";
 }
 
+// Ninguna llamada acá tenía límite de tiempo propio -- si una conexión del
+// pool queda "pegada" (socket viejo que el otro lado cerró en silencio, sin
+// avisar), la llamada se queda esperando una respuesta que nunca llega hasta
+// que Vercel mata la función entera a los 300s (confirmado en vivo: el botón
+// "Cerrar ciclo" se colgaba exactamente así). Con este timeout, una conexión
+// muerta falla rápido en vez de colgar la función completa.
+const DEFAULT_TIMEOUT_MS = 20000;
+
+async function doFetch(url: string, opts: RequestInit): Promise<Response> {
+  const signal = opts.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+  if (!proxyEnabled) return fetch(url, { ...opts, signal });
+  return undiciFetch(url, { ...(opts as any), dispatcher: getProxyAgent(), signal }) as unknown as Promise<Response>;
+}
+
 // Reemplazo de `fetch` para llamadas AUTENTICADAS a Binance -- cuando hay
 // proxy configurado, fuerza la conexión TLS a validar contra el cert
 // autofirmado del droplet en vez del cert público que tendría api.binance.com.
 export async function binanceFetch(url: string, opts: RequestInit = {}): Promise<Response> {
-  if (!proxyEnabled) return fetch(url, opts);
-  return undiciFetch(url, { ...(opts as any), dispatcher: getProxyAgent() }) as unknown as Promise<Response>;
+  try {
+    return await doFetch(url, opts);
+  } catch (err: any) {
+    // Reintento único: si el primer intento murió por timeout (conexión
+    // pegada), uno nuevo casi siempre toma un socket distinto y sano del
+    // pool -- evita que una sola conexión muerta tumbe la operación entera.
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      return await doFetch(url, opts);
+    }
+    throw err;
+  }
 }
