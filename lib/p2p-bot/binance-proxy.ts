@@ -65,14 +65,32 @@ async function doFetch(url: string, opts: RequestInit): Promise<Response> {
 // proxy configurado, fuerza la conexión TLS a validar contra el cert
 // autofirmado del droplet en vez del cert público que tendría api.binance.com.
 export async function binanceFetch(url: string, opts: RequestInit = {}): Promise<Response> {
+  // Diagnóstico temporal (oct 2026): el timeout de arriba no evitó un
+  // colgón de 300s que sigue reproduciéndose -- esto deja ver en los logs
+  // de Vercel si la llamada en sí nunca vuelve (ninguna línea "fin") o si
+  // vuelve rápido y el colgón está en otra parte del request.
+  const tag = url.split("/sapi/v1/")[1]?.split("?")[0] || url;
+  const t0 = Date.now();
+  console.log(`[binanceFetch] inicio ${tag}`);
   try {
-    return await doFetch(url, opts);
+    const res = await doFetch(url, opts);
+    console.log(`[binanceFetch] fin ${tag} (${Date.now() - t0}ms) status=${res.status}`);
+    return res;
   } catch (err: any) {
+    console.log(`[binanceFetch] error ${tag} (${Date.now() - t0}ms) name=${err?.name} msg=${err?.message}`);
     // Reintento único: si el primer intento murió por timeout (conexión
     // pegada), uno nuevo casi siempre toma un socket distinto y sano del
     // pool -- evita que una sola conexión muerta tumbe la operación entera.
     if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-      return await doFetch(url, opts);
+      const t1 = Date.now();
+      try {
+        const res = await doFetch(url, opts);
+        console.log(`[binanceFetch] fin(retry) ${tag} (${Date.now() - t1}ms) status=${res.status}`);
+        return res;
+      } catch (err2: any) {
+        console.log(`[binanceFetch] error(retry) ${tag} (${Date.now() - t1}ms) name=${err2?.name} msg=${err2?.message}`);
+        throw err2;
+      }
     }
     throw err;
   }

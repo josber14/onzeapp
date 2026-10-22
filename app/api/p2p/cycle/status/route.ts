@@ -31,10 +31,18 @@ export async function GET(req: NextRequest) {
     // puramente de base de datos, rápido.
     const historyOnly = searchParams.get("historyOnly") === "1";
 
+    // Diagnóstico temporal (oct 2026): este endpoint se cuelga 300s de vez
+    // en cuando -- estos logs marcan cuándo entra/sale de cada paso para
+    // ver en Vercel exactamente cuál nunca vuelve la próxima vez que pase.
+    const diagTag = `${exchange}/${label}/${side}`;
+    const diagT0 = Date.now();
+    console.log(`[cycle/status] inicio ${diagTag}`);
+
     const active = historyOnly ? null : await prisma.p2PCycle.findFirst({
       where: { tenantId: session.tenantId, exchange, label, side, status: "active" },
       include: { manualSales: true },
     });
+    console.log(`[cycle/status] findFirst activo ${diagTag} (${Date.now() - diagT0}ms)`);
 
     // Mientras el ciclo está activo, totalUsdt/totalBinanceClp en la DB siguen
     // en 0 (solo se calculan de verdad al cerrar) — se calculan en vivo acá
@@ -59,12 +67,15 @@ export async function GET(req: NextRequest) {
             where: { tenantId: session.tenantId, isActive: true, label },
             orderBy: { id: "asc" },
           });
+          console.log(`[cycle/status] creds binance ${diagTag} (${Date.now() - diagT0}ms) found=${!!creds}`);
           if (creds) {
             const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
             stats = await computeCycleOrderStats(client, startMs, undefined, [], side);
+            console.log(`[cycle/status] computeCycleOrderStats ${diagTag} (${Date.now() - diagT0}ms)`);
           }
         } else {
           stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, undefined, side);
+          console.log(`[cycle/status] computeLocalCycleStats ${diagTag} (${Date.now() - diagT0}ms)`);
         }
         if (stats) {
           // Botón "Sacar del ciclo" (ago 2026): las ventas apartadas SIN
@@ -100,13 +111,18 @@ export async function GET(req: NextRequest) {
           setAsideCount = visibleUnclaimed.length;
           setAsideTotalClp = visibleUnclaimed.reduce((sum: number, o: any) => sum + Math.round(Number(o.totalPrice) || 0), 0);
         }
-      } catch (e) {
+        console.log(`[cycle/status] bloque stats OK ${diagTag} (${Date.now() - diagT0}ms)`);
+      } catch (e: any) {
         // si falla la consulta en vivo, se muestra lo que haya guardado (0) en vez de romper el status
+        console.log(`[cycle/status] bloque stats ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
       }
 
       try {
         production = await computeCycleProductionStats(prisma, session.tenantId, exchange, label, startMs);
-      } catch (e) {}
+        console.log(`[cycle/status] production OK ${diagTag} (${Date.now() - diagT0}ms)`);
+      } catch (e: any) {
+        console.log(`[cycle/status] production ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
+      }
 
       // Ganancia estimada: costo de la capacity activa AHORA MISMO (no la
       // histórica del inicio del ciclo, que no queda registrada) — se marca
@@ -124,7 +140,10 @@ export async function GET(req: NextRequest) {
           // Mismo estimado, convertido a USDT con el costo de referencia usado arriba.
           profitEstimateUsdt = profitEstimate / costPriceUsed;
         }
-      } catch (e) {}
+        console.log(`[cycle/status] activeCap OK ${diagTag} (${Date.now() - diagT0}ms)`);
+      } catch (e: any) {
+        console.log(`[cycle/status] activeCap ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
+      }
     }
 
     const recent = await prisma.p2PCycle.findMany({
@@ -133,6 +152,7 @@ export async function GET(req: NextRequest) {
       take: 100,
       include: { manualSales: true },
     });
+    console.log(`[cycle/status] recent OK ${diagTag} (${Date.now() - diagT0}ms)`);
 
     // displayNumber ya viene guardado en cada ciclo desde que se crea (ver
     // start/route.ts) -- antes acá se traían TODOS los ciclos históricos de
