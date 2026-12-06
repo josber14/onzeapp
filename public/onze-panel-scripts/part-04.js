@@ -5877,12 +5877,30 @@ function addP2PBotStyles(){
     // aplica a Venta (Compra se queda igual que antes, sin esta opción).
     let extraCheckboxesHtml = "";
     if (side === "SELL") {
-      const candidates = ["binance", "bybit", "okx"].filter(ex => ex !== currentExchange);
-      const checks = await Promise.all(candidates.map(async (ex) => {
-        // Bybit/OKX son cuentas únicas fijas (sin ONZE/ZINPLE, ver engine.ts
-        // y combined-totals/route.ts) -- su ciclo siempre vive bajo el label
-        // "ONZE", sin importar qué pestaña de Binance esté activa.
-        const exLabel = ex === "binance" ? lbl : "ONZE";
+      // Bug real confirmado en vivo (dic 2026, plata real afectada): acá
+      // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
+      // ONZE/ZINPLE que esté seleccionada EN ESE MOMENTO en la UI -- una
+      // variable sin relación con cuál exchange se está cerrando). Si el
+      // usuario cerraba el ciclo desde OKX/Bybit mientras la pestaña de
+      // Binance había quedado en "ONZE" (el default), y la venta real
+      // estaba corriendo en el ciclo de Binance "ZINPLE", esa plata real
+      // nunca aparecía como opción para cerrar junto -- quedaba huérfana en
+      // un ciclo activo sin que el usuario se enterara. Binance sí tiene 2
+      // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS,
+      // no una sola a ciegas. Bybit/OKX siguen siendo cuentas únicas fijas
+      // (sin ONZE/ZINPLE, ver combined-totals/route.ts), su ciclo vive
+      // siempre bajo el label "ONZE".
+      const candidates = [];
+      ["binance", "bybit", "okx"].forEach(ex => {
+        if (ex === currentExchange) return;
+        if (ex === "binance") {
+          candidates.push({ exchange: "binance", label: "ONZE" });
+          candidates.push({ exchange: "binance", label: "ZINPLE" });
+        } else {
+          candidates.push({ exchange: ex, label: "ONZE" });
+        }
+      });
+      const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
         try{
           const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
           const d = await r.json();
