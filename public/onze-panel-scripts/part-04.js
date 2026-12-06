@@ -1436,10 +1436,28 @@ function addP2PBotStyles(){
     window.botLoadAds();
   };
 
+  // Bug real confirmado en vivo (dic 2026, "Anuncios Okx" mostraba el
+  // anuncio de Binance): botAdsList es el MISMO contenedor compartido entre
+  // Binance y OKX (Bybit tiene el suyo aparte, ver botLoadBybitSimpleAd) --
+  // cambiar de pestaña rápido (ej. Binance -> OKX) dispara 2 fetch()
+  // seguidos, pero NADA garantizaba que respondieran en el mismo orden en
+  // que se pidieron. El de Binance hace una llamada en vivo a la API real
+  // de Binance (lenta, 1-2s+); el de OKX, al no tener ads en la base, es
+  // casi instantáneo -- así que el de OKX terminaba primero, pintaba bien
+  // "Sin anuncios disponibles", y SEGUNDOS después la respuesta vieja de
+  // Binance (que seguía en vuelo desde antes de cambiar de pestaña) llegaba
+  // y pisaba el contenedor con el anuncio de Binance, aunque el usuario ya
+  // estuviera mirando OKX. Este contador de "pedido más reciente" hace que
+  // una respuesta vieja nunca pueda pisar a una más nueva: si ya se lanzó
+  // otro botLoadAds() después de este, esta respuesta se descarta en vez de
+  // pintarse.
+  window.__botAdsLoadSeq = window.__botAdsLoadSeq || 0;
+
   window.botLoadAds = async function(){
+    const mySeq = ++window.__botAdsLoadSeq;
     const container = document.getElementById("botAdsList");
     if(botSelectedExchange === "bybit"){
-      await botLoadBybitSimpleAd();
+      await botLoadBybitSimpleAd(mySeq);
       return;
     }
     if(!container) return;
@@ -1447,6 +1465,7 @@ function addP2PBotStyles(){
       var labelParam = (typeof botActiveLabel !== 'undefined' && botActiveLabel) ? '&label=' + encodeURIComponent(botActiveLabel) : '';
       const r = await fetch("/api/p2p/bot/ads?exchange=" + botSelectedExchange + labelParam, { credentials:"include" });
       const d = await r.json();
+      if(mySeq !== window.__botAdsLoadSeq) return; // respuesta vieja -- ya se pidió otra después, se descarta
       if(d?.ok && Array.isArray(d.ads)){
         console.log("[botLoadAds] ads:", d.ads.map(function(a){ return { id: a.id, adId: a.adId, botEnabled: a.botEnabled, price: a.price, status: a.status, priceSource: a.botPriceSource }; }));
       }
@@ -1480,13 +1499,17 @@ function addP2PBotStyles(){
     }catch(e){ console.warn("[P2P Bot] botLoadAds error:", e); }
   };
 
-  async function botLoadBybitSimpleAd(){
+  async function botLoadBybitSimpleAd(mySeq){
+    // mySeq: ver el comentario junto a __botAdsLoadSeq en botLoadAds -- si
+    // nadie lo pasó (llamada directa, no vía botLoadAds), se reserva uno acá.
+    if(mySeq === undefined) mySeq = ++window.__botAdsLoadSeq;
     const content = document.getElementById("botBybitAdContent");
     if(!content) return;
     try{
       var labelParam = (typeof botActiveLabel !== 'undefined' && botActiveLabel) ? '&label=' + encodeURIComponent(botActiveLabel) : '';
       const r = await fetch("/api/p2p/bot/ads?exchange=bybit" + labelParam, { credentials:"include" });
       const d = await r.json();
+      if(mySeq !== window.__botAdsLoadSeq) return; // respuesta vieja -- ya se pidió otra después, se descarta
       if(!d?.ok || !d?.ads?.length){
         content.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Sin anuncio</div>';
         return;
