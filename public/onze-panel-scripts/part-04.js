@@ -5907,11 +5907,22 @@ function addP2PBotStyles(){
           return (d?.ok && d?.active) ? { exchange: ex, label: exLabel, cycle: d.active } : null;
         }catch(e){ return null; }
       }));
-      const active = checks.filter(Boolean);
-      if (active.length) {
-        const rows = active.map(a => {
+      // Pedido explícito del usuario (dic 2026): una cuenta con ciclo activo
+      // pero en $0 (ej. Binance·ONZE, sin credenciales activas hace meses,
+      // nunca va a acumular nada) es puro ruido en esta lista -- no aporta
+      // nada marcarla para cerrar junto. Se filtra acá, DESPUÉS de calcular
+      // el monto real de cada una (nunca antes de chequear status.active --
+      // seguimos necesitando saber si existe para no ocultar una que sí
+      // tenga plata real en $0 por casualidad... pero $0 real tampoco
+      // cambia nada al cerrarla, así que no hay pérdida de información).
+      const activeWithClp = checks.filter(Boolean).map(a => ({
+        ...a,
+        clpNum: Math.round(Number(a.cycle.totalBinanceClp || 0) + Number(a.cycle.totalManualClp || 0)),
+      })).filter(a => a.clpNum > 0);
+      if (activeWithClp.length) {
+        const rows = activeWithClp.map(a => {
           const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
-          const clp = Math.round(Number(a.cycle.totalBinanceClp || 0) + Number(a.cycle.totalManualClp || 0)).toLocaleString();
+          const clp = a.clpNum.toLocaleString();
           return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
             <input type="checkbox" class="botCycleCloseAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
             <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
