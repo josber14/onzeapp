@@ -208,6 +208,18 @@
   // llame mientras tanto.
   window.__p2pCapitalMarkedSalesLoaded = window.__p2pCapitalMarkedSalesLoaded || false;
 
+  // Mismo patrón que el flag de arriba, pero para __p2pServerAuthority (dic
+  // 2026, bug real confirmado en vivo): ese flag arranca "undefined" (osea
+  // falsy, igual que "false") hasta que syncP2PCapacityFromServer() responda
+  // por primera vez. autoFinishP2PCapacities() solo miraba el VALOR del
+  // flag, no si ya se sabía con certeza -- en esa ventana de arranque (antes
+  // de la primera respuesta del servidor) una cuenta en modo autoritativo
+  // se leía como "no autoritativo" y el navegador alcanzaba a intentar
+  // cerrar un capacity solo, chocando con el rechazo 409 del servidor ("el
+  // cierre automático lo hace el cron"). Ahora se exige saber el valor real
+  // al menos una vez antes de permitir que autoFinishP2PCapacities actúe.
+  window.__p2pServerAuthorityLoaded = window.__p2pServerAuthorityLoaded || false;
+
   window.syncP2PCapitalMarkedSalesFromServer = async function syncP2PCapitalMarkedSalesFromServer(){
     try {
       const res = await fetch('/api/p2p/capital-marked-sale', { credentials: 'include' });
@@ -349,6 +361,7 @@
         resetCutoff: dataClp?.resetCutoff ?? dataVes?.resetCutoff,
       };
       window.__p2pServerAuthority = !!data?.serverAuthority;
+      window.__p2pServerAuthorityLoaded = true;
       // Ver getP2PCapacityBaselineTs() -- fecha de inicio ÚNICA para todos
       // los dispositivos, en vez de que cada navegador se invente la suya.
       window.__p2pServerResetCutoff = Number(data?.resetCutoff || 0) || 0;
@@ -5544,6 +5557,11 @@
     // no competir con datos potencialmente incompletos de esta pestaña. El
     // cierre MANUAL explícito (botón "Completar capacity",
     // finishCapacityManually) no pasa por acá y sigue funcionando igual.
+    // No se sabe TODAVÍA si esta cuenta es autoritativa (syncP2PCapacityFromServer
+    // no respondió ni una vez) -- más vale esperar que arriesgarse a leer
+    // "no autoritativo" solo porque el flag real aún no llegó (ver
+    // comentario junto a __p2pServerAuthorityLoaded más arriba).
+    if(!window.__p2pServerAuthorityLoaded) return;
     if(window.__p2pServerAuthority) return;
 
     // Bug real confirmado en vivo (sep 2026, plata real afectada -- ver
