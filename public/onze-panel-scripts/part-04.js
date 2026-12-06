@@ -306,6 +306,8 @@ function addP2PBotStyles(){
     .acct-icon-btn.is-danger{border-color:rgba(248,113,113,.2);background:rgba(127,29,29,.12);}
     .bot-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
     .bot-acct-btn.active{background:rgba(0,212,255,.12);color:#00d4ff;}
+    .bot-pair-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
+    .bot-pair-btn.active{background:rgba(52,211,153,.14);color:#34d399;}
     .p2p-resumen-tab{background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.15);color:#94a3b8;cursor:pointer;transition:all .15s;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;}
     .p2p-resumen-tab.active{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#34d399;}
     .ajustes-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
@@ -666,6 +668,10 @@ function addP2PBotStyles(){
           <div id="botAcctSwitcher" style="display:flex;gap:4px;margin-right:8px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
             <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
             <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
+          </div>
+          <div id="botPairSwitcher" style="display:flex;gap:4px;margin-right:8px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
+            <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+            <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
           </div>
           <span id="botStatusIndicator" class="bot-status-indicator stopped">
             <span class="bot-status-dot stopped" id="botStatusDot"></span>
@@ -1295,6 +1301,25 @@ function addP2PBotStyles(){
   window.botActiveLabel = botActiveLabel; // otros bloques <script> (ej. sync de ventas Binance) leen esto
   var botLabelData = {}; // separate state per label
 
+  // Par activo (CLP/VES, oct 2026 -- soporte VES) -- eje INDEPENDIENTE de la
+  // cuenta (botActiveLabel): misma cuenta de Binance, distinta moneda del
+  // anuncio. Mismo patrón que botActiveLabel/botSetActiveLabel. Por ahora
+  // solo refresca Capacity (Etapa 1) -- Anuncios y Ciclo se conectan en las
+  // próximas etapas del plan de soporte VES.
+  var botActivePair = localStorage.getItem("botActivePair") || "CLP";
+  window.botActivePair = botActivePair;
+
+  window.botSetActivePair = function(pair){
+    botActivePair = pair;
+    window.botActivePair = pair;
+    localStorage.setItem("botActivePair", pair);
+    document.querySelectorAll(".bot-pair-btn").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-pair") === pair);
+    });
+    if(typeof renderP2PCapacityPanel === "function") renderP2PCapacityPanel();
+    if(typeof botLoadAds === "function") botLoadAds();
+  };
+
   window.botSetActiveLabel = function(label){
     botActiveLabel = label;
     window.botActiveLabel = label;
@@ -1430,9 +1455,10 @@ function addP2PBotStyles(){
         return;
       }
       const sideFilter = window.botAdsSideFilter || "SELL";
-      const sellAds = d.ads.filter(a => (a.tradeType||'').toUpperCase() === sideFilter && (a.asset||'').toUpperCase() === 'USDT' && (a.fiat||'').toUpperCase() === 'CLP');
+      const pairFilter = window.botActivePair || "CLP";
+      const sellAds = d.ads.filter(a => (a.tradeType||'').toUpperCase() === sideFilter && (a.asset||'').toUpperCase() === 'USDT' && (a.fiat||'CLP').toUpperCase() === pairFilter);
       if(!sellAds.length){
-        const emptyMsg = sideFilter === "BUY" ? "Sin anuncios de compra USDT/CLP" : "Sin anuncios de venta USDT/CLP";
+        const emptyMsg = sideFilter === "BUY" ? ("Sin anuncios de compra USDT/" + pairFilter) : ("Sin anuncios de venta USDT/" + pairFilter);
         container.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;border:1px dashed rgba(148,163,184,.08);border-radius:10px;margin-top:4px;">' + emptyMsg + '</div>';
         return;
       }
@@ -1472,9 +1498,10 @@ function addP2PBotStyles(){
       // anuncio nunca se podía ver ni configurar desde el panel aunque el
       // motor ya pudiera gestionarlos. Ahora se listan todos, igual que
       // botLoadAds ya hace para Binance.
-      const sellAds = d.ads.filter(ad => (ad.tradeType||'').toUpperCase() === 'SELL' && (ad.asset||'').toUpperCase() === 'USDT' && (ad.fiat||'').toUpperCase() === 'CLP');
+      const bybitPairFilter = window.botActivePair || "CLP";
+      const sellAds = d.ads.filter(ad => (ad.tradeType||'').toUpperCase() === 'SELL' && (ad.asset||'').toUpperCase() === 'USDT' && (ad.fiat||'CLP').toUpperCase() === bybitPairFilter);
       if(!sellAds.length){
-        content.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Sin anuncio de venta</div>';
+        content.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Sin anuncio de venta ' + bybitPairFilter + '</div>';
         return;
       }
       // Pedido explícito del usuario (sep 2026): que la configuración del
@@ -1680,8 +1707,8 @@ function addP2PBotStyles(){
         </div>
       </div>
       <div class="bot-ad-card-body" style="cursor:pointer;" onclick="botToggleAdCfg(${realId})">
-        <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price)}</span><span class="currency">CLP</span></div>
-        <div class="bot-ad-card-pair">${isBuy ? 'CLP → USDT' : 'USDT → CLP'}</div>
+        <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price)}</span><span class="currency">${a.fiat||'CLP'}</span></div>
+        <div class="bot-ad-card-pair">${isBuy ? (a.fiat||'CLP') + ' → USDT' : 'USDT → ' + (a.fiat||'CLP')}</div>
         <div class="bot-ad-card-rows">
           <div class="row"><span class="label">Balance</span><span class="value" id="botAdAmount_${realId}">${fmtFlex(a.amount)} USDT</span><span class="sync-btn" onclick="event.stopPropagation();botSyncQuantity(${realId})" title="Sincronizar saldo">⟳</span></div>
           <div class="row"><span class="label">Límite</span><span class="value" id="botAdLimits_${realId}">$${fmtInt(a.minAmount||0)} – $${fmtInt(a.maxAmount||0)}</span></div>
@@ -4070,7 +4097,7 @@ function addP2PBotStyles(){
     // existente, que siempre respeta su propio tradeType.
     const tradeType = editAd ? editAd.tradeType : (initialTradeType || "SELL");
     const asset = editAd ? editAd.asset : "USDT";
-    const fiat = editAd ? editAd.fiat : "CLP";
+    const fiat = editAd ? editAd.fiat : (window.botActivePair || "CLP");
     const priceType = editAd ? editAd.priceType : "fixed";
     const price = editAd ? fmt(editAd.price) : "";
     const amount = editAd ? fmt(editAd.amount) : "";
@@ -4130,7 +4157,10 @@ function addP2PBotStyles(){
 
           <div class="af-field">
             <label>Fiat</label>
-            <input id="p2pAdFiat" type="text" value="${escHtml(fiat)}" placeholder="CLP">
+            <select id="p2pAdFiat" ${isEdit ? 'disabled title="La moneda de un anuncio ya creado no se puede cambiar acá -- hay que borrarlo y crear uno nuevo en la moneda correcta."' : ''}>
+              <option value="CLP" ${fiat === 'CLP' ? 'selected' : ''}>CLP</option>
+              <option value="VES" ${fiat === 'VES' ? 'selected' : ''}>VES</option>
+            </select>
           </div>
 
           <div class="af-field">
@@ -6384,6 +6414,10 @@ function addP2PBotStyles(){
     // "ONZE está ejecutando" cuando en verdad son datos de ZINPLE.
     document.querySelectorAll(".bot-acct-btn").forEach(function(b){
       b.classList.toggle("active", b.getAttribute("data-label") === botActiveLabel);
+    });
+    // Mismo ajuste que arriba, para el switcher CLP/VES (oct 2026, soporte VES).
+    document.querySelectorAll(".bot-pair-btn[data-pair]").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-pair") === botActivePair);
     });
     addP2PBotNavButton();
     setTimeout(function(){ window.botSelectExchange('binance'); }, 100);

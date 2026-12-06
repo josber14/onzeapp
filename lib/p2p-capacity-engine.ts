@@ -16,18 +16,18 @@ import { computeP2PCapacityFifo, type FifoCapacityInput, type FifoSaleInput } fr
 // límite de 500/100 filas como tienen las rutas de solo-lectura del panel
 // (acá se necesita el historial COMPLETO para que el reparto FIFO sea
 // correcto).
-async function loadTenantSales(tenantId: number): Promise<FifoSaleInput[]> {
+async function loadTenantSales(tenantId: number, fiat: string): Promise<FifoSaleInput[]> {
   const [binanceOrders, bybitOrders, manualSales, settings] = await Promise.all([
     prisma.p2PBotOrder.findMany({
-      where: { tenantId, exchange: "binance", tradeType: "SELL", fiat: "CLP", status: "COMPLETED" },
+      where: { tenantId, exchange: "binance", tradeType: "SELL", fiat, status: "COMPLETED" },
       select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
     }),
     prisma.bybitOrder.findMany({
-      where: { tenantId, tradeType: "SELL", fiat: "CLP", orderStatus: "COMPLETED" },
+      where: { tenantId, tradeType: "SELL", fiat, orderStatus: "COMPLETED" },
       select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, createdAt: true },
     }),
     prisma.p2PManualSale.findMany({
-      where: { tenantId },
+      where: { tenantId, fiat },
       select: { id: true, exchange: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
     }),
     prisma.tenantSettings.findUnique({ where: { tenantId }, select: { p2pResetCutoff: true } }),
@@ -90,7 +90,7 @@ async function loadTenantSales(tenantId: number): Promise<FifoSaleInput[]> {
 // processTenantCapacityEngine() (que si puede cerrar capacitys). Reusa la
 // misma fuente de datos que el motor real, así nunca puede dar un número
 // distinto al que el cron/disparo inmediato ya usan.
-export async function computeFreshCapacityFifoResult(tenantId: number) {
+export async function computeFreshCapacityFifoResult(tenantId: number, fiat: string = "CLP") {
   // Bug real confirmado en vivo (oct 2026, plata real afectada): esta
   // consulta no excluía la fila especial "_capital" (capital inicial,
   // nunca debe competir por ventas nuevas -- ver calculateP2PCapacityStats()
@@ -104,7 +104,7 @@ export async function computeFreshCapacityFifoResult(tenantId: number) {
   // ahí para siempre, restando exactamente ese monto a todo capacity real
   // desde ese punto en adelante -- por eso "Completar saldo" mostraba un
   // "restante" distinto (mayor) al de la tarjeta principal del panel.
-  const capacityRows = await prisma.p2PCapacity.findMany({ where: { tenantId, status: { not: "_capital" } }, orderBy: { id: "asc" } });
+  const capacityRows = await prisma.p2PCapacity.findMany({ where: { tenantId, fiat, status: { not: "_capital" } }, orderBy: { id: "asc" } });
   if (!capacityRows.length) return null;
 
   const capacities: FifoCapacityInput[] = capacityRows.map((c) => ({
@@ -124,7 +124,7 @@ export async function computeFreshCapacityFifoResult(tenantId: number) {
   }));
 
   const [sales, markedRows] = await Promise.all([
-    loadTenantSales(tenantId),
+    loadTenantSales(tenantId, fiat),
     prisma.p2PCapitalMarkedSale.findMany({ where: { tenantId }, select: { id: true, totalPrice: true } }),
   ]);
   const markedAsOwnCapital = new Map(markedRows.map((r) => [r.id, Number(r.totalPrice)]));
@@ -188,19 +188,27 @@ export async function processTenantCapacityEngine(tenantId: number) {
     return { tenantId, skipped: true, reason: "ya hay otra corrida del motor de capacity en curso para este tenant" };
   }
   try {
-    return await processTenantCapacityEngineLocked(tenantId);
+    // Un solo candado cubre las 2 monedas (CLP y VES, oct 2026) -- son pools
+    // independientes entre sí, pero corren en SERIE dentro de la misma
+    // sección crítica en vez de 2 candados separados, para no complicar el
+    // historial de bugs de carreras ya resueltos acá (ver comentarios abajo).
+    const results = [];
+    for (const fiat of ["CLP", "VES"]) {
+      results.push(await processTenantCapacityEngineLocked(tenantId, fiat));
+    }
+    return { tenantId, byFiat: results };
   } finally {
     await releaseCapacityEngineLock(tenantId);
   }
 }
 
-async function processTenantCapacityEngineLocked(tenantId: number) {
+async function processTenantCapacityEngineLocked(tenantId: number, fiat: string) {
   const settings = await prisma.tenantSettings.findUnique({
     where: { tenantId },
     select: { p2pCapacityServerAuthority: true },
   });
-  const result = await computeFreshCapacityFifoResult(tenantId);
-  if (!result) return { tenantId, skipped: true };
+  const result = await computeFreshCapacityFifoResult(tenantId, fiat);
+  if (!result) return { tenantId, fiat, skipped: true };
 
   const authoritative = !!settings?.p2pCapacityServerAuthority;
   const toFinish = result.capacities.filter((c) => c.shouldBeFinished);
@@ -267,6 +275,7 @@ async function processTenantCapacityEngineLocked(tenantId: number) {
 
   return {
     tenantId,
+    fiat,
     authoritative,
     capacitiesEvaluated: result.capacities.length,
     newlyFinished: toFinish.length,

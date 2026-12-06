@@ -771,9 +771,9 @@ function normalizeBinanceAd(ad: any): any {
 // capacity activo aunque el status en Neon todavía no se haya volteado a
 // "finished". Si nunca corrió el motor para este capacity (livePendingClp
 // null, ej. recién creado), se usa igual -- mismo comportamiento de siempre.
-async function getActiveCapacity(prisma: any, tenantId: number) {
+async function getActiveCapacity(prisma: any, tenantId: number, fiat: string = "CLP") {
   const candidates = await prisma.p2PCapacity.findMany({
-    where: { tenantId, status: "active", finishedAt: null },
+    where: { tenantId, fiat, status: "active", finishedAt: null },
     orderBy: { createdAt: "asc" },
     take: 5,
   });

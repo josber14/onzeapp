@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     orderNumber: it.id,
     tradeType: "SELL",
     asset: "USDT",
-    fiat: "CLP",
+    fiat: it.fiat || "CLP",
     amount: Number(it.amount),
     totalPrice: Number(it.totalPrice),
     unitPrice: Number(it.unitPrice),
@@ -133,9 +133,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "No autorizado" }, { status: 403 });
   }
 
+  const existingFiat = existing?.fiat;
   const data = {
     tenantId,
     exchange: String(item.exchange),
+    // La moneda de una venta manual nunca cambia tras creada (oct 2026,
+    // soporte VES) -- igual que P2PCapacity.fiat.
+    fiat: existingFiat || String(item.fiat || "CLP"),
     amount: Number(item.amount || 0),
     totalPrice: Number(item.totalPrice || 0),
     unitPrice: Number(item.unitPrice || 0),

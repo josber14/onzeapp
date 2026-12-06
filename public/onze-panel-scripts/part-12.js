@@ -308,8 +308,18 @@
         return false;
       }
 
-      const res = await fetch('/api/p2p/capacity', { credentials: 'include' });
-      if (!res.ok) {
+      // Capacity ahora se guarda separado por moneda (CLP/VES, oct 2026) --
+      // se traen las 2 en paralelo y se combinan en un solo objeto `data`
+      // con la MISMA forma que antes devolvía un solo fetch, para que toda
+      // la lógica de abajo (merge con caché local, protección de items
+      // pendientes, etc.) siga funcionando sin tocarla. Cada item ya viene
+      // con su propio `fiat` desde el servidor -- calculateP2PCapacityStats(fiat)
+      // es quien filtra por par al leer esta caché combinada.
+      const [resClp, resVes] = await Promise.all([
+        fetch('/api/p2p/capacity?fiat=CLP', { credentials: 'include' }),
+        fetch('/api/p2p/capacity?fiat=VES', { credentials: 'include' }),
+      ]);
+      if (!resClp.ok && !resVes.ok) {
         // Bug real confirmado en vivo (sep 2026): un 500 acá (ej. servidor de
         // desarrollo con el cliente de Prisma desactualizado tras un cambio
         // de esquema, sin reiniciar) quedaba en absoluto silencio -- el panel
@@ -317,12 +327,27 @@
         // cuenta que de verdad no tiene ninguno cargado. Un 401 (sesión
         // vencida) es normal y no necesita alarmar -- cualquier OTRO código
         // sí es una falla real que hay que hacer visible.
-        if (res.status !== 401) {
-          warnP2PCapacitySyncFailure(`servidor respondió ${res.status}`);
+        if (resClp.status !== 401) {
+          warnP2PCapacitySyncFailure(`servidor respondió ${resClp.status}`);
         }
         return false;
       }
-      const data = await res.json();
+      if (resClp.ok !== resVes.ok && [resClp.status, resVes.status].every(s => s !== 401)) {
+        warnP2PCapacitySyncFailure(`CLP/VES desincronizados (${resClp.status}/${resVes.status})`);
+      }
+      const [dataClp, dataVes] = await Promise.all([
+        resClp.ok ? resClp.json() : Promise.resolve(null),
+        resVes.ok ? resVes.json() : Promise.resolve(null),
+      ]);
+      const data = {
+        ok: !!(dataClp?.ok || dataVes?.ok),
+        items: [
+          ...(Array.isArray(dataClp?.items) ? dataClp.items : []),
+          ...(Array.isArray(dataVes?.items) ? dataVes.items : []),
+        ],
+        serverAuthority: dataClp?.serverAuthority ?? dataVes?.serverAuthority,
+        resetCutoff: dataClp?.resetCutoff ?? dataVes?.resetCutoff,
+      };
       window.__p2pServerAuthority = !!data?.serverAuthority;
       // Ver getP2PCapacityBaselineTs() -- fecha de inicio ÚNICA para todos
       // los dispositivos, en vez de que cada navegador se invente la suya.
@@ -499,12 +524,20 @@
     return 0;
   }
 
-  window.isCompletedSellClp = function isCompletedSellClp(o){
+  // Generalizada a cualquier moneda (oct 2026, soporte VES) -- las ventas
+  // viejas sin `fiat` guardado se tratan como CLP (mismo default que usa el
+  // resto del sistema). isCompletedSellClp() se deja como atajo de CLP,
+  // sigue usándose en varios lugares que todavía no necesitan elegir par.
+  window.isCompletedSell = function isCompletedSell(o, fiat){
     const status = String(o.orderStatus || "").toUpperCase();
     const type = String(o.tradeType || "").toUpperCase();
-    const fiat = String(o.fiat || "").toUpperCase();
+    const saleFiat = String(o.fiat || "CLP").toUpperCase();
 
-    return status === "COMPLETED" && type === "SELL" && fiat === "CLP";
+    return status === "COMPLETED" && type === "SELL" && saleFiat === String(fiat || "CLP").toUpperCase();
+  }
+
+  window.isCompletedSellClp = function isCompletedSellClp(o){
+    return isCompletedSell(o, "CLP");
   }
 
   window.loadP2PBinanceSales = function loadP2PBinanceSales(){
@@ -518,7 +551,13 @@
       .sort((a,b)=> getOrderTs(a) - getOrderTs(b));
   }
 
-  window.calculateP2PCapacityStats = function calculateP2PCapacityStats(){
+  // `fiat` (oct 2026, soporte VES): la caché de capacity ahora trae CLP y
+  // VES mezclados (ver syncP2PCapacityFromServer) -- este cálculo siempre
+  // filtra a UNA sola moneda a la vez, igual que el motor del servidor
+  // (lib/p2p-capacity-engine.ts). Default "CLP" para no cambiar ningún
+  // llamador existente que no pase este parámetro.
+  window.calculateP2PCapacityStats = function calculateP2PCapacityStats(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
 
     // Bug real confirmado en vivo (sep 2026): dos capacities creados el
     // MISMO día ordenaban solo por "date" (día calendario, sin hora) -- al
@@ -532,6 +571,7 @@
     // creado primero sigue siendo el primero en recibir ventas.
     const capacitiesRaw = loadP2PCapacity()
       .filter(c => c.status !== "_capital")
+      .filter(c => String(c.fiat || "CLP").toUpperCase() === fiat)
       .sort((a,b)=> {
         const dateA = new Date(a.date || a.createdAt || 0).getTime();
         const dateB = new Date(b.date || b.createdAt || 0).getTime();
@@ -558,7 +598,7 @@
       ...loadP2PBybitOrders().map(o => ({ ...o, exchange: "bybit" })),
       ...loadP2POkxOrders().map(o => ({ ...o, exchange: "okx" })),
     ]
-      .filter(o => isCompletedSellClp(o))
+      .filter(o => isCompletedSell(o, fiat))
       // Descartar registros fantasma (0 USDT / 0 CLP) -- no son ventas
       // reales, son residuos de caché del navegador de antes del último
       // reinicio del módulo P2P (confirmado ago 2026: una orden así no
@@ -1183,6 +1223,7 @@
       }
 
       .p2p-capacity-form input,
+      .p2p-capacity-form select,
       .p2p-capacity-form textarea{
         width:100%;
         margin-top:7px;
@@ -1619,6 +1660,14 @@
 
         <form id="p2pCapacityForm" class="p2p-capacity-form">
           <label>
+            Moneda
+            <select id="p2pCapacityFiat">
+              <option value="CLP">CLP</option>
+              <option value="VES">VES</option>
+            </select>
+          </label>
+
+          <label>
             Proveedor
             <input id="p2pCapacityProvider" placeholder="Ej: Pedro / proveedor USDT" required>
           </label>
@@ -1629,12 +1678,12 @@
           </label>
 
           <label>
-            Capacity en CLP
+            Capacity en <span id="p2pCapacityClpLabelFiat">CLP</span>
             <input id="p2pCapacityClp" inputmode="decimal" placeholder="Ej: 8.200.000" required oninput="this.value=this.value.replace(/[^0-9]/g,\'\').replace(/\\B(?=(\\d{3})+(?!\\d))/g,\'.\');">
           </label>
 
           <label>
-            Precio compra (CLP/USDT)
+            Precio compra (<span id="p2pCapacityBuyPriceLabelFiat">CLP</span>/USDT)
             <input id="p2pCapacityBuyPrice" inputmode="decimal" placeholder="Ej: 820" required>
           </label>
 
@@ -1644,7 +1693,7 @@
           </label>
 
           <label>
-            Pagado al proveedor (CLP)
+            Pagado al proveedor (<span id="p2pCapacityPaidLabelFiat">CLP</span>)
             <input id="p2pCapacityPaid" inputmode="decimal" value="0">
           </label>
 
@@ -1671,6 +1720,14 @@
     document.getElementById("closeP2PCapacityModal")?.addEventListener("click", closeP2PCapacityModal);
     document.getElementById("cancelP2PCapacity")?.addEventListener("click", closeP2PCapacityModal);
 
+    document.getElementById("p2pCapacityFiat")?.addEventListener("change", function(){
+      const f = this.value || "CLP";
+      ["p2pCapacityClpLabelFiat", "p2pCapacityBuyPriceLabelFiat", "p2pCapacityPaidLabelFiat"].forEach(id=>{
+        const el = document.getElementById(id);
+        if(el) el.textContent = f;
+      });
+    });
+
     ["p2pCapacityClp", "p2pCapacityBuyPrice"].forEach(id=>{
       document.getElementById(id)?.addEventListener("input", updateP2PCapacityUsdtPreview);
       document.getElementById(id)?.addEventListener("change", updateP2PCapacityUsdtPreview);
@@ -1679,6 +1736,7 @@
     document.getElementById("p2pCapacityForm")?.addEventListener("submit", function(e){
       e.preventDefault();
 
+      const fiat = document.getElementById("p2pCapacityFiat")?.value || "CLP";
       const provider = document.getElementById("p2pCapacityProvider")?.value || "";
       const date = document.getElementById("p2pCapacityDate")?.value || new Intl.DateTimeFormat("en-CA",{timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const capacityClp = p2pCapNumber(document.getElementById("p2pCapacityClp")?.value);
@@ -1702,6 +1760,7 @@
 
       const newCapacity = {
         id: `cap_${Date.now()}`,
+        fiat,
         provider: provider.trim(),
         date,
         capacityClp,
@@ -1732,14 +1791,20 @@
       renderP2PCapacityPanel();
       updateP2PDashboardWithCapacity();
 
-      // Auto-switch bot to capacity mode (set exchange-level fallback)
-      botUpdateBuyPrice();
-      const ex = window.botSelectedExchange || "binance";
-      fetch("/api/p2p/bot/exchange-config", {
-        method:"POST", credentials:"include",
-        headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ exchange: ex, priceSource: "capacity", priceFloorPct: 0 })
-      }).catch(()=>{});
+      // Auto-switch bot to capacity mode (set exchange-level fallback) --
+      // solo para CLP: el motor del bot todavía no diferencia por moneda
+      // (ver Etapa 3 del plan de soporte VES, oct 2026), así que forzar esto
+      // al registrar un capacity VES pisaría la config de precio de lo que
+      // sea que esté activo en esa pestaña sin que signifique nada todavía.
+      if(fiat === "CLP"){
+        botUpdateBuyPrice();
+        const ex = window.botSelectedExchange || "binance";
+        fetch("/api/p2p/bot/exchange-config", {
+          method:"POST", credentials:"include",
+          headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ exchange: ex, priceSource: "capacity", priceFloorPct: 0 })
+        }).catch(()=>{});
+      }
 
       if(typeof showToast === "function"){
         showToast("Capacity P2P registrado");
@@ -1767,6 +1832,12 @@
     const dateEl = document.getElementById("p2pCapacityDate");
     if(dateEl && !dateEl.value){
       dateEl.value = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    }
+
+    const fiatEl = document.getElementById("p2pCapacityFiat");
+    if(fiatEl){
+      fiatEl.value = window.botActivePair || "CLP";
+      fiatEl.dispatchEvent(new Event("change"));
     }
 
     updateP2PCapacityUsdtPreview();
@@ -1813,7 +1884,8 @@
   window.openP2PCapacityDetail = function(id){
     ensureP2PCapacityDetailModal();
 
-    const stats = calculateP2PCapacityStats();
+    const rawItem = loadP2PCapacity().find(c => c.id === id);
+    const stats = calculateP2PCapacityStats(rawItem?.fiat || "CLP");
     const item = stats.capacities.find(cap => cap.id === id);
     const content = document.getElementById("p2pCapacityDetailContent");
 
@@ -1967,7 +2039,7 @@
     const cap = capacities.find(c => c.id === id);
     if(!cap) { onzeAlert("Capacity no encontrado"); return; }
 
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(cap.fiat || "CLP");
     const capStats = stats.capacities.find(c => c.id === id);
     if(!capStats) { onzeAlert("No se pudo calcular el restante"); return; }
 
@@ -2011,13 +2083,13 @@
         <h3 style="color:#00d4ff;margin-bottom:8px;">✅ Completar capacity manualmente</h3>
         <p style="color:#aaa;font-size:13px;margin-bottom:16px;">
           Proveedor: <strong style="color:#fff;">${cap.provider || ""}</strong><br>
-          Restante: <strong style="color:#00ff88;">${Math.round(remainingClp).toLocaleString("es-CL")} CLP</strong> (${remainingUsdt.toFixed(2)} USDT)
+          Restante: <strong style="color:#00ff88;">${Math.round(remainingClp).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong> (${remainingUsdt.toFixed(2)} USDT)
         </p>
         <p style="color:#aaa;font-size:12px;margin-bottom:8px;">
-          Ingresa cuánto CLP pagas manualmente. Si pagas todo, el capacity se cierra.
+          Ingresa cuánto ${cap.fiat || "CLP"} pagas manualmente. Si pagas todo, el capacity se cierra.
           Si pagas una parte, el capacity baja y sigue activo.
         </p>
-        <label style="display:block;color:#aaa;font-size:12px;margin-bottom:4px;">Monto en CLP a completar</label>
+        <label style="display:block;color:#aaa;font-size:12px;margin-bottom:4px;">Monto en ${cap.fiat || "CLP"} a completar</label>
         <div style="display:flex;gap:8px;margin-bottom:16px;">
           <input id="completeCapacityAmount" type="text" inputmode="decimal" placeholder="Ej: 1.500.000" oninput="this.value=this.value.replace(/[^0-9]/g,\'\').replace(/\\B(?=(\\d{3})+(?!\\d))/g,\'.\');"
             style="flex:1;padding:10px;background:#071828;border:1px solid #1a3a5a;border-radius:6px;color:#fff;">
@@ -2063,7 +2135,7 @@
     if(idx < 0) return;
 
     const cap = capacities[idx];
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(cap.fiat || "CLP");
     const capStats = stats.capacities.find(c => c.id === id);
     if(!capStats) return;
 
@@ -2262,7 +2334,10 @@
   };
 
   window.openCompletedCapacitiesModal = function(){
-    const allCapacities = loadP2PCapacity().filter(c => c.status === "finished" && c.provider !== "_initial_capital")
+    // Filtrado por el par activo (CLP/VES, oct 2026) -- la caché combinada
+    // trae las 2 monedas mezcladas (ver syncP2PCapacityFromServer).
+    const completedFiat = window.botActivePair || "CLP";
+    const allCapacities = loadP2PCapacity().filter(c => c.status === "finished" && c.provider !== "_initial_capital" && String(c.fiat || "CLP").toUpperCase() === completedFiat)
       .sort((a,b)=> new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0));
 
     let modal = document.getElementById("completedCapacitiesModal");
@@ -2292,13 +2367,13 @@
             <span style="background:#1a3a5a;color:#00d4ff;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:bold;">COMPLETADO</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;font-size:13px;">
-            <div><span style="color:#8aa0ba;">Capacity:</span><br><strong style="color:#fff;">${Math.round(Number(cap.capacityClp || 0)).toLocaleString("es-CL")} CLP</strong></div>
-            <div><span style="color:#8aa0ba;">Tasa:</span><br><strong style="color:#fff;">${buyPrice.toFixed(2)} CLP/USDT</strong></div>
+            <div><span style="color:#8aa0ba;">Capacity:</span><br><strong style="color:#fff;">${Math.round(Number(cap.capacityClp || 0)).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong></div>
+            <div><span style="color:#8aa0ba;">Tasa:</span><br><strong style="color:#fff;">${buyPrice.toFixed(2)} ${cap.fiat || "CLP"}/USDT</strong></div>
             <div><span style="color:#8aa0ba;">USDT vendido:</span><br><strong style="color:#fff;">${finalSoldUsdt.toFixed(2)} USDT</strong></div>
-            <div><span style="color:#8aa0ba;">CLP recibido:</span><br><strong style="color:#fff;">${Math.round(finalClpReceived).toLocaleString("es-CL")} CLP</strong></div>
+            <div><span style="color:#8aa0ba;">${cap.fiat || "CLP"} recibido:</span><br><strong style="color:#fff;">${Math.round(finalClpReceived).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong></div>
             <div><span style="color:#8aa0ba;">USDT recibidos:</span><br><strong style="color:#34d399;">${(buyPrice > 0 ? finalClpReceived / buyPrice : 0).toFixed(2)}</strong></div>
-            ${manualPayment > 0 ? `<div><span style="color:#8aa0ba;">Pago manual:</span><br><strong style="color:#fbbf24;">${Math.round(manualPayment).toLocaleString("es-CL")} CLP</strong></div>` : ''}
-            <div><span style="color:#8aa0ba;">Ganancia:</span><br><strong style="color:${profitClp >= 0 ? '#34d399' : '#fb7185'};">${profitClp >= 0 ? '+' : ''}${Math.round(profitClp).toLocaleString("es-CL")} CLP</strong><br><strong style="color:${profitClp >= 0 ? '#34d399' : '#fb7185'};font-size:12px;">${profitClp >= 0 ? '+' : ''}${(buyPrice > 0 ? profitClp / buyPrice : 0).toFixed(2)} USDT</strong></div>
+            ${manualPayment > 0 ? `<div><span style="color:#8aa0ba;">Pago manual:</span><br><strong style="color:#fbbf24;">${Math.round(manualPayment).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong></div>` : ''}
+            <div><span style="color:#8aa0ba;">Ganancia:</span><br><strong style="color:${profitClp >= 0 ? '#34d399' : '#fb7185'};">${profitClp >= 0 ? '+' : ''}${Math.round(profitClp).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong><br><strong style="color:${profitClp >= 0 ? '#34d399' : '#fb7185'};font-size:12px;">${profitClp >= 0 ? '+' : ''}${(buyPrice > 0 ? profitClp / buyPrice : 0).toFixed(2)} USDT</strong></div>
           </div>
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
             <button class="p2p-action-icon-btn" onclick="openP2PCapacityDetail('${cap.id}'); document.getElementById('completedCapacitiesModal').remove();" style="width:38px;height:38px;border-radius:12px;">
@@ -2616,7 +2691,8 @@
     if(!modal) return;
     modal.dataset.capacityId = id;
 
-    const stats = calculateP2PCapacityStats();
+    const rawItem = loadP2PCapacity().find(c => c.id === id);
+    const stats = calculateP2PCapacityStats(rawItem?.fiat || "CLP");
     const item = stats.capacities.find(cap => cap.id === id);
     if(!item){
       onzeAlert("No encontré este capacity.");
@@ -2700,7 +2776,7 @@
       return;
     }
 
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(item.fiat || "CLP");
     const current = stats.capacities.find(cap => cap.id === id);
 
     const remaining = Number(current?.remainingUsdt || 0);
@@ -2768,7 +2844,7 @@
   }
 
   window.resolveP2PUnassignedAsNewCapacity = function(){
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(window.botActivePair || "CLP");
 
     if(Number(stats.unassignedSaleUsdt || 0) <= 0){
       onzeAlert("No hay ventas sin capacity para resolver.");
@@ -2798,7 +2874,7 @@
   };
 
   window.resolveP2PUnassignedAsOwnCapital = async function(){
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(window.botActivePair || "CLP");
     const excessUsdt = Number(stats.unassignedSaleUsdt || 0);
     const excessClp = Number(stats.unassignedSaleClp || 0);
     const excessCommissionUsdt = Number(stats.unassignedCommissionUsdt || 0);
@@ -2916,7 +2992,9 @@
       autoFinishP2PCapacities();
     }
 
-    const stats = calculateP2PCapacityStats();
+    // Par activo (CLP/VES, oct 2026) -- ver botSetActivePair en part-04.js.
+    const fiat = window.botActivePair || "CLP";
+    const stats = calculateP2PCapacityStats(fiat);
     const items = stats.capacities;
 
     // Numeración global: el orden real de creación no cambia cuando uno se completa.
@@ -2939,6 +3017,10 @@
         <div>
           <h3 class="section-title" style="margin-bottom:8px;">Capacity externo P2P</h3>
           <p class="section-text">Proveedor, cupo, precio de compra, pagos realizados y saldo pendiente.</p>
+          <div class="bot-pair-switcher" style="display:flex;gap:6px;margin-top:8px;">
+            <button type="button" class="btn bot-pair-btn${fiat === "CLP" ? " active" : ""}" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+            <button type="button" class="btn bot-pair-btn${fiat === "VES" ? " active" : ""}" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
+          </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn" type="button" id="openP2PCapacityBtn">Registrar capacity</button>
@@ -2997,12 +3079,12 @@
 
         <div class="p2p-capacity-mini">
           <span>Total proveedor</span>
-          <strong>${p2pCapMoney(stats.totalCapacityCostClp || 0, 0)} CLP</strong>
+          <strong>${p2pCapMoney(stats.totalCapacityCostClp || 0, 0)} ${fiat}</strong>
           <div class="p2p-capacity-meta" style="margin-top:8px;">
-            Recibido: ${p2pCapMoney(stats.smartCoveredClp || 0, 0)} CLP
+            Recibido: ${p2pCapMoney(stats.smartCoveredClp || 0, 0)} ${fiat}
           </div>
           <div class="p2p-capacity-meta" style="margin-top:3px;">
-            Restante: ${p2pCapMoney(stats.pendingProviderClp || 0, 0)} CLP
+            Restante: ${p2pCapMoney(stats.pendingProviderClp || 0, 0)} ${fiat}
           </div>
         </div>
       </div>
@@ -3030,7 +3112,7 @@
                     Hay ${p2pCapMoney(stats.unassignedSaleUsdt, 2)} USDT vendidos que todavía no tienen una compra/capacity asignada.
                   </div>
                   <div class="p2p-capacity-meta" style="margin-top:5px;">
-                    CLP recibido aprox: ${p2pCapMoney(stats.unassignedSaleClp, 0)} CLP · Comisión: ${p2pCapMoney(stats.unassignedCommissionUsdt, 4)} USDT
+                    ${fiat} recibido aprox: ${p2pCapMoney(stats.unassignedSaleClp, 0)} ${fiat} · Comisión: ${p2pCapMoney(stats.unassignedCommissionUsdt, 4)} USDT
                   </div>
                   <div class="p2p-capacity-meta" style="margin-top:7px;color:#facc15;">
                     Importante: al registrar la compra, ponle como fecha el día de la venta MÁS ANTIGUA de la lista de abajo (no hoy) -- una compra fechada hoy no puede cubrir ventas de días anteriores.
@@ -3059,7 +3141,7 @@
                         const isPhantom = window.isP2POrderPhantom({ amount: d.usdt, totalPrice: d.clp });
                         const canDelete = d.isManual || isPhantom;
                         return `<div class="p2p-capacity-meta" style="font-family:monospace;font-size:12px;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                          <span>${dateStr} · ${d.exchange}${d.isManual ? " (manual)" : ""} · ${p2pCapMoney(d.usdt, 2)} USDT / ${p2pCapMoney(d.clp, 0)} CLP · orden: ${d.orderNumber || "(sin número)"}</span>
+                          <span>${dateStr} · ${d.exchange}${d.isManual ? " (manual)" : ""} · ${p2pCapMoney(d.usdt, 2)} USDT / ${p2pCapMoney(d.clp, 0)} ${fiat} · orden: ${d.orderNumber || "(sin número)"}</span>
                           ${canDelete ? `<button class="btn small danger" type="button" onclick="window.deleteP2PUnassignedManualSale('${d.orderNumber}','${d.exchange}',${d.isManual ? 'true' : 'false'})" title="Borrar este registro (ej: si es basura sin monto real)" style="padding:2px 6px;font-size:12px;line-height:1;flex-shrink:0;">🗑️</button>` : ""}
                         </div>`;
                       }).join("")}
@@ -3097,11 +3179,11 @@
 
                   <div style="margin-top:16px;display:grid;gap:7px;">
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
-                      Capacity: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.totalCost, 0)} CLP</span>
+                      Capacity: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.totalCost, 0)} ${fiat}</span>
                     </div>
 
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
-                      Tasa: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.buyPrice, 2)} CLP/USDT</span>
+                      Tasa: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.buyPrice, 2)} ${fiat}/USDT</span>
                     </div>
 
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
@@ -3119,15 +3201,15 @@
                 <div class="p2p-capacity-mini">
                   <span>Restante</span>
                   <strong>${p2pCapMoney(item.remainingUsdt, 2)} USDT</strong>
-                  <div class="p2p-capacity-meta" style="margin-top:4px;">${p2pCapMoney(item.pendingClp, 0)} CLP</div>
+                  <div class="p2p-capacity-meta" style="margin-top:4px;">${p2pCapMoney(item.pendingClp, 0)} ${fiat}</div>
                 </div>
                 <div class="p2p-capacity-mini">
-                  <span>CLP recibido</span>
-                  <strong>${p2pCapMoney(item.clpReceived, 0)} CLP</strong>
+                  <span>${fiat} recibido</span>
+                  <strong>${p2pCapMoney(item.clpReceived, 0)} ${fiat}</strong>
                 </div>
                 <div class="p2p-capacity-mini">
                   <span>Costo usado</span>
-                  <strong>${p2pCapMoney(item.usedCost, 0)} CLP</strong>
+                  <strong>${p2pCapMoney(item.usedCost, 0)} ${fiat}</strong>
                 </div>
                 <div class="p2p-capacity-mini">
                   <span>Comisión</span>
@@ -3139,20 +3221,20 @@
                     const bp = Number(item.buyPrice || 0);
                     const pct = 0.0014;
                     return p2pCapMoney(1 - pct > 0 ? bp / (1 - pct) : bp, 2);
-                  })()} CLP</strong>
+                  })()} ${fiat}</strong>
                 </div>
                 ${
                   Number(item.manualPaymentClp || item.manualPaymentsClp || item.paidClp || 0) > 0
                   ? `<div class="p2p-capacity-mini" style="cursor:pointer;" onclick="window.openManualPaymentsModal('${item.id}')" title="Click para ver el detalle de cada pago">
                       <span>Pago manual ›</span>
-                      <strong style="color:#fbbf24;">${p2pCapMoney(Number(item.manualPaymentClp || item.manualPaymentsClp || item.paidClp || 0), 0)} CLP</strong>
+                      <strong style="color:#fbbf24;">${p2pCapMoney(Number(item.manualPaymentClp || item.manualPaymentsClp || item.paidClp || 0), 0)} ${fiat}</strong>
                     </div>`
                   : ""
                 }
                 <div class="p2p-capacity-mini">
                   <span>Ganancia</span>
                   <strong style="color:${item.profitUsdt >= 0 ? "#34d399" : "#fb7185"};">${item.profitUsdt >= 0 ? "+" : "-"}${p2pCapMoney(Math.abs(item.profitUsdt), 2)} USDT</strong>
-                  <div class="p2p-capacity-meta" style="margin-top:4px;">${item.profitClp >= 0 ? "+" : "-"}${p2pCapMoney(Math.abs(item.profitClp), 0)} CLP</div>
+                  <div class="p2p-capacity-meta" style="margin-top:4px;">${item.profitClp >= 0 ? "+" : "-"}${p2pCapMoney(Math.abs(item.profitClp), 0)} ${fiat}</div>
                 </div>
               </div>
 

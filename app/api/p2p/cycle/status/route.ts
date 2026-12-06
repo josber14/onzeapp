@@ -128,8 +128,12 @@ export async function GET(req: NextRequest) {
       // histórica del inicio del ciclo, que no queda registrada) — se marca
       // explícitamente como estimado por eso.
       try {
+        // Fijo en "CLP" por ahora -- el Ciclo de Ventas todavía no separa por
+        // par (ver Etapa 4 del plan de soporte VES, oct 2026). Cuando el
+        // ciclo tenga su propio campo `fiat`, acá se debe leer el de ESE
+        // ciclo en vez de asumir CLP.
         const activeCap = await prisma.p2PCapacity.findFirst({
-          where: { tenantId: session.tenantId, status: "active", finishedAt: null },
+          where: { tenantId: session.tenantId, fiat: "CLP", status: "active", finishedAt: null },
           orderBy: { createdAt: "asc" },
         });
         if (activeCap?.buyPrice) {

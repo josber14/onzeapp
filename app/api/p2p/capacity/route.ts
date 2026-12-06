@@ -134,7 +134,11 @@ export async function GET(req: NextRequest) {
   // y el envío, mucho más difícil de que una venta nueva alcance a colarse.
   const freshReceivedFor = req.nextUrl.searchParams.get("freshReceivedFor");
   if (freshReceivedFor) {
-    const fresh = await computeFreshCapacityFifoResult(session.tenantId);
+    // La moneda del capacity decide qué pool (CLP o VES) hay que recalcular
+    // -- se lee del propio registro en vez de confiar en un parámetro del
+    // cliente (oct 2026, soporte VES).
+    const capRow = await prisma.p2PCapacity.findUnique({ where: { id: freshReceivedFor }, select: { fiat: true } });
+    const fresh = await computeFreshCapacityFifoResult(session.tenantId, capRow?.fiat || "CLP");
     const capFresh = fresh?.capacities.find((c) => c.id === freshReceivedFor);
     if (!capFresh) {
       return NextResponse.json({ ok: false, error: "Capacity no encontrado" }, { status: 404 });
@@ -159,9 +163,13 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // Moneda activa en el panel (CLP/VES, oct 2026) -- default CLP para que
+  // una pestaña vieja que todavía no manda este parámetro siga viendo
+  // exactamente lo mismo que antes.
+  const fiatFilter = req.nextUrl.searchParams.get("fiat") || "CLP";
   const [items, settings] = await Promise.all([
     prisma.p2PCapacity.findMany({
-      where: { tenantId: session.tenantId },
+      where: { tenantId: session.tenantId, fiat: fiatFilter },
       orderBy: { id: "asc" },
     }),
     prisma.tenantSettings.findUnique({
@@ -188,6 +196,7 @@ export async function GET(req: NextRequest) {
 
     return {
       id: it.id,
+      fiat: it.fiat || "CLP",
       provider: it.provider,
       capacityClp: Number(it.capacityClp),
       buyPrice: Number(it.buyPrice),
@@ -381,7 +390,7 @@ export async function POST(req: NextRequest) {
   try {
     if (isNewFinish && manualAction) {
       try {
-        const fresh = await computeFreshCapacityFifoResult(session.tenantId);
+        const fresh = await computeFreshCapacityFifoResult(session.tenantId, existing?.fiat || "CLP");
         const freshCap = fresh?.capacities.find((c) => c.id === String(item.id));
         if (freshCap) {
           const claimedReceived = Number(item.finalClpReceived || 0);
@@ -420,6 +429,9 @@ export async function POST(req: NextRequest) {
 
     const data: any = {
       tenantId: session.tenantId,
+      // La moneda de un capacity NUNCA cambia después de creado (si existe,
+      // se preserva la que ya tenía -- oct 2026, soporte VES).
+      fiat: existing ? existing.fiat : String(item.fiat || "CLP"),
       provider: String(item.provider || ""),
       capacityClp: Number(item.capacityClp || 0),
       buyPrice: Number(item.buyPrice || 0),

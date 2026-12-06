@@ -983,6 +983,10 @@ model BybitOrder {
 model P2PCapacity {
   id                  String    @id
   tenantId            Int
+  // Moneda de este capacity ("CLP" | "VES") -- separa pools de costo real
+  // completamente independientes (oct 2026, soporte VES). Default "CLP"
+  // para que todo el historial existente quede igual sin tocar nada.
+  fiat                String    @default("CLP")
   provider            String
   capacityClp         Decimal   @db.Decimal(18, 2)
   buyPrice            Decimal   @db.Decimal(18, 4)
@@ -1049,6 +1053,10 @@ model P2PManualSale {
   id         String   @id
   tenantId   Int
   exchange   String
+  // Igual que P2PCapacity.fiat -- sin esto, una venta manual VES se sumaría
+  // igual al cálculo FIFO de capacity CLP (y viceversa), contando plata que
+  // no corresponde a ese pool (oct 2026, soporte VES).
+  fiat       String   @default("CLP")
   amount     Decimal  @db.Decimal(18, 8)
   totalPrice Decimal  @db.Decimal(18, 2)
   unitPrice  Decimal  @db.Decimal(18, 4)
