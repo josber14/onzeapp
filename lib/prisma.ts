@@ -3,8 +3,24 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { encryptExchangeSecret, decryptExchangeSecret } from "@/lib/exchange-creds-crypto";
 
+// Bug real confirmado en vivo (dic 2026): "Cerrar ciclo" (y otras rutas) se
+// quedaban colgadas 300s sin ni siquiera llegar a loguear la primera
+// consulta a Prisma -- no era Binance (esas respuestas volvían en 1-2s). La
+// conexión de esta app usaba DIRECT_URL (el endpoint SIN "-pooler" de Neon,
+// conexión directa al compute), ignorando DATABASE_URL (el endpoint CON
+// "-pooler", pensado justo para aguantar muchas conexiones cortas y
+// concurrentes como las que genera Vercel) -- el comentario de abajo sobre
+// "max: 25" ya asumía que se estaba pasando por el pooler, pero el código
+// no lo hacía. Con el cron del bot + 2 cuentas + varias pestañas, es fácil
+// agotar el límite de conexiones DIRECTAS de Neon, y ahí la conexión se
+// cuelga en vez de fallar con un error. Se invierte la prioridad para usar
+// el pooler primero (DIRECT_URL queda de respaldo si DATABASE_URL no está
+// definida). Nota histórica: en may 2026 esta app usó "sin pooler" a
+// propósito (ver git log de este archivo) sin dejar anotada la razón
+// exacta -- si esto reaparece como un error distinto (ej. "prepared
+// statement" o similar), revertir este orden es 1 línea.
 const connectionString =
-  process.env.DIRECT_URL || process.env.DATABASE_URL;
+  process.env.DATABASE_URL || process.env.DIRECT_URL;
 
 if (!connectionString) {
   throw new Error("No está definida DIRECT_URL ni DATABASE_URL.");
