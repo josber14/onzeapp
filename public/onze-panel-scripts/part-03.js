@@ -5959,12 +5959,13 @@ if(addProviderBtn){
       });
     }
 
-    try{
-      const savedActiveView = localStorage.getItem("onze_active_view");
-      if(savedActiveView){
-        switchView(savedActiveView);
-      }
-    }catch{}
+    // Pedido explícito del usuario (dic 2026): cada refresco de la página
+    // debe arrancar SIEMPRE en "Inicio" (que ya es la vista activa por
+    // default en el HTML), nunca restaurar la última vista visitada. Antes
+    // se guardaba/restauraba "onze_active_view" acá -- eso dejaba, por
+    // ejemplo, "P2P Bot" como pantalla de arranque en blanco, porque esa
+    // vista necesita pasos de inicialización que solo corren al hacer click
+    // en su botón del menú, no al restaurarse sola en el load de la página.
 
 
     if(registerOperationBtn){
