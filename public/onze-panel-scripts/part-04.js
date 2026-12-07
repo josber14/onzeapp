@@ -5802,30 +5802,59 @@ function addP2PBotStyles(){
     const side = window.botCycleSideFilter || "SELL";
     const extraTargets = Array.from(document.querySelectorAll(".botCycleStartAlsoCheck:checked")).map(el => ({ exchange: el.value, label: el.getAttribute("data-label") || "ONZE" }));
     const targets = [{ exchange: currentExchange, label: lbl }, ...extraTargets];
-    let startedCount = 0;
-    try{
-      // Secuencial a propósito, igual que el cierre múltiple -- cada POST
-      // toma un candado propio por tenant+exchange+label+side.
-      for (const target of targets) {
+    const confirmBtn = document.querySelector('[onclick="window.botCycleStartConfirm()"]');
+    if(confirmBtn){ confirmBtn.disabled = true; confirmBtn.textContent = "Iniciando..."; }
+    // Bug real confirmado en vivo (dic 2026): esto era secuencial -- mandaba
+    // un POST, esperaba su respuesta completa, y recién ahí mandaba el
+    // siguiente. Cada POST toma su propio candado de Postgres por
+    // tenant+exchange+label (no hay ningún candado COMPARTIDO entre cuentas
+    // distintas, a diferencia de lo que sugería el comentario viejo), así
+    // que no hay ninguna razón real para esperar uno antes de mandar el
+    // otro. Si cualquiera de los 3 se demoraba (ej. conexión a la base de
+    // datos ocupada en ese instante), el cartel entero se quedaba esperando
+    // -- aunque el primero YA hubiera abierto su ciclo de verdad -- hasta
+    // que el usuario recargaba la página y ahí sí lo veía. Ahora los 3 se
+    // mandan AL MISMO TIEMPO (Promise.allSettled, nunca se cortan entre sí
+    // por el error de uno) con un límite de 20s cada uno -- si alguno se
+    // cuelga de verdad, falla solo y avisa, en vez de trabar todo el cartel.
+    const results = await Promise.allSettled(targets.map(async (target) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try{
         const res = await fetch("/api/p2p/cycle/start", {
           method:"POST", credentials:"include",
           headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({ label: target.label, exchange: target.exchange, side, minCloseBalance: minClose })
+          body: JSON.stringify({ label: target.label, exchange: target.exchange, side, minCloseBalance: minClose }),
+          signal: controller.signal,
         });
         const data = await res.json();
-        if(!data.ok){
-          const prefix = target.exchange !== currentExchange ? (target.exchange.charAt(0).toUpperCase() + target.exchange.slice(1) + ": ") : "";
-          if(errEl){ errEl.textContent = prefix + (data.error || "Error al iniciar ciclo"); errEl.style.display = "block"; }
-          if (startedCount) botCycleRefresh();
-          return;
-        }
-        startedCount++;
+        return { target, data };
+      } finally {
+        clearTimeout(timer);
       }
-      document.getElementById("botCycleStartModal")?.remove();
-      botCycleRefresh();
-    }catch(e){
-      if(errEl){ errEl.textContent = "Error al iniciar ciclo"; errEl.style.display = "block"; }
+    }));
+
+    const failed = [];
+    let startedCount = 0;
+    results.forEach((r, i) => {
+      const target = targets[i];
+      if(r.status === "fulfilled" && r.value.data?.ok){
+        startedCount++;
+      } else {
+        const msg = r.status === "fulfilled" ? (r.value.data?.error || "Error al iniciar ciclo") : "Error al iniciar ciclo";
+        const prefix = target.exchange !== currentExchange ? (target.exchange.charAt(0).toUpperCase() + target.exchange.slice(1) + ": ") : "";
+        failed.push(prefix + msg);
+      }
+    });
+
+    if(confirmBtn){ confirmBtn.disabled = false; confirmBtn.textContent = "Iniciar"; }
+    if(failed.length){
+      if(errEl){ errEl.textContent = failed.join(" · "); errEl.style.display = "block"; }
+      if(startedCount) botCycleRefresh();
+      return;
     }
+    document.getElementById("botCycleStartModal")?.remove();
+    botCycleRefresh();
   };
 
   // Pedido explícito del usuario (ago 2026): poder editar el monto mínimo de
