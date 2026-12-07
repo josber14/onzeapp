@@ -5471,12 +5471,29 @@ function addP2PBotStyles(){
   // una acción real del usuario (cerrar, iniciar, sacar venta, etc.)
   // siempre inmediatas -- solo el tick del timer pasa force=false.
   const BOT_CYCLE_REFRESH_THROTTLE_MS = 12000;
+  // Bug real confirmado en vivo (dic 2026): 2 ventas manuales cargadas
+  // seguidas (o cualquier par de llamadas a botCycleRefresh que se pisen en
+  // el tiempo) podían disparar 2 pedidos en simultáneo a
+  // /api/p2p/cycle/status y /api/p2p/cycle/combined-totals -- cada uno hace
+  // su propia consulta en vivo a Binance, con duración variable, así que no
+  // hay garantía de que respondan en el mismo orden en que se pidieron. Si
+  // el pedido VIEJO (ej. disparado por el tick del timer justo antes de
+  // cargar la venta, todavía reflejando el total de ANTES) tardaba más y
+  // llegaba DESPUÉS del pedido nuevo (ya con la venta recién agregada), pisaba
+  // la pantalla con el total viejo -- y como no hay garantía de que otro
+  // refresco llegue pronto (el tick normal está frenado a 12s), quedaba
+  // pegado así hasta que el usuario recargaba la página a mano. Mismo
+  // arreglo que ya se usó para los anuncios (__botAdsLoadSeq): un contador
+  // de "pedido más reciente" -- una respuesta vieja nunca pisa una más nueva.
+  window.__botCycleRefreshSeq = window.__botCycleRefreshSeq || 0;
+
   async function botCycleRefresh(force = true){
     if(!force){
       const now = Date.now();
       if(now - botCycleLastRefreshAt < BOT_CYCLE_REFRESH_THROTTLE_MS) return;
     }
     botCycleLastRefreshAt = Date.now();
+    const mySeq = ++window.__botCycleRefreshSeq;
     // Bug real confirmado en vivo (jul 2026): esta función se llama cada
     // ~300ms mientras el bot está corriendo (scheduleBotCycle). Si el
     // usuario cambia de pestaña Binance/Bybit justo mientras una de esas
@@ -5497,6 +5514,7 @@ function addP2PBotStyles(){
       const res = await fetch("/api/p2p/cycle/status" + lbl, { credentials:"include" });
       const data = await res.json();
       if(!data?.ok) return;
+      if(mySeq !== window.__botCycleRefreshSeq) return; // respuesta vieja -- ya se pidió otra después, se descarta
       if((botActiveLabel || "ONZE") !== requestedLabel || (botSelectedExchange || "binance") !== requestedExchange || (window.botCycleSideFilter || "SELL") !== requestedSide) return;
       const cycle = data.active;
       const startBtn = document.getElementById("botCycleStartBtn");
@@ -5616,12 +5634,12 @@ function addP2PBotStyles(){
       if(requestedSide === "BUY"){
         if(combinedEl) combinedEl.style.display = "none";
       }else{
-        botCycleRefreshCombinedSummary(requestedLabel);
+        botCycleRefreshCombinedSummary(requestedLabel, mySeq);
       }
     }catch(e){}
   }
 
-  async function botCycleRefreshCombinedSummary(requestedLabel){
+  async function botCycleRefreshCombinedSummary(requestedLabel, mySeq){
     try{
       // Bug real confirmado en vivo (oct 2026): el parámetro "label" de este
       // endpoint SOLO afecta la búsqueda del lado Binance (Bybit no tiene
@@ -5638,6 +5656,7 @@ function addP2PBotStyles(){
       const res = await fetch("/api/p2p/cycle/combined-totals?label=" + encodeURIComponent(realBinanceLabel), { credentials:"include" });
       const data = await res.json();
       if(!data?.ok) return;
+      if(mySeq !== undefined && mySeq !== window.__botCycleRefreshSeq) return; // ya se pidió un refresco más nuevo -- esta respuesta quedó vieja
       if((localStorage.getItem("botActiveLabel") || "ONZE") !== realBinanceLabel || (window.botCycleSideFilter || "SELL") === "BUY") return;
       const combinedEl = document.getElementById("botCycleCombinedSummary");
       if(!combinedEl) return;
