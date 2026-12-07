@@ -89,6 +89,53 @@ export async function POST(req: NextRequest) {
         data: { claimedByCycleId: created.id, claimedAt: new Date() },
       });
 
+      // Bug real confirmado en vivo (dic 2026): Bybit y OKX no tienen una API
+      // de historial propia como Binance -- sus ventas manuales (registradas
+      // desde "Registrar venta manual") son la ÚNICA fuente de sus totales de
+      // ciclo. Esa venta se intenta sumar al ciclo activo en el momento de
+      // guardarla (ver /api/p2p/manual-sale, syncManualSaleToActiveCycle) --
+      // pero si en ese momento NO había ningún ciclo abierto, la venta queda
+      // guardada (no se pierde) pero nunca atada a ningún ciclo, y nada la
+      // vuelve a intentar sumar después. Binance no sufre esto porque sus
+      // totales se leen en vivo de la API de Binance por rango de fecha, así
+      // que un ciclo nuevo "redescubre" solo cualquier orden real que haya
+      // pasado en el hueco. Acá se hace lo mismo a mano para Bybit/OKX: al
+      // abrir un ciclo nuevo, se buscan ventas manuales de este exchange
+      // hechas DESPUÉS de donde terminó el ciclo anterior (mismo `startTime`
+      // de arriba) que todavía no estén atadas a ningún ciclo, y se suman
+      // acá. Bybit/OKX siempre usan el label fijo "ONZE" (P2PManualSale no
+      // guarda label), así que no hay riesgo de mezclar con ONZE/ZINPLE de
+      // Binance.
+      if ((exchange === "bybit" || exchange === "okx") && side === "SELL") {
+        const orphanSales = await tx.p2PManualSale.findMany({
+          where: { tenantId, exchange, fiat: "CLP", executedAt: { gte: startTime } },
+        });
+        for (const sale of orphanSales) {
+          const alreadyLinked = await tx.p2PCycleManualSale.findUnique({
+            where: { sourceManualSaleId: sale.id },
+          });
+          if (alreadyLinked) continue;
+          await tx.p2PCycleManualSale.create({
+            data: {
+              cycleId: created.id,
+              concept: `Venta manual ${exchange}`,
+              amountClp: sale.totalPrice,
+              sourceManualSaleId: sale.id,
+            },
+          });
+        }
+        if (orphanSales.length) {
+          const totalManualClp = await tx.p2PCycleManualSale.aggregate({
+            where: { cycleId: created.id },
+            _sum: { amountClp: true },
+          });
+          await tx.p2PCycle.update({
+            where: { id: created.id },
+            data: { totalManualClp: totalManualClp._sum.amountClp || 0 },
+          });
+        }
+      }
+
       return { alreadyActive: false as const, cycle: created };
     });
 
