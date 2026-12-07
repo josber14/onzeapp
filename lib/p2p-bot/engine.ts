@@ -2186,6 +2186,51 @@ async function postAdRecoveringId(
   return null;
 }
 
+// Extraído de adentro de runBybitCycle (dic 2026): antes este sync SOLO corría
+// si había al menos un anuncio de Bybit con botEnabled=true (el ciclo
+// retornaba antes de llegar a este paso si managedAds.length === 0). El chat
+// automático (chat-agent.ts) SÍ sigue viendo y procesando órdenes de Bybit
+// aunque el bot de precio esté apagado -- pero chat-agent.ts nunca escribe en
+// P2PBotOrder, solo en su propia tabla de estado de conversación. Resultado
+// real confirmado en vivo: con el bot de Bybit apagado, una orden de 187.000
+// CLP se completó de verdad (confirmado por los logs de chat: "status=completed
+// group=completed") pero quedó guardada en P2PBotOrder como "pending" para
+// siempre, así que nunca apareció en "Ciclo de Ventas" ni en "Resumen
+// Combinado" (ambos solo cuentan status === "completed"). Se extrae esta
+// función para poder llamarla SIEMPRE que tengamos un client de Bybit, sin
+// importar si hay anuncios gestionados por el bot o no.
+async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient): Promise<any[]> {
+  let bybitOrders: any[] = [];
+  try {
+    const ordersRes = await client.getOrders({ page: 1, size: 30 });
+    bybitOrders = ordersRes?.result?.items || [];
+    for (const o of bybitOrders) {
+      const data = {
+        tenantId, exchange: "bybit", orderNumber: o.id,
+        tradeType: o.side === 0 ? "BUY" : "SELL",
+        asset: o.tokenId || "USDT", fiat: o.currencyId || "CLP",
+        amount: Number(o.notifyTokenQuantity) || 0,
+        totalPrice: Number(o.amount) || 0,
+        unitPrice: Number(o.price) || 0,
+        status: bybitOrderStatusLabel(Number(o.status)),
+        counterparty: o.targetNickName || "",
+        executedAt: new Date(Number(o.createDate)),
+      };
+      const existing = await prisma.p2PBotOrder.findFirst({
+        where: { tenantId, orderNumber: o.id, exchange: "bybit" },
+      });
+      if (existing) {
+        if (existing.status !== data.status) {
+          await prisma.p2PBotOrder.update({ where: { id: existing.id }, data: { status: data.status } });
+        }
+      } else {
+        await prisma.p2PBotOrder.create({ data });
+      }
+    }
+  } catch (e: any) {}
+  return bybitOrders;
+}
+
 async function runBybitCycle(
   tenantId: number,
   config: P2PBotConfigData | P2PBotExchangeConfigData,
@@ -2229,6 +2274,17 @@ async function runBybitCycle(
       managedAds = managedAds.filter(ma => ma.adId);
       if (managedAds.length === 0) {
         await log( "info", "bybit", "Sin anuncios con bot activado. Actívalo en cada anuncio desde el panel.");
+        // Aunque no haya anuncios gestionados por el bot de precio, igual hay
+        // que reflejar el estado real de las órdenes (puede haber ventas
+        // reales entrando por anuncios que el usuario maneja a mano) y
+        // revisar si el ciclo de ventas debe cerrarse -- ver comentario de
+        // syncBybitOrdersToDb.
+        await syncBybitOrdersToDb(tenantId, client);
+        try {
+          await autoCloseCycle(prisma, tenantId, label, client, log, "bybit", "SELL");
+        } catch (e: any) {
+          await log( "warn", "bybit", `Auto-close cycle check: ${e.message}`);
+        }
         return { actions };
       }
     } catch (e: any) {
@@ -2988,34 +3044,7 @@ async function runBybitCycle(
     // una orden que se completaba después quedaba congelada como "pending"
     // para siempre en nuestra copia local, aunque en Bybit ya estuviera
     // completada. Esto rompía el Ciclo de Ventas (solo cuenta "completed").
-    let bybitOrders: any[] = [];
-    try {
-      const ordersRes = await client.getOrders({ page: 1, size: 30 });
-      bybitOrders = ordersRes?.result?.items || [];
-      for (const o of bybitOrders) {
-        const data = {
-          tenantId, exchange: "bybit", orderNumber: o.id,
-          tradeType: o.side === 0 ? "BUY" : "SELL",
-          asset: o.tokenId || "USDT", fiat: o.currencyId || "CLP",
-          amount: Number(o.notifyTokenQuantity) || 0,
-          totalPrice: Number(o.amount) || 0,
-          unitPrice: Number(o.price) || 0,
-          status: bybitOrderStatusLabel(Number(o.status)),
-          counterparty: o.targetNickName || "",
-          executedAt: new Date(Number(o.createDate)),
-        };
-        const existing = await prisma.p2PBotOrder.findFirst({
-          where: { tenantId, orderNumber: o.id, exchange: "bybit" },
-        });
-        if (existing) {
-          if (existing.status !== data.status) {
-            await prisma.p2PBotOrder.update({ where: { id: existing.id }, data: { status: data.status } });
-          }
-        } else {
-          await prisma.p2PBotOrder.create({ data });
-        }
-      }
-    } catch (e: any) {}
+    const bybitOrders = await syncBybitOrdersToDb(tenantId, client);
 
     await log( "info", "bybit", `Ciclo completado: ${bybitOrders.length} órdenes, managedAds: ${managedAds.length}`);
 
