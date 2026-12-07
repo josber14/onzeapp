@@ -1132,9 +1132,19 @@ async function runBinanceCycle(
       const activeCap = await getActiveCapacity(prisma, tenantId);
       activeCapacityBuyPrice = activeCap?.buyPrice ? Number(activeCap.buyPrice) : null;
       if (activeCapacityBuyPrice && activeCapacityBuyPrice > 0) {
+        // Bug real confirmado en vivo (dic 2026): P2PCapacity.buyPrice admite
+        // hasta 4 decimales (Decimal(18,4)), pero el campo "Precio fuente" del
+        // panel es un <input type="number" step="0.01"> -- si un capacity se
+        // cargó con 3 o 4 decimales (ej. 1035.8934), este guardado sin
+        // redondear lo copiaba tal cual a botPriceFloorPct, y el navegador
+        // mostraba ese campo con un borde de advertencia (número que no
+        // calza con el paso de 0.01) hasta que algo lo volvía a dejar en 2
+        // decimales. Es solo un problema de visualización (el motor de
+        // precio de abajo sigue funcionando igual, lee el número completo sin
+        // problema) pero redondear acá antes de guardar evita el susto visual.
         await prisma.p2PBotAd.updateMany({
           where: { tenantId, exchange: "binance", botEnabled: true, botPriceSource: { not: "manual" } },
-          data: { botPriceFloorPct: activeCapacityBuyPrice },
+          data: { botPriceFloorPct: Math.round(activeCapacityBuyPrice * 100) / 100 },
         });
       }
     } catch (e) {}
@@ -2346,9 +2356,10 @@ async function runBybitCycle(
       const activeCap = await getActiveCapacity(prisma, tenantId);
       activeCapacityBuyPrice = activeCap?.buyPrice ? Number(activeCap.buyPrice) : null;
       if (activeCapacityBuyPrice && activeCapacityBuyPrice > 0) {
+        // Mismo redondeo que en runBinanceCycle -- ver ese comentario.
         await prisma.p2PBotAd.updateMany({
           where: { tenantId, exchange: "bybit", botEnabled: true, botPriceSource: { not: "manual" } },
-          data: { botPriceFloorPct: activeCapacityBuyPrice },
+          data: { botPriceFloorPct: Math.round(activeCapacityBuyPrice * 100) / 100 },
         });
       }
     } catch (e) {}
