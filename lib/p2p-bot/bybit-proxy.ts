@@ -74,9 +74,33 @@ export function bybitApiBase(): string {
   return PROXY_URL;
 }
 
+// Bug real confirmado en vivo (dic 2026): a diferencia de binanceFetch (ver
+// binance-proxy.ts, que ya tiene 20s de timeout + 1 reintento por este mismo
+// motivo), esta llamada no tenía ningún límite de tiempo propio. Si la
+// conexión al proxy de Singapur quedaba "pegada" (socket muerto que el otro
+// lado cerró en silencio), la llamada se quedaba esperando una respuesta que
+// nunca llegaba -- esto explica el síntoma reportado por el usuario: al
+// cambiar a la pestaña Bybit, el anuncio a veces tardaba muchísimo en
+// aparecer, o directamente no aparecía hasta recargar la página (recargar
+// crea una conexión nueva, que por suerte tomaba un socket sano del pool).
+const DEFAULT_TIMEOUT_MS = 20000;
+
+async function doFetch(url: string, opts: RequestInit): Promise<Response> {
+  const signal = opts.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+  return undiciFetch(url, { ...(opts as any), dispatcher: getProxyAgent(), signal }) as unknown as Promise<Response>;
+}
+
 // Reemplazo de `fetch` para llamadas a Bybit -- fuerza la conexión TLS a
 // validar contra el cert autofirmado del droplet en vez del cert público
-// que tendría api.bybit.com.
+// que tendría api.bybit.com. Mismo timeout + reintento único que ya usa
+// binanceFetch, para no colgarse si el socket del proxy quedó muerto.
 export async function bybitFetch(url: string, opts: RequestInit = {}): Promise<Response> {
-  return undiciFetch(url, { ...(opts as any), dispatcher: getProxyAgent() }) as unknown as Promise<Response>;
+  try {
+    return await doFetch(url, opts);
+  } catch (err: any) {
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      return await doFetch(url, opts);
+    }
+    throw err;
+  }
 }
