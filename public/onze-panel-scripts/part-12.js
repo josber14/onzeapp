@@ -6266,12 +6266,15 @@
     }
   };
 
+  // Pedido explícito del usuario (dic 2026): antes esto leía el % de
+  // comisión configurado del bot de Binance (0.14 por defecto) para
+  // precargarlo en "Registrar venta manual" -- pero una venta manual no
+  // necesariamente paga esa comisión (ej. ventas fuera de los anuncios
+  // gestionados por el bot), así que el default ahora es 0 para los 3
+  // exchanges por igual. El usuario sigue pudiendo escribir la comisión real
+  // a mano si esta venta puntual sí la pagó.
   function getDefaultCommissionPct(){
-    try{
-      const el = document.getElementById("botExCommissionPct");
-      if(el && el.value) return parseFloat(el.value) || 0.14;
-    }catch(e){}
-    return 0.14;
+    return 0;
   }
 
   function initManualSaleButton(){
