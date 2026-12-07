@@ -5692,9 +5692,27 @@ function addP2PBotStyles(){
     // a Venta, igual que el cierre múltiple.
     let extraCheckboxesHtml = "";
     if (!isBuy) {
-      const candidates = ["binance", "bybit", "okx"].filter(ex => ex !== currentExchange);
-      const checks = await Promise.all(candidates.map(async (ex) => {
-        const exLabel = ex === "binance" ? lbl : "ONZE";
+      // Mismo bug real que ya se arregló en "Cerrar ciclo" (dic 2026): acá
+      // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
+      // ONZE/ZINPLE seleccionada en ESE MOMENTO, sin relación con cuál
+      // exchange se está iniciando). Si el usuario abría este cartel desde
+      // OKX mientras la pestaña de Binance había quedado en "ONZE", pero el
+      // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
+      // nunca aparecía como casilla -- Binance "desaparecía" del todo del
+      // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
+      // que chequear LAS DOS, no una sola a ciegas. Bybit/OKX siguen siendo
+      // cuentas únicas fijas, su ciclo vive siempre bajo el label "ONZE".
+      const candidates = [];
+      ["binance", "bybit", "okx"].forEach(ex => {
+        if (ex === currentExchange) return;
+        if (ex === "binance") {
+          candidates.push({ exchange: "binance", label: "ONZE" });
+          candidates.push({ exchange: "binance", label: "ZINPLE" });
+        } else {
+          candidates.push({ exchange: ex, label: "ONZE" });
+        }
+      });
+      const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
         try{
           const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
           const d = await r.json();
