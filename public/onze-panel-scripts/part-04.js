@@ -5913,18 +5913,24 @@ function addP2PBotStyles(){
     }catch(e){ showErr("Error al agregar venta manual"); }
   };
 
-  window.botCycleClose = async function(){
+  window.botCycleClose = function(){
     const lbl = botActiveLabel || "ONZE";
     const currentExchange = botSelectedExchange || "binance";
     const side = window.botCycleSideFilter || "SELL";
-    let preview = null;
-    try{
-      const res = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(lbl) + "&exchange=" + encodeURIComponent(currentExchange) + "&side=" + encodeURIComponent(side), { credentials:"include" });
-      const status = await res.json();
-      preview = status?.active || null;
-    }catch(e){}
-    const totalUsdt = preview ? Number(preview.totalUsdt || 0).toFixed(2) : "—";
-    const totalClp = preview ? Math.round(Number(preview.totalBinanceClp || 0) + Number(preview.totalManualClp || 0)).toLocaleString() : "—";
+    // Bug real confirmado en vivo (dic 2026): este modal esperaba (await) a
+    // que /api/p2p/cycle/status respondiera para el exchange actual Y, para
+    // Venta, a otras hasta 4 llamadas más en paralelo (Binance hace una
+    // consulta EN VIVO a la API de Binance por cada llamada -- ver
+    // computeCycleOrderStats) ANTES de siquiera mostrar el modal. El panel
+    // ya tiene estos mismos totales pintados en pantalla (botCycleRefresh los
+    // actualiza solo, como mucho hace 12s, o al instante tras cualquier
+    // acción real) -- no hace falta pedirlos de nuevo para mostrar el mismo
+    // número. Se usa directo lo que ya está en el DOM (instantáneo) y el
+    // modal se abre sin esperar nada de red; el chequeo de "¿cerrar también
+    // en otro exchange?" (el único que de verdad necesita red) se hace
+    // DESPUÉS, de fondo, y se agrega al modal ya abierto cuando esté listo.
+    const totalUsdt = document.getElementById("botCycleUsdt")?.textContent || "—";
+    const totalClp = document.getElementById("botCycleTotalClp")?.textContent?.replace(/^\$/, "") || "—";
     const closeModalTitle = side === "BUY" ? "■ Cerrar ciclo de compra" : "■ Cerrar ciclo de ventas";
 
     // Pedido explícito del usuario (oct 2026): poder elegir, en el momento de
@@ -5935,66 +5941,7 @@ function addP2PBotStyles(){
     // un ciclo de venta activo -- aparecen como casillas opcionales, sin
     // marcar por defecto, y el usuario decide a cuáles suma el cierre. Solo
     // aplica a Venta (Compra se queda igual que antes, sin esta opción).
-    let extraCheckboxesHtml = "";
-    if (side === "SELL") {
-      // Bug real confirmado en vivo (dic 2026, plata real afectada): acá
-      // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
-      // ONZE/ZINPLE que esté seleccionada EN ESE MOMENTO en la UI -- una
-      // variable sin relación con cuál exchange se está cerrando). Si el
-      // usuario cerraba el ciclo desde OKX/Bybit mientras la pestaña de
-      // Binance había quedado en "ONZE" (el default), y la venta real
-      // estaba corriendo en el ciclo de Binance "ZINPLE", esa plata real
-      // nunca aparecía como opción para cerrar junto -- quedaba huérfana en
-      // un ciclo activo sin que el usuario se enterara. Binance sí tiene 2
-      // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS,
-      // no una sola a ciegas. Bybit/OKX siguen siendo cuentas únicas fijas
-      // (sin ONZE/ZINPLE, ver combined-totals/route.ts), su ciclo vive
-      // siempre bajo el label "ONZE".
-      const candidates = [];
-      ["binance", "bybit", "okx"].forEach(ex => {
-        if (ex === currentExchange) return;
-        if (ex === "binance") {
-          candidates.push({ exchange: "binance", label: "ONZE" });
-          candidates.push({ exchange: "binance", label: "ZINPLE" });
-        } else {
-          candidates.push({ exchange: ex, label: "ONZE" });
-        }
-      });
-      const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
-        try{
-          const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
-          const d = await r.json();
-          return (d?.ok && d?.active) ? { exchange: ex, label: exLabel, cycle: d.active } : null;
-        }catch(e){ return null; }
-      }));
-      // Pedido explícito del usuario (dic 2026): una cuenta con ciclo activo
-      // pero en $0 (ej. Binance·ONZE, sin credenciales activas hace meses,
-      // nunca va a acumular nada) es puro ruido en esta lista -- no aporta
-      // nada marcarla para cerrar junto. Se filtra acá, DESPUÉS de calcular
-      // el monto real de cada una (nunca antes de chequear status.active --
-      // seguimos necesitando saber si existe para no ocultar una que sí
-      // tenga plata real en $0 por casualidad... pero $0 real tampoco
-      // cambia nada al cerrarla, así que no hay pérdida de información).
-      const activeWithClp = checks.filter(Boolean).map(a => ({
-        ...a,
-        clpNum: Math.round(Number(a.cycle.totalBinanceClp || 0) + Number(a.cycle.totalManualClp || 0)),
-      })).filter(a => a.clpNum > 0);
-      if (activeWithClp.length) {
-        const rows = activeWithClp.map(a => {
-          const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
-          const clp = a.clpNum.toLocaleString();
-          return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
-            <input type="checkbox" class="botCycleCloseAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
-            <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
-            <span style="font-size:12px;color:#00d4ff;font-weight:700;">$${clp}</span>
-          </label>`;
-        }).join("");
-        extraCheckboxesHtml = `
-          <p style="color:#94a3b8;font-size:12px;margin:14px 0 6px;">También tienen un ciclo de ventas activo. ¿Cerrar también?</p>
-          ${rows}
-        `;
-      }
-    }
+    const showExtraCheck = side === "SELL";
 
     botCycleModalShell("botCycleCloseModal", closeModalTitle, `
       <p style="color:#aaa;font-size:13px;margin-bottom:16px;">
@@ -6004,16 +5951,84 @@ function addP2PBotStyles(){
         <div class="bot-cycle-tile" style="flex:1;"><div class="bot-cycle-tile-label">USDT vendidos</div><div class="bot-cycle-tile-value">${totalUsdt}</div></div>
         <div class="bot-cycle-tile" style="flex:1;border-color:rgba(0,212,255,.25);"><div class="bot-cycle-tile-label">Total CLP</div><div class="bot-cycle-tile-value" style="color:#00d4ff;">$${totalClp}</div></div>
       </div>
-      ${extraCheckboxesHtml}
+      <div id="botCycleCloseExtraWrap">${showExtraCheck ? `<p style="color:#64748b;font-size:12px;margin:14px 0 6px;">Revisando si hay otra cuenta con ciclo activo…</p>` : ""}</div>
       <p id="botCycleCloseErr" style="color:#fca5a5;font-size:12px;margin:8px 0;display:none;"></p>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:${extraCheckboxesHtml ? "14px" : "0"};">
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
         <button onclick="document.getElementById('botCycleCloseModal').remove()"
           style="padding:10px 16px;background:#2a4a6a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Cancelar</button>
         <button onclick="window.botCycleCloseConfirm()"
           style="padding:10px 16px;background:rgba(239,68,68,.85);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">Cerrar ciclo</button>
       </div>
     `);
+
+    if (showExtraCheck) botCycleLoadCloseExtraChecks(currentExchange);
   };
+
+  // Separado de botCycleClose (dic 2026) para que el modal se pueda abrir sin
+  // esperar esto -- ver comentario arriba. Actualiza #botCycleCloseExtraWrap
+  // adentro del modal una vez que las respuestas llegan, solo si el modal
+  // sigue abierto (el usuario pudo haberlo cerrado mientras tanto).
+  async function botCycleLoadCloseExtraChecks(currentExchange){
+    // Bug real confirmado en vivo (dic 2026, plata real afectada): acá
+    // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
+    // ONZE/ZINPLE que esté seleccionada EN ESE MOMENTO en la UI -- una
+    // variable sin relación con cuál exchange se está cerrando). Si el
+    // usuario cerraba el ciclo desde OKX/Bybit mientras la pestaña de
+    // Binance había quedado en "ONZE" (el default), y la venta real
+    // estaba corriendo en el ciclo de Binance "ZINPLE", esa plata real
+    // nunca aparecía como opción para cerrar junto -- quedaba huérfana en
+    // un ciclo activo sin que el usuario se enterara. Binance sí tiene 2
+    // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS,
+    // no una sola a ciegas. Bybit/OKX siguen siendo cuentas únicas fijas
+    // (sin ONZE/ZINPLE, ver combined-totals/route.ts), su ciclo vive
+    // siempre bajo el label "ONZE".
+    const candidates = [];
+    ["binance", "bybit", "okx"].forEach(ex => {
+      if (ex === currentExchange) return;
+      if (ex === "binance") {
+        candidates.push({ exchange: "binance", label: "ONZE" });
+        candidates.push({ exchange: "binance", label: "ZINPLE" });
+      } else {
+        candidates.push({ exchange: ex, label: "ONZE" });
+      }
+    });
+    const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
+      try{
+        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
+        const d = await r.json();
+        return (d?.ok && d?.active) ? { exchange: ex, label: exLabel, cycle: d.active } : null;
+      }catch(e){ return null; }
+    }));
+    const wrap = document.getElementById("botCycleCloseExtraWrap");
+    if (!wrap) return; // el usuario ya cerró el modal -- no hay nada que actualizar
+
+    // Pedido explícito del usuario (dic 2026): una cuenta con ciclo activo
+    // pero en $0 (ej. Binance·ONZE, sin credenciales activas hace meses,
+    // nunca va a acumular nada) es puro ruido en esta lista -- no aporta
+    // nada marcarla para cerrar junto. Se filtra acá, DESPUÉS de calcular
+    // el monto real de cada una (nunca antes de chequear status.active --
+    // seguimos necesitando saber si existe para no ocultar una que sí
+    // tenga plata real en $0 por casualidad... pero $0 real tampoco
+    // cambia nada al cerrarla, así que no hay pérdida de información).
+    const activeWithClp = checks.filter(Boolean).map(a => ({
+      ...a,
+      clpNum: Math.round(Number(a.cycle.totalBinanceClp || 0) + Number(a.cycle.totalManualClp || 0)),
+    })).filter(a => a.clpNum > 0);
+    if (!activeWithClp.length) { wrap.innerHTML = ""; return; }
+    const rows = activeWithClp.map(a => {
+      const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
+      const clp = a.clpNum.toLocaleString();
+      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
+        <input type="checkbox" class="botCycleCloseAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
+        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
+        <span style="font-size:12px;color:#00d4ff;font-weight:700;">$${clp}</span>
+      </label>`;
+    }).join("");
+    wrap.innerHTML = `
+      <p style="color:#94a3b8;font-size:12px;margin:14px 0 6px;">También tienen un ciclo de ventas activo. ¿Cerrar también?</p>
+      ${rows}
+    `;
+  }
 
   window.botCycleCloseConfirm = async function(){
     const errEl = document.getElementById("botCycleCloseErr");
