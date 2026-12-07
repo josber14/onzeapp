@@ -31,6 +31,23 @@ export async function GET(req: NextRequest) {
     // puramente de base de datos, rápido.
     const historyOnly = searchParams.get("historyOnly") === "1";
 
+    // Bug real confirmado en vivo (dic 2026): los carteles "También cerrar
+    // en:" / "También iniciar en:" (ver botCycleLoadCloseExtraChecks /
+    // botCycleLoadStartExtraChecks en part-04.js) piden este mismo endpoint
+    // para las 4 cuentas (Binance ONZE, Binance ZINPLE, Bybit, OKX) SOLO
+    // para saber si cada una tiene un ciclo activo o no (`!d?.active`) --
+    // pero el endpoint, sin este flag, siempre calcula ADEMÁS las
+    // estadísticas en vivo (consulta real a Binance, producción, ganancia
+    // estimada) aunque esos carteles nunca las muestren. Confirmado en vivo:
+    // una cuenta de Binance con una conexión "pegada" al proxy puede tardar
+    // hasta 22s en responder (20s de timeout + reintento, ver
+    // binance-proxy.ts) -- con esto, el cartel se queda mostrando "Revisando
+    // si hay otra cuenta..." todo ese tiempo. Este flag salta ese cálculo
+    // pesado -- deja `active` con sus datos ya guardados en la DB (sin los
+    // totales en vivo), que es lo único que esos carteles necesitan, y la
+    // respuesta pasa a ser trabajo puramente de base de datos, rápido.
+    const basicOnly = searchParams.get("basicOnly") === "1";
+
     // Diagnóstico temporal (oct 2026): este endpoint se cuelga 300s de vez
     // en cuando -- estos logs marcan cuándo entra/sale de cada paso para
     // ver en Vercel exactamente cuál nunca vuelve la próxima vez que pase.
@@ -58,7 +75,7 @@ export async function GET(req: NextRequest) {
     let setAsideCount = 0;
     let setAsideTotalClp = 0;
 
-    if (active) {
+    if (active && !basicOnly) {
       const startMs = Number(active.startTime);
       try {
         let stats: any = null;

@@ -5772,7 +5772,7 @@ function addP2PBotStyles(){
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
-        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
+        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL&basicOnly=1", { credentials:"include" });
         const d = await r.json();
         return (d?.ok && !d?.active) ? { exchange: ex, label: exLabel } : null;
       }catch(e){ return null; }
@@ -6042,7 +6042,7 @@ function addP2PBotStyles(){
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
-        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
+        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL&basicOnly=1", { credentials:"include" });
         const d = await r.json();
         return (d?.ok && d?.active) ? { exchange: ex, label: exLabel, cycle: d.active } : null;
       }catch(e){ return null; }
