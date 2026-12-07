@@ -122,7 +122,22 @@ export class BinanceP2PClient {
   }
 
   private async publicRequest(endpoint: string, body: Record<string, any> = {}): Promise<any> {
-    const res = await fetch(`${this.p2pBase}${endpoint}`, {
+    // Bug real confirmado en vivo (dic 2026): a diferencia de TODAS las demás
+    // llamadas a Binance (ver binanceFetch/doFetch en binance-proxy.ts, que
+    // ya traen 20s de timeout + 1 reintento por el mismo motivo), esta
+    // llamada -- getOnlineAds, la búsqueda de COMPETIDORES, la que más se
+    // llama de todo el ciclo de precio (2 páginas por anuncio, cada ciclo) --
+    // usaba fetch() directo SIN ningún timeout. Si la conexión quedaba
+    // "pegada" (socket muerto que el otro lado cerró en silencio, igual que
+    // ya se documentó para las llamadas autenticadas), esta llamada se
+    // colgaba indefinidamente -- y como runBinanceCycle y runBybitCycle
+    // corren uno DETRÁS del otro en el mismo request de /api/p2p/bot/cycle
+    // (no en paralelo), un solo cuelgue acá congelaba el precio Y el chat de
+    // AMBAS cuentas (Binance y Bybit) hasta que Vercel mataba la función
+    // entera a los 300s. Confirmado probando en vivo: un POST a
+    // /api/p2p/bot/cycle tardó más de 2 minutos sin responder. Mismo
+    // criterio de timeout + 1 reintento que ya usa binanceFetch.
+    const doCall = () => fetch(`${this.p2pBase}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -134,7 +149,18 @@ export class BinanceP2PClient {
         "X-Requested-With": "XMLHttpRequest",
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
     });
+    let res: Response;
+    try {
+      res = await doCall();
+    } catch (err: any) {
+      if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+        res = await doCall();
+      } else {
+        throw err;
+      }
+    }
     const text = await res.text();
     if (!text) throw new Error(`Binance empty response (HTTP ${res.status}) for ${endpoint}`);
     let data: any;

@@ -5685,7 +5685,7 @@ function addP2PBotStyles(){
     return modal;
   }
 
-  window.botCycleStart = async function(){
+  window.botCycleStart = function(){
     const lbl = botActiveLabel || "ONZE";
     const currentExchange = botSelectedExchange || "binance";
     const side = window.botCycleSideFilter || "SELL";
@@ -5702,57 +5702,17 @@ function addP2PBotStyles(){
       ? "Cuando el CLP gastado en este ciclo llegue a este monto, el ciclo se cierra solo y el anuncio de Compra se apaga y se oculta en Binance. Deja 0 para no autocerrar."
       : "Cuando el saldo del bot baje a este nivel, el ciclo se cerrará solo. Deja 0 para cerrarlo solo al llegar a 0.";
 
-    // Pedido explícito del usuario (oct 2026): el mismo mecanismo de
-    // "también cerrar" al cerrar ciclo, pero al revés -- al INICIAR, mostrar
-    // casillas para los otros exchanges que todavía NO tengan un ciclo de
-    // venta activo (si ya está abierto, no hay nada que iniciar ahí, así que
-    // no aparece casilla). Sin marcar ninguna, se inicia solo el exchange
-    // desde el que se apretó "Iniciar Ciclo" -- igual que antes. Solo aplica
-    // a Venta, igual que el cierre múltiple.
-    let extraCheckboxesHtml = "";
-    if (!isBuy) {
-      // Mismo bug real que ya se arregló en "Cerrar ciclo" (dic 2026): acá
-      // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
-      // ONZE/ZINPLE seleccionada en ESE MOMENTO, sin relación con cuál
-      // exchange se está iniciando). Si el usuario abría este cartel desde
-      // OKX mientras la pestaña de Binance había quedado en "ONZE", pero el
-      // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
-      // nunca aparecía como casilla -- Binance "desaparecía" del todo del
-      // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
-      // que chequear LAS DOS, no una sola a ciegas. Bybit/OKX siguen siendo
-      // cuentas únicas fijas, su ciclo vive siempre bajo el label "ONZE".
-      const candidates = [];
-      ["binance", "bybit", "okx"].forEach(ex => {
-        if (ex === currentExchange) return;
-        if (ex === "binance") {
-          candidates.push({ exchange: "binance", label: "ONZE" });
-          candidates.push({ exchange: "binance", label: "ZINPLE" });
-        } else {
-          candidates.push({ exchange: ex, label: "ONZE" });
-        }
-      });
-      const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
-        try{
-          const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
-          const d = await r.json();
-          return (d?.ok && !d?.active) ? { exchange: ex, label: exLabel } : null;
-        }catch(e){ return null; }
-      }));
-      const closedOnes = checks.filter(Boolean);
-      if (closedOnes.length) {
-        const rows = closedOnes.map(a => {
-          const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
-          return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
-            <input type="checkbox" class="botCycleStartAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
-            <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
-          </label>`;
-        }).join("");
-        extraCheckboxesHtml = `
-          <p style="color:#94a3b8;font-size:12px;margin:14px 0 6px;">También iniciar ciclo en:</p>
-          ${rows}
-        `;
-      }
-    }
+    // Bug real confirmado en vivo (dic 2026): mismo problema que ya se
+    // arregló en "Cerrar ciclo" -- este modal esperaba (await) hasta 4
+    // llamadas en paralelo a /api/p2p/cycle/status (una consulta EN VIVO a
+    // Binance cada una) ANTES de mostrar siquiera el cartel. Si Binance
+    // tardaba (o, peor, se colgaba por la conexión muerta que se arregló en
+    // binance-adapter.ts), el usuario podía quedarse más de un minuto sin ver
+    // nada en pantalla tras apretar "Iniciar Ciclo". El modal ahora se abre
+    // al instante (no necesita ningún dato en vivo, solo el nombre de la
+    // cuenta) y el chequeo de "también iniciar en" se hace DESPUÉS, de
+    // fondo, agregándose al modal ya abierto cuando responde.
+    const showExtraCheck = !isBuy;
 
     botCycleModalShell("botCycleStartModal", modalTitle, `
       <p style="color:#aaa;font-size:13px;margin-bottom:16px;">
@@ -5760,10 +5720,10 @@ function addP2PBotStyles(){
         Se contarán las ventas P2P y manuales desde este momento hasta que cierres el ciclo.
       </p>
       <label style="display:block;color:#aaa;font-size:12px;margin-bottom:4px;">${minLabel}</label>
-      <p style="color:#64748b;font-size:11px;margin-bottom:8px;">${minHint}${extraCheckboxesHtml ? " (se usa el mismo monto para los que marques abajo)" : ""}</p>
+      <p style="color:#64748b;font-size:11px;margin-bottom:8px;">${minHint}</p>
       <input id="botCycleStartMinInput" type="text" inputmode="decimal" value="${isBuy ? "" : "90"}" placeholder="${isBuy ? "Ej: 8000000" : ""}"
         style="width:100%;box-sizing:border-box;padding:10px;background:#071828;border:1px solid #1a3a5a;border-radius:6px;color:#fff;margin-bottom:8px;">
-      ${extraCheckboxesHtml}
+      <div id="botCycleStartExtraWrap">${showExtraCheck ? `<p style="color:#64748b;font-size:12px;margin:14px 0 6px;">Revisando si hay otra cuenta para iniciar junto…</p>` : ""}</div>
       <p id="botCycleStartErr" style="color:#fca5a5;font-size:12px;margin:8px 0;display:none;"></p>
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
         <button onclick="document.getElementById('botCycleStartModal').remove()"
@@ -5773,7 +5733,66 @@ function addP2PBotStyles(){
       </div>
     `);
     setTimeout(() => document.getElementById("botCycleStartMinInput")?.focus(), 50);
+
+    if (showExtraCheck) botCycleLoadStartExtraChecks(currentExchange);
   };
+
+  // Separado de botCycleStart (dic 2026) para que el modal se pueda abrir sin
+  // esperar esto -- ver comentario arriba. Actualiza #botCycleStartExtraWrap
+  // adentro del modal cuando las respuestas llegan, solo si el modal sigue
+  // abierto (el usuario pudo haberlo cerrado o ya haber iniciado el ciclo).
+  async function botCycleLoadStartExtraChecks(currentExchange){
+    // Pedido explícito del usuario (oct 2026): el mismo mecanismo de
+    // "también cerrar" al cerrar ciclo, pero al revés -- al INICIAR, mostrar
+    // casillas para los otros exchanges que todavía NO tengan un ciclo de
+    // venta activo (si ya está abierto, no hay nada que iniciar ahí, así que
+    // no aparece casilla). Sin marcar ninguna, se inicia solo el exchange
+    // desde el que se apretó "Iniciar Ciclo" -- igual que antes. Solo aplica
+    // a Venta, igual que el cierre múltiple.
+    //
+    // Mismo bug real que ya se arregló en "Cerrar ciclo" (dic 2026): acá
+    // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
+    // ONZE/ZINPLE seleccionada en ESE MOMENTO, sin relación con cuál
+    // exchange se está iniciando). Si el usuario abría este cartel desde
+    // OKX mientras la pestaña de Binance había quedado en "ONZE", pero el
+    // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
+    // nunca aparecía como casilla -- Binance "desaparecía" del todo del
+    // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
+    // que chequear LAS DOS, no una sola a ciegas. Bybit/OKX siguen siendo
+    // cuentas únicas fijas, su ciclo vive siempre bajo el label "ONZE".
+    const candidates = [];
+    ["binance", "bybit", "okx"].forEach(ex => {
+      if (ex === currentExchange) return;
+      if (ex === "binance") {
+        candidates.push({ exchange: "binance", label: "ONZE" });
+        candidates.push({ exchange: "binance", label: "ZINPLE" });
+      } else {
+        candidates.push({ exchange: ex, label: "ONZE" });
+      }
+    });
+    const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
+      try{
+        const r = await fetch("/api/p2p/cycle/status?label=" + encodeURIComponent(exLabel) + "&exchange=" + encodeURIComponent(ex) + "&side=SELL", { credentials:"include" });
+        const d = await r.json();
+        return (d?.ok && !d?.active) ? { exchange: ex, label: exLabel } : null;
+      }catch(e){ return null; }
+    }));
+    const wrap = document.getElementById("botCycleStartExtraWrap");
+    if (!wrap) return; // el usuario ya cerró el modal (o ya inició el ciclo) -- no hay nada que actualizar
+    const closedOnes = checks.filter(Boolean);
+    if (!closedOnes.length) { wrap.innerHTML = ""; return; }
+    const rows = closedOnes.map(a => {
+      const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
+      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
+        <input type="checkbox" class="botCycleStartAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
+        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
+      </label>`;
+    }).join("");
+    wrap.innerHTML = `
+      <p style="color:#94a3b8;font-size:12px;margin:14px 0 6px;">También iniciar ciclo en: (se usa el mismo monto de arriba)</p>
+      ${rows}
+    `;
+  }
 
   window.botCycleStartConfirm = async function(){
     const lbl = botActiveLabel || "ONZE";
