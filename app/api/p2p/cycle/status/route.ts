@@ -75,20 +75,36 @@ export async function GET(req: NextRequest) {
     let setAsideCount = 0;
     let setAsideTotalClp = 0;
 
-    if (active && !basicOnly) {
+    if (active) {
       const startMs = Number(active.startTime);
       try {
         let stats: any = null;
+        // Bug real confirmado en vivo (dic 2026): basicOnly nació para
+        // evitar la llamada EN VIVO a Binance (computeCycleOrderStats, la
+        // lenta -- puede tardar 20s+ si la conexión al proxy quedó pegada,
+        // ver binance-proxy.ts), pero al saltar TODO este bloque también se
+        // saltaba computeLocalCycleStats para Bybit/OKX -- esa consulta es
+        // pura base de datos (nunca toca Binance ni Bybit en vivo, lee
+        // P2PBotOrder) y SIEMPRE fue rápida. Al saltarla, el total de Bybit
+        // quedaba en 0 y "También cerrar ciclo en:" lo escondía por
+        // completo (el filtro de abajo oculta cuentas en $0) -- la cuenta
+        // con plata real desaparecía de la lista, justo el bug que este
+        // mismo bloque de código ya había arreglado antes para Binance.
+        // Ahora basicOnly solo salta la parte de Binance (la única
+        // realmente lenta); Bybit/OKX siguen calculando su total real
+        // siempre, sea cual sea el valor de basicOnly.
         if (exchange === "binance") {
-          const creds = await prisma.binanceCredentials.findFirst({
-            where: { tenantId: session.tenantId, isActive: true, label },
-            orderBy: { id: "asc" },
-          });
-          console.log(`[cycle/status] creds binance ${diagTag} (${Date.now() - diagT0}ms) found=${!!creds}`);
-          if (creds) {
-            const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
-            stats = await computeCycleOrderStats(client, startMs, undefined, [], side);
-            console.log(`[cycle/status] computeCycleOrderStats ${diagTag} (${Date.now() - diagT0}ms)`);
+          if (!basicOnly) {
+            const creds = await prisma.binanceCredentials.findFirst({
+              where: { tenantId: session.tenantId, isActive: true, label },
+              orderBy: { id: "asc" },
+            });
+            console.log(`[cycle/status] creds binance ${diagTag} (${Date.now() - diagT0}ms) found=${!!creds}`);
+            if (creds) {
+              const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
+              stats = await computeCycleOrderStats(client, startMs, undefined, [], side);
+              console.log(`[cycle/status] computeCycleOrderStats ${diagTag} (${Date.now() - diagT0}ms)`);
+            }
           }
         } else {
           stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, undefined, side);
@@ -134,36 +150,42 @@ export async function GET(req: NextRequest) {
         console.log(`[cycle/status] bloque stats ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
       }
 
-      try {
-        production = await computeCycleProductionStats(prisma, session.tenantId, exchange, label, startMs);
-        console.log(`[cycle/status] production OK ${diagTag} (${Date.now() - diagT0}ms)`);
-      } catch (e: any) {
-        console.log(`[cycle/status] production ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
-      }
-
-      // Ganancia estimada: costo de la capacity activa AHORA MISMO (no la
-      // histórica del inicio del ciclo, que no queda registrada) — se marca
-      // explícitamente como estimado por eso.
-      try {
-        // Fijo en "CLP" por ahora -- el Ciclo de Ventas todavía no separa por
-        // par (ver Etapa 4 del plan de soporte VES, oct 2026). Cuando el
-        // ciclo tenga su propio campo `fiat`, acá se debe leer el de ESE
-        // ciclo en vez de asumir CLP.
-        const activeCap = await prisma.p2PCapacity.findFirst({
-          where: { tenantId: session.tenantId, fiat: "CLP", status: "active", finishedAt: null },
-          orderBy: { createdAt: "asc" },
-        });
-        if (activeCap?.buyPrice) {
-          costPriceUsed = Number(activeCap.buyPrice);
-          const totalUsdt = Number(activeWithLiveStats?.totalUsdt || 0);
-          const totalClp = Number(activeWithLiveStats?.totalBinanceClp || 0) + Number(active.totalManualClp || 0);
-          profitEstimate = totalClp - totalUsdt * costPriceUsed;
-          // Mismo estimado, convertido a USDT con el costo de referencia usado arriba.
-          profitEstimateUsdt = profitEstimate / costPriceUsed;
+      // basicOnly no necesita producción ni ganancia estimada -- se saltan
+      // para no sumar consultas de más a una respuesta pensada para ser
+      // rápida (igual que antes, nunca fueron lo lento de este endpoint,
+      // pero tampoco aportan nada a "¿tiene un ciclo activo?").
+      if (!basicOnly) {
+        try {
+          production = await computeCycleProductionStats(prisma, session.tenantId, exchange, label, startMs);
+          console.log(`[cycle/status] production OK ${diagTag} (${Date.now() - diagT0}ms)`);
+        } catch (e: any) {
+          console.log(`[cycle/status] production ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
         }
-        console.log(`[cycle/status] activeCap OK ${diagTag} (${Date.now() - diagT0}ms)`);
-      } catch (e: any) {
-        console.log(`[cycle/status] activeCap ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
+
+        // Ganancia estimada: costo de la capacity activa AHORA MISMO (no la
+        // histórica del inicio del ciclo, que no queda registrada) — se marca
+        // explícitamente como estimado por eso.
+        try {
+          // Fijo en "CLP" por ahora -- el Ciclo de Ventas todavía no separa por
+          // par (ver Etapa 4 del plan de soporte VES, oct 2026). Cuando el
+          // ciclo tenga su propio campo `fiat`, acá se debe leer el de ESE
+          // ciclo en vez de asumir CLP.
+          const activeCap = await prisma.p2PCapacity.findFirst({
+            where: { tenantId: session.tenantId, fiat: "CLP", status: "active", finishedAt: null },
+            orderBy: { createdAt: "asc" },
+          });
+          if (activeCap?.buyPrice) {
+            costPriceUsed = Number(activeCap.buyPrice);
+            const totalUsdt = Number(activeWithLiveStats?.totalUsdt || 0);
+            const totalClp = Number(activeWithLiveStats?.totalBinanceClp || 0) + Number(active.totalManualClp || 0);
+            profitEstimate = totalClp - totalUsdt * costPriceUsed;
+            // Mismo estimado, convertido a USDT con el costo de referencia usado arriba.
+            profitEstimateUsdt = profitEstimate / costPriceUsed;
+          }
+          console.log(`[cycle/status] activeCap OK ${diagTag} (${Date.now() - diagT0}ms)`);
+        } catch (e: any) {
+          console.log(`[cycle/status] activeCap ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
+        }
       }
     }
 
