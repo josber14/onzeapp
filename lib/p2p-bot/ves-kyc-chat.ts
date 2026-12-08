@@ -29,6 +29,18 @@ import { logBot } from "./engine";
 
 const VES_KYC_THRESHOLD = 300000;
 
+// Corte de fecha (dic 2026, pedido explícito del usuario: "no se puede
+// enviar mensaje a nadie viejo. todo debe empezar desde ahora, órdenes
+// anteriores no cuentan"). Sin este corte, la primera vez que el bot ciclara
+// de verdad leería hasta 50 órdenes recientes de Binance SIN filtro de
+// fecha -- si alguna de esas órdenes viejas (de antes de que este flujo
+// existiera) ya estaba completada o cancelada, el bot le habría mandado el
+// mensaje de cierre/cancelación igual, porque nunca la había "visto" antes.
+// Con este corte, cualquier orden creada ANTES de este momento queda
+// ignorada para siempre por las 3 funciones de este archivo (KYC
+// automático, cuenta al Verificar, y mensaje de cierre/cancelación).
+const VES_CHAT_LAUNCH_MS = Date.parse("2026-12-08T23:47:26.000Z");
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -84,6 +96,7 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
     if (!order.orderNumber) continue;
     if (order.tradeType !== "SELL") continue;
     if (order.fiat !== "VES") continue;
+    if (new Date(order.createdAt).getTime() < VES_CHAT_LAUNCH_MS) continue; // orden de antes de este flujo -- nunca tocar
     if (Number(order.totalPrice || 0) < VES_KYC_THRESHOLD) continue; // bajo el umbral: nada automático, se manda al Verificar
 
     try {
@@ -163,6 +176,7 @@ export async function processVesClosingMessage(tenantId: number, client: any, la
     if (!order.orderNumber) continue;
     if (order.tradeType !== "SELL") continue;
     if (order.fiat !== "VES") continue;
+    if (new Date(order.createdAt).getTime() < VES_CHAT_LAUNCH_MS) continue; // orden de antes de este flujo -- nunca tocar
     // Terminal states nada más -- "completed" tiene su mensaje de
     // agradecimiento/calificación, "cancelled" uno fijo avisando que se
     // canceló (pedido explícito del usuario: antes no decía nada y la
