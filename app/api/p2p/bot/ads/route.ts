@@ -175,6 +175,35 @@ export async function GET(req: NextRequest) {
           // usuario: la lista solo debe mostrar anuncios online reales.
           const onlineItems = rawItems.filter((a: any) => Number(a.status) === 10);
 
+          // Bug real confirmado en vivo (dic 2026): cuando un anuncio se
+          // reemplaza (Bybit lo cancela y se publica uno nuevo, a mano o por
+          // el "recrear" automático del motor que SÍ actualiza la fila en su
+          // lugar), la fila local del anuncio VIEJO se quedaba con
+          // botEnabled:true para siempre si nada más la tocaba después --
+          // nunca se compara contra el estado real de Bybit. Con el tiempo
+          // se acumulan decenas de filas "fantasma" (gestionadas según
+          // nuestra base, pero hace rato canceladas de verdad en Bybit),
+          // confirmado en vivo: 16 filas acumuladas en unos meses para una
+          // sola cuenta. Ahora, cada vez que se listan los anuncios, se
+          // apaga automáticamente cualquier fila gestionada (botEnabled:true)
+          // de este label cuyo adId YA NO está entre los que Bybit reporta
+          // como online de verdad en este mismo request -- así solo queda
+          // prendido lo que Bybit confirma que sigue vivo. No afecta a
+          // "Estrategia Relevo" (leader/wing2/wing3): esos 3 anuncios están
+          // online al mismo tiempo de verdad, así que los 3 siguen pasando
+          // este filtro sin problema.
+          const onlineAdIdSet = new Set(onlineItems.map((a: any) => String(a.id)));
+          const staleManagedBybitAds = ads.filter(
+            (la) => la.exchange === "bybit" && la.botEnabled && la.adId && !onlineAdIdSet.has(String(la.adId))
+          );
+          if (staleManagedBybitAds.length) {
+            await prisma.p2PBotAd.updateMany({
+              where: { id: { in: staleManagedBybitAds.map((la) => la.id) } },
+              data: { botEnabled: false },
+            });
+            for (const la of staleManagedBybitAds) la.botEnabled = false;
+          }
+
           // Pedido explícito del usuario (jul 2026): un anuncio de Bybit
           // creado desde la app (fuera del panel, ej. tras una recreación
           // manual) aparecía con la gestión del bot apagada por defecto --
