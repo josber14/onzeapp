@@ -797,6 +797,57 @@ async function fetchMyBinanceAds(client: BinanceP2PClient): Promise<any[]> {
   return raw.map(normalizeBinanceAd);
 }
 
+function chileDayKeyEngine(d: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const y = parts.find((p) => p.type === "year")?.value || "";
+  const m = parts.find((p) => p.type === "month")?.value || "";
+  const day = parts.find((p) => p.type === "day")?.value || "";
+  return y && m && day ? `${y}-${m}-${day}` : "";
+}
+
+// Soporte Venezuela (dic 2026), pedido explícito del usuario: a diferencia de
+// CLP (donde un capacity SIEMPRE se crea a mano, cuando se compra un lote a
+// un proveedor), en VES cada venta completada en Binance genera SU PROPIO
+// capacity nuevo automáticamente -- "activo", con el mismo precio al que se
+// vendió (buyPrice) y la cantidad neta de USDT (ya restando la comisión de
+// Binance) como tamaño. Así el bot siempre tiene un capacity activo del cual
+// leer su precio de competencia para Venezuela, sin que el usuario tenga que
+// entrar nada a mano cada vez (aunque la opción de crear uno a mano sigue
+// disponible igual que en CLP, vía el botón "+ Agregar capacity").
+//
+// id determinístico (cap_ves_auto_<orderNumber>) para que llamar esto 2
+// veces por la misma orden (ej. una carrera entre 2 syncs casi simultáneos)
+// nunca duplique el capacity -- upsert es un no-op si ya existe.
+async function createVesAutoCapacity(tenantId: number, orderId: string, order: {
+  amount: number;
+  commission: number;
+  unitPrice: number;
+  executedAt: Date;
+}) {
+  const netUsdt = Math.max(order.amount - order.commission, 0);
+  const buyPrice = order.unitPrice;
+  if (netUsdt <= 0 || buyPrice <= 0) return;
+  const capacityClp = netUsdt * buyPrice;
+  const id = `cap_ves_auto_${orderId}`;
+  const date = chileDayKeyEngine(order.executedAt) || chileDayKeyEngine(new Date());
+  const data = {
+    tenantId,
+    fiat: "VES",
+    provider: "Auto (venta Binance)",
+    capacityClp,
+    buyPrice,
+    usdtAmount: netUsdt,
+    date,
+    status: "active",
+  };
+  await prisma.p2PCapacity.upsert({ where: { id }, create: { id, ...data }, update: data });
+}
+
 // Sincroniza el historial de órdenes de Binance a P2PBotOrder -- pedido
 // explícito del usuario (sep 2026): esto es una lectura por API (getOrders),
 // no tiene nada que ver con manejo de precio, así que las ventas reales
@@ -828,10 +879,33 @@ async function syncBinanceOrdersOnly(
       const orderId = o.orderNumber ?? o.orderNo ?? o.id;
       const newStatus = String(o.orderStatus ?? o.status ?? "unknown");
       const commissionUsdt = Number(o.commission ?? 0);
-      const isSellClpCompleted = newStatus === "COMPLETED" && o.tradeType === "SELL" && (o.fiat || "CLP") === "CLP";
+      const orderFiat = String(o.fiat || "CLP").toUpperCase();
+      // Generalizado (dic 2026, soporte Venezuela): antes solo disparaba el
+      // motor de Capacity para ventas CLP -- el motor ya recorre CLP y VES
+      // (ver p2p-capacity-engine.ts), pero nunca se activaba para VES porque
+      // este chequeo lo excluía a propósito. Ahora dispara para CUALQUIER
+      // venta recién completada, sin importar la moneda.
+      const isSellCompleted = newStatus === "COMPLETED" && o.tradeType === "SELL";
+      const amountUsdt = Number(o.amount ?? o.totalQuantity ?? 0);
+      const unitPrice = Number(o.unitPrice ?? o.price ?? 0);
+      const executedAt = o.createTime ? new Date(o.createTime) : new Date();
       const existing = await prisma.p2PBotOrder.findFirst({
         where: { tenantId, orderNumber: orderId, exchange: "binance" },
       });
+      // Soporte Venezuela (dic 2026), pedido explícito del usuario: cada
+      // venta VES recién completada genera su propio capacity nuevo (ver
+      // createVesAutoCapacity más arriba) y se marca selfFundedCapacity=true
+      // para que el motor de Capacity no la vuelva a repartir como si fuera
+      // plata disponible para cerrar OTRO capacity -- ya "se gastó" sola
+      // creando el suyo. Nunca se activa para CLP (orderFiat !== "VES").
+      //
+      // Bug real confirmado en vivo (dic 2026): la cuenta ZINPLE tiene
+      // ventas reales PROPIAS en VES en Binance (ajenas a este negocio) --
+      // sin este chequeo de label, una de esas al completarse crearía un
+      // capacity VES atribuido a la operación de Venezuela, que el usuario
+      // explícitamente dijo que debe leer SOLO de la sesión ONZE ("la sesión
+      // ZINPLE no conecta con nada que tenga que ver con Vzla").
+      const becameCompletedNow = isSellCompleted && orderFiat === "VES" && label === "ONZE" && existing?.status !== "COMPLETED";
       if (existing) {
         const needsUpdate = existing.status !== newStatus || existing.label !== label || (existing.commission == null && commissionUsdt > 0);
         if (needsUpdate) {
@@ -841,26 +915,35 @@ async function syncBinanceOrdersOnly(
               status: newStatus,
               label,
               ...(existing.commission == null && commissionUsdt > 0 ? { commission: commissionUsdt } : {}),
+              ...(becameCompletedNow ? { selfFundedCapacity: true } : {}),
             },
           });
-          if (isSellClpCompleted && existing.status !== "COMPLETED") shouldTriggerCapacityEngine = true;
+          if (isSellCompleted && existing.status !== "COMPLETED") shouldTriggerCapacityEngine = true;
         }
       } else {
         await prisma.p2PBotOrder.create({
           data: {
             tenantId, label, exchange: "binance", orderNumber: orderId,
             tradeType: o.tradeType === "SELL" ? "SELL" : "BUY",
-            asset: o.asset || "USDT", fiat: o.fiat || "CLP",
-            amount: Number(o.amount ?? o.totalQuantity ?? 0),
+            asset: o.asset || "USDT", fiat: orderFiat,
+            amount: amountUsdt,
             totalPrice: Number(o.totalPrice ?? o.totalAmount ?? 0),
-            unitPrice: Number(o.unitPrice ?? o.price ?? 0),
+            unitPrice,
             commission: commissionUsdt,
             status: newStatus,
             counterparty: o.counterPartNickName ?? o.counterpartyNickName ?? o.publisherName ?? "",
-            executedAt: o.createTime ? new Date(o.createTime) : new Date(),
+            executedAt,
+            ...(becameCompletedNow ? { selfFundedCapacity: true } : {}),
           },
         });
-        if (isSellClpCompleted) shouldTriggerCapacityEngine = true;
+        if (isSellCompleted) shouldTriggerCapacityEngine = true;
+      }
+      if (becameCompletedNow) {
+        try {
+          await createVesAutoCapacity(tenantId, orderId, { amount: amountUsdt, commission: commissionUsdt, unitPrice, executedAt });
+        } catch (e: any) {
+          await log("warn", "binance", `Orden ${orderId}: no se pudo crear el capacity automático de VES (${e.message})`);
+        }
       }
     }
   } catch (e: any) {
@@ -1120,18 +1203,34 @@ async function runBinanceCycle(
     // Use cached competitors
     const rawCompetitors = bs.cachedCompetitors;
 
-    // Get active capacity (initial read)
-    let activeCapacityBuyPrice: number | null = null;
+    // Get active capacity (initial read) -- soporte Venezuela (dic 2026): se
+    // lee CLP y VES por separado, cada anuncio usa la de SU PROPIA moneda
+    // más abajo (activeCapacityBuyPriceByFiat[adFiat]). Antes esto leía
+    // SIEMPRE CLP sin importar la moneda del anuncio -- un futuro anuncio
+    // VES habría quedado con el precio de costo de Chile pisado encima.
+    let activeCapacityBuyPriceByFiat: Record<string, number | null> = { CLP: null, VES: null };
     try {
-      const activeCap = await getActiveCapacity(prisma, tenantId);
-      if (activeCap?.buyPrice) activeCapacityBuyPrice = Number(activeCap.buyPrice);
+      const [activeCapClp, activeCapVes] = await Promise.all([
+        getActiveCapacity(prisma, tenantId, "CLP"),
+        getActiveCapacity(prisma, tenantId, "VES"),
+      ]);
+      activeCapacityBuyPriceByFiat.CLP = activeCapClp?.buyPrice ? Number(activeCapClp.buyPrice) : null;
+      activeCapacityBuyPriceByFiat.VES = activeCapVes?.buyPrice ? Number(activeCapVes.buyPrice) : null;
     } catch (e) {}
 
     // Re-read capacity and update ads with correct price
     try {
-      const activeCap = await getActiveCapacity(prisma, tenantId);
-      activeCapacityBuyPrice = activeCap?.buyPrice ? Number(activeCap.buyPrice) : null;
-      if (activeCapacityBuyPrice && activeCapacityBuyPrice > 0) {
+      const [activeCapClp, activeCapVes] = await Promise.all([
+        getActiveCapacity(prisma, tenantId, "CLP"),
+        getActiveCapacity(prisma, tenantId, "VES"),
+      ]);
+      activeCapacityBuyPriceByFiat = {
+        CLP: activeCapClp?.buyPrice ? Number(activeCapClp.buyPrice) : null,
+        VES: activeCapVes?.buyPrice ? Number(activeCapVes.buyPrice) : null,
+      };
+      for (const fiat of ["CLP", "VES"] as const) {
+        const price = activeCapacityBuyPriceByFiat[fiat];
+        if (!price || price <= 0) continue;
         // Bug real confirmado en vivo (dic 2026): P2PCapacity.buyPrice admite
         // hasta 4 decimales (Decimal(18,4)), pero el campo "Precio fuente" del
         // panel es un <input type="number" step="0.01"> -- si un capacity se
@@ -1143,8 +1242,8 @@ async function runBinanceCycle(
         // precio de abajo sigue funcionando igual, lee el número completo sin
         // problema) pero redondear acá antes de guardar evita el susto visual.
         await prisma.p2PBotAd.updateMany({
-          where: { tenantId, exchange: "binance", botEnabled: true, botPriceSource: { not: "manual" } },
-          data: { botPriceFloorPct: Math.round(activeCapacityBuyPrice * 100) / 100 },
+          where: { tenantId, exchange: "binance", botEnabled: true, botPriceSource: { not: "manual" }, fiat },
+          data: { botPriceFloorPct: Math.round(price * 100) / 100 },
         });
       }
     } catch (e) {}
@@ -1217,8 +1316,11 @@ async function runBinanceCycle(
       let minSellPrice = 0;
       // 1) Per-ad price floor override (solo si source es manual)
       if (adPriceSource === "manual" && adPriceFloorPct != null && adPriceFloorPct > 0) minSellPrice = adPriceFloorPct;
-      // 2) Si no hay manual, usar capacity activa
-      if (minSellPrice <= 0 && activeCapacityBuyPrice) minSellPrice = activeCapacityBuyPrice;
+      // 2) Si no hay manual, usar la capacity activa de LA MONEDA DE ESTE
+      // ANUNCIO (soporte Venezuela, dic 2026) -- antes siempre usaba la de
+      // CLP sin mirar managedAd.fiat.
+      const adFiatForCapacity = String((managedAd as any).fiat || "CLP").toUpperCase();
+      if (minSellPrice <= 0 && activeCapacityBuyPriceByFiat[adFiatForCapacity]) minSellPrice = activeCapacityBuyPriceByFiat[adFiatForCapacity]!;
       if (minSellPrice <= 0) {
         await log( "warn", "binance", `Ad ${adId}: sin precio mínimo`);
         continue;

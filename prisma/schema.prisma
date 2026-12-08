@@ -1359,6 +1359,14 @@ model P2PBotOrder {
   status       String
   counterparty String?
   isBotOrder   Boolean  @default(true)
+  // Soporte Venezuela (dic 2026): esta venta YA generó su propio capacity
+  // nuevo al completarse (ver syncBinanceOrdersOnly en lib/p2p-bot/engine.ts)
+  // -- el motor de Capacity (lib/p2p-capacity-engine.ts) la excluye del
+  // reparto FIFO normal para no "gastarla" dos veces (una creando su propio
+  // capacity, otra intentando cerrar uno viejo). Default false para TODO lo
+  // existente -- nunca se activa para CLP, solo lo pone en true el flujo
+  // nuevo de auto-creación de capacity VES.
+  selfFundedCapacity Boolean @default(false)
   executedAt   DateTime @default(now())
   createdAt    DateTime @default(now())
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

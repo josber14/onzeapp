@@ -155,6 +155,13 @@
     const orders = loadP2PBinanceOrders();
 
     const showManual = window.__p2pSalesView === 'manual';
+    // Soporte Venezuela (dic 2026): esta lista de "Ventas Binance" tenía la
+    // moneda escrita fija en "CLP" -- con VES elegido arriba (botón CLP/VES),
+    // el resumen de Capacity ya mostraba VES correctamente, pero esta lista
+    // de ventas de abajo seguía mostrando las de CLP igual, sin filtrar por
+    // el toggle (bug real confirmado en vivo por el usuario). Ahora sigue la
+    // misma moneda activa que el resto del panel.
+    const activeFiat = String(window.botActivePair || "CLP").toUpperCase();
 
     // En la lógica real de ONZE P2P, Binance se usa SOLO para ventas.
     // Las compras/capacity vienen de proveedor externo y se registrarán en otro módulo.
@@ -163,7 +170,7 @@
       const type = String(o.tradeType || "").toUpperCase();
       const fiat = String(o.fiat || "").toUpperCase();
       const isManual = o._manual || String(o.orderNumber || '').startsWith('manual_');
-      return status === "COMPLETED" && type === "SELL" && fiat === "CLP" && (showManual ? isManual : !isManual);
+      return status === "COMPLETED" && type === "SELL" && fiat === activeFiat && (showManual ? isManual : !isManual);
     });
 
     const totalUsdtSold = completedSales.reduce((sum, o) => sum + Number(o.amount || 0), 0);

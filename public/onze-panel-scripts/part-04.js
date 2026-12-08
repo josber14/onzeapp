@@ -909,6 +909,13 @@ function addP2PBotStyles(){
               <button class="bot-icon-btn-download" id="botCycleExportBuyBtn" onclick="window.botCycleExportBuy()" title="Exportar Compras" style="display:none;">
                 <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
               </button>
+              <!-- Contabilidad VES (dic 2026, pedido explícito del usuario):
+                   declaración anual de impuestos en Venezuela -- registro de
+                   Entradas (ventas reales, "comprando VES") y Salidas
+                   (capacitys creados, "vendiendo esos Bs") para armar un
+                   excel mensual. Solo se muestra con VES activo (ver
+                   botSetActivePair) -- no aplica a CLP. -->
+              <button class="btn small secondary" id="botCycleVesAccountingBtn" onclick="window.botCycleVesAccounting()" style="font-size:11px;padding:6px 14px;border-radius:7px;display:none;font-weight:700;">📊 Contabilidad</button>
             </div>
             <!-- Selector Venta/Compra -- mismo patrón que el de "Anuncios" (sep
                  2026): separa el Ciclo de Compra del de Venta sin tocar nada
@@ -958,6 +965,47 @@ function addP2PBotStyles(){
                   <div style="color:#64748b;font-size:11px;text-align:center;padding:12px 0;">Sin órdenes todavía</div>
                 </div>
                 <div id="botCycleSetAsideList" style="display:none;margin-top:8px;border:1px solid rgba(251,191,36,.2);border-radius:8px;background:rgba(251,191,36,.04);"></div>
+              </div>
+            </div>
+            <!-- Ciclo de Ventas para VES (dic 2026, pedido explícito del
+                 usuario): acá el "ciclo" NO es el P2PCycle de arriba (eso es
+                 100% CLP, con botón manual de Iniciar/Cerrar y auto-cierre
+                 por monto) -- es la vida de un capacity VES, de que se activa
+                 a que se completa solo. Reutiliza el cálculo que ya existe en
+                 calculateP2PCapacityStats('VES') (el mismo que alimenta
+                 Capacity > Completados), así la ganancia que se ve acá es
+                 EXACTAMENTE la misma que la que queda guardada al completarse
+                 -- ver botCycleRefreshVes más abajo. -->
+            <div id="botCycleVesEmptyHint" class="bot-cycle-empty" style="display:none;">
+              <span class="bce-icon">⏸️</span>
+              <p>No hay ningún capacity VES activo. Creá uno en la pestaña Capacity (VES) para que el bot empiece a competir y este ciclo arranque solo.</p>
+            </div>
+            <div id="botCycleVesInfo" style="margin-top:12px;display:none;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">
+                <div class="bot-cycle-tile bot-cycle-tile2 bct-inicio">
+                  <div class="bot-cycle-tile-label">Capacity activo</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesProvider" style="font-size:13px;">—</div>
+                </div>
+                <div class="bot-cycle-tile bot-cycle-tile2 bct-clp">
+                  <div class="bot-cycle-tile-label">Comprado</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesBought" style="color:#60a5fa;">0</div>
+                </div>
+                <div class="bot-cycle-tile bot-cycle-tile2 bct-usdt">
+                  <div class="bot-cycle-tile-label">USDT vendido</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesUsdtSold">0</div>
+                </div>
+                <div class="bot-cycle-tile bot-cycle-tile2 bct-manual">
+                  <div class="bot-cycle-tile-label">Vendido hasta ahora</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesSold" style="color:#fbbf24;">0</div>
+                </div>
+                <div class="bot-cycle-tile bot-cycle-tile2" style="border-color:rgba(148,163,184,.2);">
+                  <div class="bot-cycle-tile-label">Restante</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesRemaining" style="font-size:14px;">0</div>
+                </div>
+                <div class="bot-cycle-tile bot-cycle-tile2 bct-total" style="border-color:rgba(0,212,255,.25);">
+                  <div class="bot-cycle-tile-label">Ganancia hasta ahora</div>
+                  <div class="bot-cycle-tile-value" id="botCycleVesProfit" style="color:#00d4ff;font-size:16px;">0</div>
+                </div>
               </div>
             </div>
             <div id="botCycleManualList" style="margin-top:10px;font-size:11px;color:#94a3b8;display:none;"></div>
@@ -1321,6 +1369,22 @@ function addP2PBotStyles(){
     // Resumen P2P (dic 2026) también usa este mismo interruptor -- ver
     // comentario junto a sus botones CLP/VES en part-09.js.
     if(typeof updateP2PDashboardWithCapacity === "function") updateP2PDashboardWithCapacity();
+    // Bug real confirmado en vivo (dic 2026): la lista "Ventas Binance" del
+    // panel de Capacity (renderP2PDashboardFromBinance, part-11.js) tenía la
+    // moneda fija en CLP -- al arreglarlo para que siga este mismo
+    // interruptor, también hay que volver a pintarla acá, si no se queda con
+    // la lista vieja hasta la próxima sincronización.
+    if(typeof renderP2PDashboardFromBinance === "function") renderP2PDashboardFromBinance();
+    // "Resumen combinado · Binance + Bybit + OKX" (Ciclo de Ventas) es CLP
+    // únicamente por ahora (ver el comentario completo junto a
+    // botCycleRefreshCombinedSummary) -- se oculta al instante al elegir VES,
+    // sin esperar al próximo refresco automático del ciclo.
+    const botCombinedEl = document.getElementById("botCycleCombinedSummary");
+    if(botCombinedEl && pair !== "CLP") botCombinedEl.style.display = "none";
+    // "Ciclo de Ventas" (dic 2026): VES usa una vista propia basada en
+    // capacity (ver botCycleRefreshVes) -- hay que refrescar al toque al
+    // cambiar de moneda, sin esperar al próximo tick del timer del bot.
+    if(typeof botCycleRefresh === "function") botCycleRefresh(true);
   };
 
   window.botSetActiveLabel = function(label){
@@ -5490,12 +5554,111 @@ function addP2PBotStyles(){
   // de "pedido más reciente" -- una respuesta vieja nunca pisa una más nueva.
   window.__botCycleRefreshSeq = window.__botCycleRefreshSeq || 0;
 
+  // Soporte Venezuela (dic 2026): "Ciclo de Ventas" para VES, pedido
+  // explícito del usuario -- acá el ciclo NO es un P2PCycle con botón de
+  // Iniciar/Cerrar manual. Es la vida de un capacity VES: nace activo
+  // (automático al completarse una venta, o creado a mano -- ver
+  // createVesAutoCapacity en engine.ts), compite mientras tenga saldo, y se
+  // completa solo cuando el motor de Capacity detecta que ya no le queda
+  // nada pendiente. La ganancia ("lo que se obtuvo por lo que se compró y
+  // por lo que se vendió") es el mismo cálculo que ya usa Capacity >
+  // Completados (item.profitClp de calculateP2PCapacityStats) -- se reusa
+  // tal cual para que el número de acá y el que queda guardado al
+  // completarse sean SIEMPRE el mismo, sin una segunda fórmula que se pueda
+  // desincronizar.
+  function botCycleRefreshVes(){
+    const startBtn = document.getElementById("botCycleStartBtn");
+    const addBtn = document.getElementById("botCycleAddSaleBtn");
+    const closeBtn = document.getElementById("botCycleCloseBtn");
+    const labelEl = document.getElementById("botCycleLabel");
+    const emptyHintClp = document.getElementById("botCycleEmptyHint");
+    const infoClp = document.getElementById("botCycleInfo");
+    const vesEmptyHint = document.getElementById("botCycleVesEmptyHint");
+    const vesInfo = document.getElementById("botCycleVesInfo");
+    const combinedEl = document.getElementById("botCycleCombinedSummary");
+    const accountingBtn = document.getElementById("botCycleVesAccountingBtn");
+
+    if(startBtn) startBtn.style.display = "none";
+    if(closeBtn) closeBtn.style.display = "none";
+    if(emptyHintClp) emptyHintClp.style.display = "none";
+    if(infoClp) infoClp.style.display = "none";
+    if(combinedEl) combinedEl.style.display = "none";
+    if(accountingBtn) accountingBtn.style.display = "";
+    if(addBtn){
+      addBtn.style.display = "";
+      addBtn.textContent = "+ Venta Manual";
+    }
+
+    const stats = (typeof window.calculateP2PCapacityStats === "function") ? window.calculateP2PCapacityStats("VES") : null;
+    const capacities = stats?.capacities || [];
+    // Mismo criterio que getActiveCapacity() del lado del servidor
+    // (lib/p2p-bot/engine.ts): el más viejo activo que todavía tenga saldo
+    // pendiente (tolerancia de 1 VES por redondeo).
+    const active = capacities.find(c => c.status === "active" && Number(c.pendingClp || 0) > 1);
+
+    if(!active){
+      if(labelEl){
+        labelEl.textContent = "Inactivo";
+        labelEl.style.background = "rgba(148,163,184,.12)";
+        labelEl.style.color = "#94a3b8";
+      }
+      if(vesInfo) vesInfo.style.display = "none";
+      if(vesEmptyHint) vesEmptyHint.style.display = "";
+      return;
+    }
+
+    if(labelEl){
+      labelEl.textContent = "Activo · VES";
+      labelEl.style.background = "rgba(0,255,136,.14)";
+      labelEl.style.color = "#00ff88";
+    }
+    if(vesEmptyHint) vesEmptyHint.style.display = "none";
+    if(vesInfo) vesInfo.style.display = "block";
+
+    const fmtVes = (n) => Math.round(Number(n || 0)).toLocaleString("es-CL") + " VES";
+    const bought = Number(active.capacityClp || active.totalCost || 0);
+    const profit = Number(active.profitClp || 0);
+
+    const providerEl = document.getElementById("botCycleVesProvider");
+    if(providerEl) providerEl.textContent = active.provider || "—";
+    const boughtEl = document.getElementById("botCycleVesBought");
+    if(boughtEl) boughtEl.textContent = fmtVes(bought);
+    const usdtSoldEl = document.getElementById("botCycleVesUsdtSold");
+    if(usdtSoldEl) usdtSoldEl.textContent = Number(active.usedUsdt || 0).toFixed(2) + " USDT";
+    const soldEl = document.getElementById("botCycleVesSold");
+    if(soldEl) soldEl.textContent = fmtVes(active.clpReceived);
+    const remainingEl = document.getElementById("botCycleVesRemaining");
+    if(remainingEl) remainingEl.textContent = fmtVes(active.pendingClp);
+    const profitEl = document.getElementById("botCycleVesProfit");
+    if(profitEl){
+      profitEl.textContent = (profit >= 0 ? "+" : "") + fmtVes(profit);
+      profitEl.style.color = profit >= 0 ? "#34d399" : "#fb7185";
+    }
+  }
+
   async function botCycleRefresh(force = true){
     if(!force){
       const now = Date.now();
       if(now - botCycleLastRefreshAt < BOT_CYCLE_REFRESH_THROTTLE_MS) return;
     }
     botCycleLastRefreshAt = Date.now();
+    // Soporte Venezuela (dic 2026): /api/p2p/cycle/status (P2PCycle) es
+    // 100% CLP -- para VES el "Ciclo de Ventas" se arma con los capacitys
+    // VES (ver botCycleRefreshVes), que ya vienen de calculateP2PCapacityStats
+    // en vez de pedirle nada nuevo al servidor. Corta acá, sin tocar ninguna
+    // de las variables/llamadas de abajo (son todas del camino CLP).
+    if((window.botActivePair || "CLP") === "VES"){
+      botCycleRefreshVes();
+      return;
+    }
+    // Volviendo de VES a CLP: esconder la vista de capacity VES, la de CLP
+    // de abajo ya se encarga de mostrarse/ocultarse sola según corresponda.
+    const vesInfoEl = document.getElementById("botCycleVesInfo");
+    if(vesInfoEl) vesInfoEl.style.display = "none";
+    const vesEmptyHintEl = document.getElementById("botCycleVesEmptyHint");
+    if(vesEmptyHintEl) vesEmptyHintEl.style.display = "none";
+    const vesAccountingBtnEl = document.getElementById("botCycleVesAccountingBtn");
+    if(vesAccountingBtnEl) vesAccountingBtnEl.style.display = "none";
     const mySeq = ++window.__botCycleRefreshSeq;
     // Bug real confirmado en vivo (jul 2026): esta función se llama cada
     // ~300ms mientras el bot está corriendo (scheduleBotCycle). Si el
@@ -5634,7 +5797,15 @@ function addP2PBotStyles(){
       // tarda; mismo chequeo de "¿sigue siendo la pestaña actual?" antes
       // de tocar el DOM.
       const combinedEl = document.getElementById("botCycleCombinedSummary");
-      if(requestedSide === "BUY"){
+      // Soporte Venezuela (dic 2026): este resumen combinado es parte de
+      // "Ciclo de Ventas", que hoy es 100% CLP (sus 3 tarjetas dicen "CLP"
+      // fijo en el HTML, y /api/p2p/cycle/combined-totals no sabe de VES
+      // todavía -- extenderlo es trabajo aparte, deliberado). Mientras tanto,
+      // con VES elegido arriba se oculta en vez de seguir mostrando los
+      // totales de CLP como si fueran de Venezuela (bug real confirmado en
+      // vivo por el usuario). Con CLP elegido, sigue exactamente igual que
+      // siempre.
+      if(requestedSide === "BUY" || (window.botActivePair || "CLP") !== "CLP"){
         if(combinedEl) combinedEl.style.display = "none";
       }else{
         botCycleRefreshCombinedSummary(requestedLabel, mySeq);
@@ -5917,6 +6088,16 @@ function addP2PBotStyles(){
   };
 
   window.botCycleAddSale = function(){
+    // Soporte Venezuela (dic 2026): este modal registra un monto suelto
+    // directo en el ciclo CLP (P2PCycle.totalManualClp), sin tocar ningún
+    // capacity -- no sirve para VES, donde una venta manual tiene que
+    // FIFO-asignarse al capacity activo igual que una venta real de Binance.
+    // Para eso ya existe showManualSaleModal (Capacity > + manual), que ya
+    // es fiat-aware (lee window.botActivePair) -- se reusa tal cual.
+    if((window.botActivePair || "CLP") === "VES"){
+      if(typeof window.showManualSaleModal === "function") window.showManualSaleModal("binance");
+      return;
+    }
     const isBuySale = window.botCycleSideFilter === "BUY";
     botCycleModalShell("botCycleAddSaleModal", isBuySale ? "+ Compra manual" : "+ Venta manual", `
       <p style="color:#aaa;font-size:13px;margin-bottom:16px;">
@@ -6198,6 +6379,15 @@ function addP2PBotStyles(){
   let botCycleHistoryCache = [];
 
   window.botCycleShowHistory = async function(){
+    // Soporte Venezuela (dic 2026): para VES el "historial de ciclos" ES el
+    // historial de capacitys VES completados -- ya existe y ya muestra
+    // ganancia por capacity (ver openCompletedCapacitiesModal, filtra por
+    // window.botActivePair). No tiene sentido pedir /api/p2p/cycle/status
+    // (ese endpoint no sabe de VES).
+    if((window.botActivePair || "CLP") === "VES"){
+      if(typeof window.openCompletedCapacitiesModal === "function") window.openCompletedCapacitiesModal();
+      return;
+    }
     const lbl = botActiveLabel || "ONZE";
     let cycles = [];
     try{
@@ -6361,6 +6551,118 @@ function addP2PBotStyles(){
     const a = document.createElement("a");
     a.href = url;
     a.download = "compras_" + (botActiveLabel || "ONZE") + "_" + fromStr + "_a_" + toStr + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  // Contabilidad VES (dic 2026, pedido explícito del usuario, para su
+  // declaración anual de impuestos en Venezuela): mismo patrón que
+  // botCycleExportBuy/Search/DownloadCsv de arriba (CLP), pero leyendo
+  // /api/p2p/ves-accounting-export -- Entrada = ventas reales + manuales
+  // ("comprando VES"), Salida = capacitys creados ("vendiendo esos Bs").
+  // Ver el comentario completo de esa definición en el endpoint.
+  window.botCycleVesAccounting = function(){
+    const today = new Date();
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    const pad = (n) => String(n).padStart(2, "0");
+    const toIsoDate = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    botCycleModalShell("botCycleVesAccountingModal", "📊 Contabilidad VES", `
+      <p style="color:#aaa;font-size:13px;margin-bottom:14px;">
+        Entradas (ventas reales y manuales) y Salidas (capacitys creados) de VES en el rango, con número de orden/referencia, USDT y VES de cada una -- para tu declaración mensual/anual.
+      </p>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <div style="flex:1;">
+          <label style="display:block;color:#aaa;font-size:12px;margin-bottom:4px;">Desde</label>
+          <input id="botCycleVesAcctFrom" type="date" value="${toIsoDate(first)}"
+            style="width:100%;box-sizing:border-box;padding:9px;background:#071828;border:1px solid #1a3a5a;border-radius:6px;color:#fff;">
+        </div>
+        <div style="flex:1;">
+          <label style="display:block;color:#aaa;font-size:12px;margin-bottom:4px;">Hasta</label>
+          <input id="botCycleVesAcctTo" type="date" value="${toIsoDate(today)}"
+            style="width:100%;box-sizing:border-box;padding:9px;background:#071828;border:1px solid #1a3a5a;border-radius:6px;color:#fff;">
+        </div>
+      </div>
+      <button onclick="window.botCycleVesAccountingSearch()" class="btn small" style="width:100%;margin-bottom:14px;font-weight:700;">🔍 Buscar</button>
+      <div id="botCycleVesAcctResults"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <button onclick="document.getElementById('botCycleVesAccountingModal').remove()"
+          style="padding:10px 16px;background:#2a4a6a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Cerrar</button>
+      </div>
+    `);
+    window.botCycleVesAccountingSearch();
+  };
+
+  window.__botCycleVesAcctData = null;
+  window.botCycleVesAccountingSearch = async function(){
+    const resEl = document.getElementById("botCycleVesAcctResults");
+    if(!resEl) return;
+    const fromStr = document.getElementById("botCycleVesAcctFrom")?.value;
+    const toStr = document.getElementById("botCycleVesAcctTo")?.value;
+    if(!fromStr || !toStr){ resEl.innerHTML = "<p style='color:#fca5a5;font-size:12px;'>Elige ambas fechas.</p>"; return; }
+    const fromMs = new Date(fromStr + "T00:00:00").getTime();
+    const toMs = new Date(toStr + "T23:59:59.999").getTime();
+    if(!(toMs >= fromMs)){ resEl.innerHTML = "<p style='color:#fca5a5;font-size:12px;'>El rango de fechas es inválido.</p>"; return; }
+    resEl.innerHTML = "<p style='color:#64748b;font-size:12px;'>Buscando...</p>";
+    try{
+      const url = "/api/p2p/ves-accounting-export?from=" + fromMs + "&to=" + toMs;
+      const r = await fetch(url, { credentials:"include" });
+      const data = await r.json();
+      if(!data?.ok){ resEl.innerHTML = "<p style='color:#fca5a5;font-size:12px;'>" + escHtml(data?.error || "Error al buscar") + "</p>"; return; }
+      window.__botCycleVesAcctData = data;
+      if(!data.rows || !data.rows.length){
+        resEl.innerHTML = "<p style='color:#64748b;font-size:12px;'>Sin movimientos VES en ese rango.</p>";
+        return;
+      }
+      const rows = data.rows.map(row => {
+        const d = row.date ? new Date(row.date).toLocaleString("es-CL", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "—";
+        const isEntrada = row.tipo === "Entrada";
+        return "<div style='display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid rgba(148,163,184,.08);font-size:11px;'>" +
+          "<span style='color:#94a3b8;'>" + d + "</span>" +
+          "<span style='color:" + (isEntrada ? "#34d399" : "#fb7185") + ";font-weight:700;'>" + row.tipo + "</span>" +
+          "<span style='color:#cbd5e1;'>" + escHtml(row.referencia) + "</span>" +
+          "<span style='color:#e2e8f0;'>" + Number(row.usdt || 0).toFixed(2) + " USDT</span>" +
+          "<span style='color:#fbbf24;font-weight:700;'>" + Math.round(Number(row.ves || 0)).toLocaleString("es-CL") + " VES</span>" +
+        "</div>";
+      }).join("");
+      const t = data.totals || {};
+      resEl.innerHTML = `
+        <div style="max-height:260px;overflow-y:auto;border:1px solid rgba(148,163,184,.12);border-radius:8px;background:rgba(8,15,28,.35);margin-bottom:10px;">${rows}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
+          <div class="bot-cycle-tile"><div class="bot-cycle-tile-label">Entradas VES</div><div class="bot-cycle-tile-value" style="color:#34d399;">${Math.round(Number(t.entradaVes || 0)).toLocaleString("es-CL")}</div></div>
+          <div class="bot-cycle-tile"><div class="bot-cycle-tile-label">Salidas VES</div><div class="bot-cycle-tile-value" style="color:#fb7185;">${Math.round(Number(t.salidaVes || 0)).toLocaleString("es-CL")}</div></div>
+          <div class="bot-cycle-tile" style="border-color:rgba(0,212,255,.25);"><div class="bot-cycle-tile-label">Neto VES</div><div class="bot-cycle-tile-value" style="color:#00d4ff;">${Math.round(Number(t.netoVes || 0)).toLocaleString("es-CL")}</div></div>
+        </div>
+        <button onclick="window.botCycleVesAccountingDownloadCsv()" class="btn small" style="width:100%;font-weight:700;background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">⬇ Descargar CSV</button>
+      `;
+    }catch(e){
+      resEl.innerHTML = "<p style='color:#fca5a5;font-size:12px;'>Error al buscar.</p>";
+    }
+  };
+
+  window.botCycleVesAccountingDownloadCsv = function(){
+    const data = window.__botCycleVesAcctData;
+    if(!data || !data.rows || !data.rows.length) return;
+    const fromStr = document.getElementById("botCycleVesAcctFrom")?.value || "";
+    const toStr = document.getElementById("botCycleVesAcctTo")?.value || "";
+    const esc = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    const lines = [["Fecha", "Tipo", "Referencia", "USDT", "VES"].map(esc).join(",")];
+    data.rows.forEach(row => {
+      const d = row.date ? new Date(row.date).toLocaleString("es-CL") : "";
+      lines.push([d, row.tipo, row.referencia || "", Number(row.usdt || 0).toFixed(2), Math.round(Number(row.ves || 0))].map(esc).join(","));
+    });
+    const t = data.totals || {};
+    lines.push([]);
+    lines.push(["", "", "Total Entradas VES", "", Math.round(Number(t.entradaVes || 0))].map(esc).join(","));
+    lines.push(["", "", "Total Salidas VES", "", Math.round(Number(t.salidaVes || 0))].map(esc).join(","));
+    lines.push(["", "", "Neto VES", "", Math.round(Number(t.netoVes || 0))].map(esc).join(","));
+    const csvContent = "﻿" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "contabilidad_ves_" + fromStr + "_a_" + toStr + ".csv";
     document.body.appendChild(a);
     a.click();
     a.remove();

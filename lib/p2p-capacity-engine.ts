@@ -18,8 +18,30 @@ import { computeP2PCapacityFifo, type FifoCapacityInput, type FifoSaleInput } fr
 // correcto).
 async function loadTenantSales(tenantId: number, fiat: string): Promise<FifoSaleInput[]> {
   const [binanceOrders, bybitOrders, manualSales, settings] = await Promise.all([
+    // selfFundedCapacity=true (soporte Venezuela, dic 2026) excluye la venta
+    // que YA generó su propio capacity nuevo al completarse (ver
+    // createVesAutoCapacity/syncBinanceOrdersOnly en engine.ts) -- si no se
+    // excluyera acá, el motor la "gastaría" dos veces: una creando su propio
+    // capacity, otra intentando cerrar uno viejo con la misma plata. Nunca
+    // es true para CLP, así que esto no cambia nada de su comportamiento.
     prisma.p2PBotOrder.findMany({
-      where: { tenantId, exchange: "binance", tradeType: "SELL", fiat, status: "COMPLETED" },
+      // Soporte Venezuela (dic 2026), pedido explícito del usuario: "la api
+      // de VES solo debe conectar con la sesión ONZE y la sesión ZINPLE no
+      // conecta con nada que tenga que ver con Vzla". A diferencia de CLP
+      // (que sí combina ONZE+ZINPLE a propósito, ver comentario de arriba),
+      // VES se restringe al label ONZE -- confirmado en vivo que ZINPLE
+      // tiene ventas reales propias en VES (ajenas a este negocio) que de
+      // otro modo se colarían acá y contaminarían el capacity/contabilidad
+      // de Venezuela.
+      where: {
+        tenantId,
+        exchange: "binance",
+        tradeType: "SELL",
+        fiat,
+        status: "COMPLETED",
+        selfFundedCapacity: false,
+        ...(fiat === "VES" ? { label: "ONZE" } : {}),
+      },
       select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
     }),
     prisma.bybitOrder.findMany({
