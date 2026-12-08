@@ -122,7 +122,8 @@ export async function sendVesAccountOnVerify(
   tenantId: number,
   client: any,
   orderNumber: string,
-  label: string
+  label: string,
+  amountBs: number
 ): Promise<{ ok: boolean; error?: string }> {
   const existing = await prisma.p2PVesOrderState.findUnique({
     where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
@@ -155,11 +156,21 @@ export async function sendVesAccountOnVerify(
   // Pedido explícito del usuario (dic 2026): el aviso de "si no deseas
   // continuar, cancela la orden" va SOLO en el primer mensaje (el pedido de
   // KYC, antes de verificar) -- acá, después de verificar, ya se avanzó en
-  // el proceso, así que ese aviso de cancelación no tiene sentido repetirlo.
-  // El aviso de "no se aceptan pagos de terceros/empresa" sí se mantiene acá
-  // porque sigue siendo relevante justo antes de que el comprador pague.
-  const greeting =
-    "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.";
+  // el proceso, así que ese aviso de cancelación no tiene sentido repetirlo
+  // en NINGUNA de las dos variantes de abajo. El aviso de "no se aceptan
+  // pagos de terceros/empresa" sí se mantiene porque sigue siendo relevante
+  // justo antes de que el comprador pague.
+  //
+  // Dos variantes del saludo según el monto:
+  // - >= 300.000 Bs: a esta orden ya se le pidió el KYC solo (cédula,
+  //   selfie, declaración jurada) y el operador recién ahora confirma que
+  //   está todo bien -- "ya quedaste verificado" tiene sentido acá.
+  // - < 300.000 Bs: a esta orden NUNCA se le pidió KYC (no aplica por
+  //   monto), así que "verificado" sería engañoso -- es simplemente la
+  //   confirmación de la compra.
+  const greeting = amountBs >= VES_KYC_THRESHOLD
+    ? "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA."
+    : "¡Hola! Gracias por tu compra. 👋\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.";
 
   await send(client, orderNumber, greeting, tenantId);
   await humanDelay();

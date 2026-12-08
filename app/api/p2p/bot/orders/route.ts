@@ -212,7 +212,7 @@ export async function POST(req: NextRequest) {
               } catch (e: any) {
                 console.warn("[Verify VES] verifyOrder error (ignored):", e.message);
               }
-              const result = await sendVesAccountOnVerify(tenantId, vesClient, orderNumber, "ONZE");
+              const result = await sendVesAccountOnVerify(tenantId, vesClient, orderNumber, "ONZE", Number(order.totalPrice || 0));
               if (!result.ok) {
                 return Response.json({ ok: false, error: result.error || "Error al enviar la cuenta VES" }, { status: 400 });
               }
