@@ -121,6 +121,12 @@ function firstTimeClosingMessage(): string {
   return "¡Gracias por tu compra! 🙏 Fue un placer ayudarte.\n\nSi todo estuvo bien, te agradecemos mucho si nos dejas una calificación positiva ⭐.\n\n¡Que tengas un excelente día!";
 }
 
+// Mensaje fijo cuando la orden se cancela -- único, sin pedir calificación
+// ni contar como compra (pedido explícito del usuario).
+function cancelledMessage(): string {
+  return "Tu orden fue cancelada. Si fue un error o querés continuar con la compra, no dudes en contactarnos nuevamente. ¡Gracias! 🙏";
+}
+
 // Mensajes de cierre para compradores RECURRENTES -- varios, elegidos al
 // azar, para que un cliente que compra seguido no vea siempre el mismo
 // texto (pedido explícito del usuario). Nunca piden calificación de nuevo.
@@ -157,7 +163,11 @@ export async function processVesClosingMessage(tenantId: number, client: any, la
     if (!order.orderNumber) continue;
     if (order.tradeType !== "SELL") continue;
     if (order.fiat !== "VES") continue;
-    if (order.status !== "completed") continue;
+    // Terminal states nada más -- "completed" tiene su mensaje de
+    // agradecimiento/calificación, "cancelled" uno fijo avisando que se
+    // canceló (pedido explícito del usuario: antes no decía nada y la
+    // orden "se quedaba ahí" en silencio).
+    if (order.status !== "completed" && order.status !== "cancelled") continue;
 
     try {
       const existing = await prisma.p2PVesOrderState.findUnique({
@@ -172,6 +182,14 @@ export async function processVesClosingMessage(tenantId: number, client: any, la
         create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
       });
 
+      if (order.status === "cancelled") {
+        await send(client, order.orderNumber, cancelledMessage(), tenantId);
+        await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: mensaje de cancelación enviado`, undefined, "ONZE");
+        continue;
+      }
+
+      // Una orden cancelada nunca cuenta como compra real -- el conteo de
+      // "primera vez" solo avanza con órdenes efectivamente completadas.
       const nickName = String(order.counterparty || "").trim() || order.orderNumber;
       const count = await prisma.p2PVesBuyerCount.upsert({
         where: { tenantId_label_nickName: { tenantId, label, nickName } },
