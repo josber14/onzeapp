@@ -6086,23 +6086,41 @@ function addP2PBotStyles(){
     const extraTargets = Array.from(document.querySelectorAll(".botCycleCloseAlsoCheck:checked")).map(el => ({ exchange: el.value, label: el.getAttribute("data-label") || "ONZE" }));
     const targets = [{ exchange: closedExchange, label: closedLabel }, ...extraTargets];
     const closedCycles = [];
+    // Bug real confirmado en vivo (dic 2026): cerrando varias cuentas juntas,
+    // un POST sin ningún límite de tiempo (ej. Bybit) podía quedarse
+    // esperando una respuesta que nunca llega -- el cartel se quedaba
+    // "pegado" para siempre, sin ningún mensaje, aunque la cuenta anterior
+    // del loop (ej. OKX) ya se hubiera cerrado de verdad. Se agrega un
+    // límite de 20s por pedido (igual que ya se hizo para "Iniciar Ciclo")
+    // y feedback visual en el botón -- SIGUE siendo secuencial a propósito
+    // (no Promise.all): cada POST toca el motor de capacity del mismo
+    // tenant, mandarlos todos a la vez multiplicaría las chances de
+    // pisarse con el motor automático corriendo de fondo.
+    const confirmBtn = document.querySelector('[onclick="window.botCycleCloseConfirm()"]');
+    if(confirmBtn){ confirmBtn.disabled = true; confirmBtn.textContent = "Cerrando..."; }
     try{
-      // Secuencial a propósito (no Promise.all): cada POST toca el motor de
-      // capacity del mismo tenant -- mandarlos todos a la vez multiplicaría
-      // las chances de pisarse con el motor automático corriendo de fondo.
       for (const target of targets) {
-        const res = await fetch("/api/p2p/cycle/close", {
-          method:"POST", credentials:"include",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({ label: target.label, exchange: target.exchange, side: closedSide })
-        });
-        const data = await res.json();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 20000);
+        let res, data;
+        try{
+          res = await fetch("/api/p2p/cycle/close", {
+            method:"POST", credentials:"include",
+            headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({ label: target.label, exchange: target.exchange, side: closedSide }),
+            signal: controller.signal,
+          });
+          data = await res.json();
+        } finally {
+          clearTimeout(timer);
+        }
         if(!data.ok){
           const prefix = target.exchange !== closedExchange ? (target.exchange.charAt(0).toUpperCase() + target.exchange.slice(1) + ": ") : "";
           if(errEl){ errEl.textContent = prefix + (data.error || "Error al cerrar ciclo"); errEl.style.display = "block"; }
           // Lo que ya se cerró en este loop queda cerrado (no hay rollback) --
           // se refleja igual para que el usuario vea qué sí se alcanzó a
           // cerrar antes del error.
+          if(confirmBtn){ confirmBtn.disabled = false; confirmBtn.textContent = "Cerrar ciclo"; }
           if (closedCycles.length) botCycleRefresh();
           return;
         }
@@ -6112,7 +6130,19 @@ function addP2PBotStyles(){
       window.botCycleShowCloseResult(closedCycles);
       botCycleRefresh();
     }catch(e){
-      if(errEl){ errEl.textContent = "Error al cerrar ciclo"; errEl.style.display = "block"; }
+      if(confirmBtn){ confirmBtn.disabled = false; confirmBtn.textContent = "Cerrar ciclo"; }
+      const timedOut = e?.name === "AbortError";
+      if(errEl){
+        errEl.textContent = timedOut
+          ? "Tardó demasiado y se canceló -- revisá si alguna cuenta ya quedó cerrada antes de reintentar."
+          : "Error al cerrar ciclo";
+        errEl.style.display = "block";
+      }
+      // Aunque el último intento se haya colgado/cancelado, lo que ya se
+      // cerró antes en este mismo loop (ej. OKX) sí quedó guardado de
+      // verdad en el servidor -- refrescar para que el panel lo refleje en
+      // vez de dejarlo con el estado viejo hasta que el usuario recargue.
+      if (closedCycles.length) botCycleRefresh();
     }
   };
 
