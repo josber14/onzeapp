@@ -1387,6 +1387,34 @@ function addP2PBotStyles(){
     if(typeof botCycleRefresh === "function") botCycleRefresh(true);
   };
 
+  // Bug real confirmado en vivo (dic 2026, plata real afectada): mismo
+  // problema que el de abajo (anuncio de la cuenta anterior visible unos
+  // segundos) pero en el tile "Ciclo de Ventas" -- al cambiar de
+  // cuenta/exchange, botCycleRefresh() se dispara pero es async (pide
+  // /api/p2p/cycle/status, que para Binance hace consultas en vivo a la
+  // API de Binance, varios segundos) y mientras tanto los números de ANTES
+  // seguían en pantalla bajo el nombre de la cuenta/exchange nueva. El
+  // usuario tocó "Cerrar ciclo" en ese hueco y el modal (que lee estos
+  // mismos elementos del DOM a propósito, para abrir al instante sin
+  // esperar red -- ver botCycleClose) mostró el monto de la cuenta/exchange
+  // ANTERIOR como si fuera el de la que acababa de seleccionar. Se limpian
+  // los números a "…" y se desactiva el botón de cerrar/agregar venta acá,
+  // antes de pedir los datos nuevos -- botCycleRefresh los reactiva solo
+  // cuando la respuesta correcta llega (ver más abajo, dentro de esa
+  // función).
+  function botCycleClearStaleSummary(){
+    ["botCycleUsdt", "botCycleBinanceClp", "botCycleManualClp", "botCycleTotalClp"].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.textContent = "…";
+    });
+    var cycleLabelEl = document.getElementById("botCycleLabel");
+    if(cycleLabelEl) cycleLabelEl.textContent = "Cargando...";
+    var closeBtnEl = document.getElementById("botCycleCloseBtn");
+    if(closeBtnEl) closeBtnEl.disabled = true;
+    var addBtnEl = document.getElementById("botCycleAddSaleBtn");
+    if(addBtnEl) addBtnEl.disabled = true;
+  }
+
   window.botSetActiveLabel = function(label){
     botActiveLabel = label;
     window.botActiveLabel = label;
@@ -1415,6 +1443,7 @@ function addP2PBotStyles(){
     if(adsListEl) adsListEl.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Cargando ' + label + '...</div>';
     var bybitAdEl = document.getElementById("botBybitAdContent");
     if(bybitAdEl) bybitAdEl.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Cargando...</div>';
+    botCycleClearStaleSummary();
     // Reinitialize view for the new label
     if(typeof botRefreshExchange === "function") botRefreshExchange(false);
     if(typeof botLoadAds === "function") botLoadAds();
@@ -1444,6 +1473,7 @@ function addP2PBotStyles(){
     if(adsListElEx) adsListElEx.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Cargando...</div>';
     var bybitAdElEx = document.getElementById("botBybitAdContent");
     if(bybitAdElEx) bybitAdElEx.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Cargando...</div>';
+    botCycleClearStaleSummary();
     document.querySelectorAll(".bot-exchange-btn").forEach(b => {
       b.classList.toggle("active", b.dataset.exchange === exchange);
     });
@@ -5620,6 +5650,7 @@ function addP2PBotStyles(){
     if(accountingBtn) accountingBtn.style.display = "";
     if(addBtn){
       addBtn.style.display = "";
+      addBtn.disabled = false;
       addBtn.textContent = "+ Venta Manual";
     }
 
@@ -5726,8 +5757,10 @@ function addP2PBotStyles(){
       if(cycle){
         startBtn.style.display = "none";
         addBtn.style.display = "";
+        addBtn.disabled = false;
         addBtn.textContent = requestedSide === "BUY" ? "+ Compra Manual" : "+ Venta Manual";
         closeBtn.style.display = "";
+        closeBtn.disabled = false;
         info.style.display = "block";
         if(emptyHint) emptyHint.style.display = "none";
         // ONZE/ZINPLE solo tiene sentido en Binance -- en Bybit/OKX (cuenta
@@ -5811,7 +5844,9 @@ function addP2PBotStyles(){
       }else{
         startBtn.style.display = "";
         addBtn.style.display = "none";
+        addBtn.disabled = false;
         closeBtn.style.display = "none";
+        closeBtn.disabled = false;
         info.style.display = "none";
         if(emptyHint) emptyHint.style.display = "";
         labelEl.textContent = "Inactivo";
@@ -5844,7 +5879,19 @@ function addP2PBotStyles(){
       }else{
         botCycleRefreshCombinedSummary(requestedLabel, mySeq);
       }
-    }catch(e){}
+    }catch(e){
+      // Si el fetch falla (red caída, timeout, etc.) no hay que dejar el
+      // botón "Cerrar ciclo"/"+ Venta Manual" trabado en disabled para
+      // siempre -- eso fue puesto por botCycleClearStaleSummary() al
+      // cambiar de pestaña, justo para este rato de espera. Reactivar acá
+      // asegura que un fallo de red no bloquee cerrar un ciclo real.
+      if(mySeq === window.__botCycleRefreshSeq){
+        const addBtnErr = document.getElementById("botCycleAddSaleBtn");
+        if(addBtnErr) addBtnErr.disabled = false;
+        const closeBtnErr = document.getElementById("botCycleCloseBtn");
+        if(closeBtnErr) closeBtnErr.disabled = false;
+      }
+    }
   }
 
   async function botCycleRefreshCombinedSummary(requestedLabel, mySeq){
@@ -5966,17 +6013,15 @@ function addP2PBotStyles(){
     // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
     // nunca aparecía como casilla -- Binance "desaparecía" del todo del
     // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
-    // que chequear LAS DOS, no una sola a ciegas. Bybit/OKX siguen siendo
-    // cuentas únicas fijas, su ciclo vive siempre bajo el label "ONZE".
+    // que chequear LAS DOS. Mismo arreglo para Bybit/OKX (dic 2026): sus
+    // P2PCycle quedaron relabeleados a ZINPLE (separación ONZE/ZINPLE
+    // pedida por el usuario), así que acá también hay que chequear las dos
+    // etiquetas, no asumir "ONZE" a ciegas.
     const candidates = [];
     ["binance", "bybit", "okx"].forEach(ex => {
       if (ex === currentExchange) return;
-      if (ex === "binance") {
-        candidates.push({ exchange: "binance", label: "ONZE" });
-        candidates.push({ exchange: "binance", label: "ZINPLE" });
-      } else {
-        candidates.push({ exchange: ex, label: "ONZE" });
-      }
+      candidates.push({ exchange: ex, label: "ONZE" });
+      candidates.push({ exchange: ex, label: "ZINPLE" });
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
@@ -5993,7 +6038,7 @@ function addP2PBotStyles(){
       const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
       return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" class="botCycleStartAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
-        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
+        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name} · ${escHtml(a.label)}</span>
       </label>`;
     }).join("");
     wrap.innerHTML = `
@@ -6244,19 +6289,25 @@ function addP2PBotStyles(){
     // estaba corriendo en el ciclo de Binance "ZINPLE", esa plata real
     // nunca aparecía como opción para cerrar junto -- quedaba huérfana en
     // un ciclo activo sin que el usuario se enterara. Binance sí tiene 2
-    // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS,
-    // no una sola a ciegas. Bybit/OKX siguen siendo cuentas únicas fijas
-    // (sin ONZE/ZINPLE, ver combined-totals/route.ts), su ciclo vive
-    // siempre bajo el label "ONZE".
+    // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS.
+    //
+    // Segundo bug real confirmado en vivo (dic 2026, plata real afectada):
+    // Bybit y OKX todavía NO tienen credenciales propias por cuenta (son
+    // "cuenta única" del lado de Binance/API, ver combined-totals/route.ts),
+    // pero sus P2PCycle SÍ llevan el label que les puso el usuario al
+    // relabelearlos a ZINPLE (separación ONZE/ZINPLE pedida explícitamente
+    // por el usuario, dic 2026 -- ver AGENTS.md). Acá se seguía asumiendo
+    // que el ciclo de Bybit/OKX siempre vive bajo "ONZE" a secas -- desde el
+    // relabel, el ciclo real vive bajo "ZINPLE", así que cerrando desde
+    // Bybit nunca se encontraba el de OKX (y viceversa): cada uno buscaba al
+    // otro con el label equivocado y la llamada volvía vacía, sin error
+    // visible. Mismo arreglo que Binance: chequear LAS DOS etiquetas para
+    // Bybit y OKX también, no asumir una sola a ciegas.
     const candidates = [];
     ["binance", "bybit", "okx"].forEach(ex => {
       if (ex === currentExchange) return;
-      if (ex === "binance") {
-        candidates.push({ exchange: "binance", label: "ONZE" });
-        candidates.push({ exchange: "binance", label: "ZINPLE" });
-      } else {
-        candidates.push({ exchange: ex, label: "ONZE" });
-      }
+      candidates.push({ exchange: ex, label: "ONZE" });
+      candidates.push({ exchange: ex, label: "ZINPLE" });
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
@@ -6286,7 +6337,7 @@ function addP2PBotStyles(){
       const clp = a.clpNum.toLocaleString();
       return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" class="botCycleCloseAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
-        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name}${a.exchange === "binance" ? " · " + escHtml(a.label) : ""}</span>
+        <span style="flex:1;font-size:13px;color:#e2e8f0;">${name} · ${escHtml(a.label)}</span>
         <span style="font-size:12px;color:#00d4ff;font-weight:700;">$${clp}</span>
       </label>`;
     }).join("");
@@ -6386,7 +6437,7 @@ function addP2PBotStyles(){
       const totalClp = Math.round(Number(cycle.totalBinanceClp || 0) + Number(cycle.totalManualClp || 0)).toLocaleString();
       const name = exchange.charAt(0).toUpperCase() + exchange.slice(1);
       const heading = entries.length > 1
-        ? `<div style="font-size:12px;font-weight:700;color:#00ff88;text-transform:uppercase;letter-spacing:.3px;margin-bottom:8px;">${name}${exchange === "binance" ? " · " + escHtml(label) : ""}</div>`
+        ? `<div style="font-size:12px;font-weight:700;color:#00ff88;text-transform:uppercase;letter-spacing:.3px;margin-bottom:8px;">${name} · ${escHtml(label)}</div>`
         : "";
       return `<div style="${entries.length > 1 ? "padding:12px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:10px;margin-bottom:10px;" : ""}">
         ${heading}
