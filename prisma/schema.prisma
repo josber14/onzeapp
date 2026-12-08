@@ -1567,6 +1567,14 @@ model P2PAccount {
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now())
+  // Igual que P2PCapacity.fiat / P2PManualSale.fiat -- sin esto, una cuenta
+  // bancaria venezolana (VES) se mezclaba con las cuentas chilenas (CLP) de
+  // la misma cuenta ONZE/ZINPLE, porque la lista solo filtraba por
+  // exchange+label (dic 2026, pedido explícito del usuario: separar Bancos
+  // CLP de Bancos VES para que el bot nunca pueda ofrecer la cuenta
+  // equivocada). Default "CLP" preserva el comportamiento de cada cuenta ya
+  // guardada sin migración de datos.
+  fiat        String   @default("CLP")
   Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])

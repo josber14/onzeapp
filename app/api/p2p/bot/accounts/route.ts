@@ -35,6 +35,7 @@ export async function GET() {
         isActive: a.isActive,
         unavailable: a.unavailable,
         sortOrder: a.sortOrder,
+        fiat: a.fiat || "CLP",
       })),
     });
   } catch (error: any) {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { id, exchange, label, accountType, accountInfo, isActive, unavailable, sortOrder } = body;
+    const { id, exchange, label, accountType, accountInfo, isActive, unavailable, sortOrder, fiat } = body;
 
     if (id) {
       const updated = await prisma.p2PAccount.update({
@@ -63,6 +64,8 @@ export async function POST(req: NextRequest) {
           ...(isActive !== undefined && { isActive }),
           ...(unavailable !== undefined && { unavailable }),
           ...(sortOrder !== undefined && { sortOrder }),
+          // La moneda de una cuenta bancaria ya guardada nunca cambia sola
+          // (igual que P2PCapacity.fiat) -- solo se setea al crearla.
         },
       });
       return Response.json({ ok: true, account: updated });
@@ -81,6 +84,7 @@ export async function POST(req: NextRequest) {
         accountInfo: accountInfo || {},
         isActive: isActive !== undefined ? isActive : true,
         sortOrder: sortOrder || 0,
+        fiat: String(fiat || "CLP").toUpperCase(),
         updatedAt: new Date(),
       },
     });

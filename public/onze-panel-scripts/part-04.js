@@ -1169,12 +1169,12 @@ function addP2PBotStyles(){
             </div>
             <!-- Tab: Cuentas bancarias -->
             <div id="botPanelAccounts" class="bot-panel-tab-content" style="display:none;">
-              <p class="section-text" style="margin-bottom:10px;">Cuentas bancarias guardadas para <b id="botPanelAccountsLabelHint">ONZE</b>. Se guardan por separado para ONZE y ZINPLE — si usas ambas cuentas, agrégalas en cada una.</p>
+              <p class="section-text" style="margin-bottom:10px;">Cuentas <span id="botPanelAccountsFiatHint">bancarias (CLP)</span> guardadas para <b id="botPanelAccountsLabelHint">ONZE</b>. Se guardan por separado para ONZE/ZINPLE y para CLP/VES — si usas varias, agrégalas en cada una.</p>
               <!-- Account form -->
               <div id="botPanelAcctForm" class="bot-panel-form" style="margin-bottom:12px;">
                 <label>Banco <input id="botPanelAcctBank" type="text" placeholder="Ej: Banco Estado"></label>
                 <label>Nombre del titular <input id="botPanelAcctHolder" type="text" placeholder="Nombre completo del titular"></label>
-                <label>RUT <input id="botPanelAcctRut" type="text" placeholder="12.345.678-9"></label>
+                <label><span id="botPanelAcctRutLabel">RUT</span> <input id="botPanelAcctRut" type="text" placeholder="12.345.678-9"></label>
                 <label>Tipo de cuenta <select id="botPanelAcctType">
                   <option value="">Selecciona tipo...</option>
                   <option value="corriente">Cuenta Corriente</option>
@@ -1366,6 +1366,12 @@ function addP2PBotStyles(){
     });
     if(typeof renderP2PCapacityPanel === "function") renderP2PCapacityPanel();
     if(typeof botLoadAds === "function") botLoadAds();
+    // Cuentas Bancarias (dic 2026): separadas por CLP/VES -- refrescar acá
+    // para que la pestaña "Bancos" muestre las cuentas de la moneda recién
+    // elegida al toque, sin esperar a que el usuario cambie de pestaña y
+    // vuelva (loadPanelAccounts ya es barata si el tab no está visible, solo
+    // actualiza DOM oculto).
+    if(typeof loadPanelAccounts === "function") loadPanelAccounts();
     // Resumen P2P (dic 2026) también usa este mismo interruptor -- ver
     // comentario junto a sus botones CLP/VES en part-09.js.
     if(typeof updateP2PDashboardWithCapacity === "function") updateP2PDashboardWithCapacity();
@@ -4655,11 +4661,24 @@ function addP2PBotStyles(){
         return;
       }
       const acctLabel = botActiveLabel || "ONZE";
+      // Separación CLP/VES (dic 2026, pedido explícito del usuario): antes
+      // esta lista solo filtraba por exchange+label, así que una cuenta
+      // venezolana (Mercantil, Banesco, etc.) se iba a mezclar en la misma
+      // lista que las cuentas chilenas de la misma cuenta ONZE/ZINPLE. Ahora
+      // respeta el mismo interruptor CLP/VES (window.botActivePair) que ya
+      // usan Anuncios y Ciclo de Ventas.
+      const acctFiat = window.botActivePair || "CLP";
       const hintEl = document.getElementById("botPanelAccountsLabelHint");
       if(hintEl) hintEl.textContent = acctLabel;
-      const filtered = d.accounts.filter(a => a.exchange === botSelectedExchange && a.label === acctLabel && a.isActive);
+      const fiatHintEl = document.getElementById("botPanelAccountsFiatHint");
+      if(fiatHintEl) fiatHintEl.textContent = acctFiat === "VES" ? "de Venezuela (VES)" : "bancarias (CLP)";
+      const rutLabelEl = document.getElementById("botPanelAcctRutLabel");
+      if(rutLabelEl) rutLabelEl.textContent = acctFiat === "VES" ? "Cédula/RIF" : "RUT";
+      const rutInputEl = document.getElementById("botPanelAcctRut");
+      if(rutInputEl) rutInputEl.placeholder = acctFiat === "VES" ? "V-12.345.678" : "12.345.678-9";
+      const filtered = d.accounts.filter(a => a.exchange === botSelectedExchange && a.label === acctLabel && a.isActive && (a.fiat || "CLP") === acctFiat);
       if(!filtered.length){
-        container.innerHTML = '<div style="color:#64748b;font-size:12px;grid-column:1/-1;text-align:center;padding:12px;">Sin cuentas guardadas para ' + botSelectedExchange + ' (' + escHtml(acctLabel) + ')</div>';
+        container.innerHTML = '<div style="color:#64748b;font-size:12px;grid-column:1/-1;text-align:center;padding:12px;">Sin cuentas ' + acctFiat + ' guardadas para ' + botSelectedExchange + ' (' + escHtml(acctLabel) + ')</div>';
         return;
       }
       container.innerHTML = filtered.map(a => {
@@ -4671,7 +4690,7 @@ function addP2PBotStyles(){
           const parts = [];
           if(info.bank) parts.push("Banco: " + info.bank);
           if(info.holder) parts.push("Titular: " + info.holder);
-          if(info.rut) parts.push("RUT: " + info.rut);
+          if(info.rut) parts.push((acctFiat === "VES" ? "Cédula/RIF: " : "RUT: ") + info.rut);
           if(info.accountType) parts.push("Tipo: " + info.accountType);
           if(info.accountNumber) parts.push("Nro: " + info.accountNumber);
           if(info.email) parts.push("Email: " + info.email);
@@ -4710,6 +4729,11 @@ function addP2PBotStyles(){
     // nombre del banco — así el chatbot solo ofrece las cuentas de la cuenta
     // que realmente está corriendo esa orden.
     const label = botActiveLabel || "ONZE";
+    // fiat: se guarda la moneda activa (CLP/VES) al crear -- igual que
+    // P2PCapacity.fiat, no cambia después de creada (dic 2026, separación
+    // de cuentas CLP/VES pedida por el usuario). Al editar una cuenta
+    // existente, el id ya manda y el endpoint no toca este campo.
+    const fiat = window.botActivePair || "CLP";
     const accountInfo = { bank, holder, rut, accountType, accountNumber, email };
 
     const body = {
@@ -4718,6 +4742,7 @@ function addP2PBotStyles(){
       label,
       accountType,
       accountInfo,
+      fiat,
     };
 
     await fetch("/api/p2p/bot/accounts", {

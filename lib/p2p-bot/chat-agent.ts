@@ -3215,8 +3215,12 @@ async function getAccountsForAd(tenantId: number, exchange: string, ad: any, lab
   // siquiera como "la misma de la vez pasada" (ver includeHidden en
   // handleVerified) -- se excluye acá, en la fuente, para que ambos usos
   // queden protegidos sin duplicar el filtro en cada lugar que llama esto.
+  // fiat: "CLP" fijo -- este archivo entero solo procesa órdenes CLP (ver el
+  // filtro en processChats), y desde que existen cuentas bancarias VES
+  // separadas (dic 2026, ver P2PAccount.fiat) hay que pedirlo explícito acá
+  // para no arriesgarse a ofrecerle una cuenta venezolana a un comprador CLP.
   const all = await prisma.p2PAccount.findMany({
-    where: { tenantId, exchange, label, isActive: true, unavailable: false },
+    where: { tenantId, exchange, label, isActive: true, unavailable: false, fiat: "CLP" },
     orderBy: { sortOrder: "asc" },
   });
 
@@ -3347,8 +3351,9 @@ async function findKnownRealNameExact(tenantId: number, exchange: string, label:
 // entran por el anuncio de ese banco, porque compradores recurrentes piden
 // pagar a esa cuenta puntual sin importar por qué anuncio entraron.
 async function getUnavailableBankNames(tenantId: number, exchange: string, label: string): Promise<string[]> {
+  // fiat: "CLP" fijo -- mismo motivo que getAccountsForAd, ver comentario ahí.
   const rows = await prisma.p2PAccount.findMany({
-    where: { tenantId, exchange, label, isActive: true, unavailable: true },
+    where: { tenantId, exchange, label, isActive: true, unavailable: true, fiat: "CLP" },
     select: { accountInfo: true },
   });
   const names = rows.map(r => parseAccountInfo(r).bank).filter(Boolean);
@@ -3368,8 +3373,9 @@ function buildUnavailableBankWarning(bankNames: string[]): string | null {
 }
 
 async function getAvailableAccounts(tenantId: number, exchange: string, label = "ONZE"): Promise<any[]> {
+  // fiat: "CLP" fijo -- mismo motivo que getAccountsForAd, ver comentario ahí.
   const all = await prisma.p2PAccount.findMany({
-    where: { tenantId, exchange, label, isActive: true, unavailable: false },
+    where: { tenantId, exchange, label, isActive: true, unavailable: false, fiat: "CLP" },
     orderBy: { sortOrder: "asc" },
   });
   // Mismo criterio que getAccountsForAd: al repartir un pago entre varias
