@@ -1755,7 +1755,7 @@ function addP2PBotStyles(){
     var showRelevo = botSelectedExchange === 'bybit' && !isBuy;
     if (showRelevo) cfgFields.push('RelevoRole');
     const cfgCount = cfgFields.length;
-    return `<div class="bot-ad-pill" data-ad-real-id="${realId}" data-ad-adid="${a.adId||''}" data-ad-paytype="${payType}" data-ad-paymethods="${escHtml(JSON.stringify(pms || []))}" data-ad-tradetype="${isBuy ? 'BUY' : 'SELL'}">
+    return `<div class="bot-ad-pill" data-ad-real-id="${realId}" data-ad-adid="${a.adId||''}" data-ad-paytype="${payType}" data-ad-paymethods="${escHtml(JSON.stringify(pms || []))}" data-ad-tradetype="${isBuy ? 'BUY' : 'SELL'}" data-ad-fiat="${a.fiat||'CLP'}">
       <div class="bot-ad-card-header">
         <span class="sell-label${isBuy ? ' buy-label' : ''}">${isBuy ? 'Comprar' : 'Vender'}</span>
         <span style="flex:1;min-width:0;font-size:12px;font-weight:500;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${a.asset||'USDT'} / ${a.fiat||'CLP'}">${a.nickname ? '<span style=\"color:#f8fafc;font-weight:700;\">'+escHtml(a.nickname)+'</span> · ' : ''}${a.asset||'USDT'} / ${a.fiat||'CLP'}</span>
@@ -1986,9 +1986,10 @@ function addP2PBotStyles(){
   // botSpreadPct como % sin cambios, esto solo traduce precio↔% en el panel.
   async function botAdGetRefPriceAndCommission(realId){
     var refPrice = null;
+    var fiat = getAdFiat(realId);
     var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
     if(src === 'capacity'){
-      var activePrice = getActiveCapacityBuyPrice();
+      var activePrice = getActiveCapacityBuyPrice(fiat);
       if(activePrice){
         refPrice = activePrice;
       } else {
@@ -1996,7 +1997,7 @@ function addP2PBotStyles(){
           const r = await fetch('/api/p2p/capacity', { credentials: 'include' });
           const d = await r.json();
           if(d?.ok && Array.isArray(d.items)){
-            var found = findActiveCapacityFrom(d.items);
+            var found = findActiveCapacityFrom(d.items, fiat);
             if(found) refPrice = Number(found.buyPrice);
           }
         } catch(e) {}
@@ -2007,7 +2008,7 @@ function addP2PBotStyles(){
         refPrice = parseFloat(floorInp.value);
       }
       if(!refPrice){
-        var activePrice = getActiveCapacityBuyPrice();
+        var activePrice = getActiveCapacityBuyPrice(fiat);
         if(activePrice) refPrice = activePrice;
       }
     }
@@ -2342,15 +2343,16 @@ function addP2PBotStyles(){
   window.botUpdateAdCostBadge = function(realId){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source === 'manual') { botRefreshAdPrices(); botAdUpdateRealCost(realId); return; }
+    var fiat = getAdFiat(realId);
     var cache = window.__p2pCapacityCache;
     var active;
       if(cache && Array.isArray(cache) && cache.length > 0){
-        active = findActiveCapacityFrom(cache);
+        active = findActiveCapacityFrom(cache, fiat);
       }
       if(!active){
         fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
           if(data?.ok && Array.isArray(data.items)){
-            var fetched = findActiveCapacityFrom(data.items);
+            var fetched = findActiveCapacityFrom(data.items, fiat);
           if(fetched){
             var fi = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
             if(fi) { fi.value = Number(fetched.buyPrice).toFixed(2); botSaveAdCfgField(realId, 'botPriceFloorPct', fi.value); }
@@ -2385,7 +2387,7 @@ function addP2PBotStyles(){
     if(source === 'capacity'){
       var cache = window.__p2pCapacityCache;
       if(cache && Array.isArray(cache)){
-        var active = findActiveCapacityFrom(cache);
+        var active = findActiveCapacityFrom(cache, getAdFiat(realId));
         if(active?.buyPrice){
           basePrice = Number(active.buyPrice);
           priceSource = active.provider || active.country || "Capacity";
@@ -2766,9 +2768,10 @@ function addP2PBotStyles(){
     var pct = parseFloat(pctInput);
     if(pctInput === "" || isNaN(pct)) pct = parseFloat(document.getElementById("botExSafeMarginPct").value) || 0;
     var refPrice = null;
+    var fiat = getAdFiat(realId);
     var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
     if(src === 'capacity'){
-      var activePrice = getActiveCapacityBuyPrice();
+      var activePrice = getActiveCapacityBuyPrice(fiat);
       if(activePrice){
         refPrice = activePrice;
       } else {
@@ -2776,7 +2779,7 @@ function addP2PBotStyles(){
           const r = await fetch('/api/p2p/capacity', { credentials: 'include' });
           const d = await r.json();
           if(d?.ok && Array.isArray(d.items)){
-            var found = findActiveCapacityFrom(d.items);
+            var found = findActiveCapacityFrom(d.items, fiat);
             if(found) refPrice = Number(found.buyPrice);
           }
         } catch(e) {}
@@ -2787,7 +2790,7 @@ function addP2PBotStyles(){
         refPrice = parseFloat(floorInp.value);
       }
       if(!refPrice){
-        var activePrice = getActiveCapacityBuyPrice();
+        var activePrice = getActiveCapacityBuyPrice(fiat);
         if(activePrice) refPrice = activePrice;
       }
     }
@@ -2846,24 +2849,39 @@ function addP2PBotStyles(){
     return c.livePendingClp != null && Number(c.livePendingClp) <= 1;
   }
 
-  function getActiveCapacityBuyPrice(){
+  // Bug real confirmado en vivo (dic 2026): un anuncio de Binance en VES
+  // (ONZE) con "Precio fuente: Capacity" mostraba precio/proveedor de un
+  // capacity CLP (ej. "zenna", $1041) -- ninguna de estas dos funciones
+  // filtraba por moneda, tomaban el capacity activo MÁS VIEJO sin importar
+  // si era CLP o VES. P2PCapacity.fiat ya existe (default "CLP") desde el
+  // soporte VES; acá faltaba usarlo. El parámetro `fiat` es opcional y
+  // default "CLP" para no tocar ningún llamado existente que no lo pasa
+  // (configuración a nivel de exchange, que hoy sigue siendo CLP-only).
+  function getAdFiat(realId){
+    var el = document.querySelector('[data-ad-real-id="' + realId + '"]');
+    return (el && el.getAttribute('data-ad-fiat')) || 'CLP';
+  }
+
+  function getActiveCapacityBuyPrice(fiat){
     const cache = window.__p2pCapacityCache;
+    const wantFiat = fiat || 'CLP';
     if(cache && Array.isArray(cache)){
       const sorted = cache.slice().sort(function(a,b){
         return new Date(a.createdAt || a.date || 0).getTime() - new Date(b.createdAt || b.date || 0).getTime();
       });
-      const active = sorted.find(c => c.buyPrice && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c));
+      const active = sorted.find(c => c.buyPrice && (c.fiat || 'CLP') === wantFiat && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c));
       if(active?.buyPrice) return Number(active.buyPrice);
     }
     return null;
   }
 
-  function findActiveCapacityFrom(arr){
+  function findActiveCapacityFrom(arr, fiat){
     if(!Array.isArray(arr) || arr.length === 0) return null;
+    var wantFiat = fiat || 'CLP';
     var sorted = arr.slice().sort(function(a,b){
       return new Date(a.createdAt || a.date || 0).getTime() - new Date(b.createdAt || b.date || 0).getTime();
     });
-    return sorted.find(function(c){ return c.buyPrice && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c); }) || null;
+    return sorted.find(function(c){ return c.buyPrice && (c.fiat || 'CLP') === wantFiat && c.status !== "finished" && c.status !== "_capital" && !isCapacityExhausted(c); }) || null;
   }
 
   function renderBotLogs(logs){
