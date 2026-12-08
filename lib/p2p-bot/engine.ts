@@ -2209,14 +2209,36 @@ async function postAdRecoveringId(
 // Combinado" (ambos solo cuentan status === "completed"). Se extrae esta
 // función para poder llamarla SIEMPRE que tengamos un client de Bybit, sin
 // importar si hay anuncios gestionados por el bot o no.
+// Bug de rendimiento confirmado (dic 2026): esta función corre en CADA
+// vuelta del ciclo de Bybit (cada ~1s, ver cycleInterval en la config del
+// exchange) y antes hacía 1 findFirst + 1 update/create POR CADA orden de la
+// página (hasta 30), uno detrás del otro, esperando cada respuesta antes de
+// mandar la siguiente -- hasta 60 ida-y-vueltas seguidas a la base de datos
+// por segundo. Se agrupa en: 1 sola consulta para traer el estado actual de
+// TODAS las órdenes de la página de una vez, y las creaciones/actualizaciones
+// que hagan falta se mandan juntas en una sola transacción (createMany para
+// las nuevas, un update por cada cambio de estado real) -- en el caso más
+// común (nada cambió desde la última vuelta) esto queda en 1 sola consulta
+// en vez de hasta 60.
 async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient): Promise<any[]> {
   let bybitOrders: any[] = [];
   try {
     const ordersRes = await client.getOrders({ page: 1, size: 30 });
     bybitOrders = ordersRes?.result?.items || [];
+    if (bybitOrders.length === 0) return bybitOrders;
+
+    const orderNumbers = bybitOrders.map((o) => String(o.id));
+    const existingRows = await prisma.p2PBotOrder.findMany({
+      where: { tenantId, exchange: "bybit", orderNumber: { in: orderNumbers } },
+      select: { id: true, orderNumber: true, status: true },
+    });
+    const existingByOrderNumber = new Map(existingRows.map((r) => [r.orderNumber, r]));
+
+    const toCreate: any[] = [];
+    const toUpdate: { id: number; status: string }[] = [];
     for (const o of bybitOrders) {
       const data = {
-        tenantId, exchange: "bybit", orderNumber: o.id,
+        tenantId, exchange: "bybit", orderNumber: String(o.id),
         tradeType: o.side === 0 ? "BUY" : "SELL",
         asset: o.tokenId || "USDT", fiat: o.currencyId || "CLP",
         amount: Number(o.notifyTokenQuantity) || 0,
@@ -2226,17 +2248,18 @@ async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient): Pr
         counterparty: o.targetNickName || "",
         executedAt: new Date(Number(o.createDate)),
       };
-      const existing = await prisma.p2PBotOrder.findFirst({
-        where: { tenantId, orderNumber: o.id, exchange: "bybit" },
-      });
+      const existing = existingByOrderNumber.get(data.orderNumber);
       if (existing) {
-        if (existing.status !== data.status) {
-          await prisma.p2PBotOrder.update({ where: { id: existing.id }, data: { status: data.status } });
-        }
+        if (existing.status !== data.status) toUpdate.push({ id: existing.id, status: data.status });
       } else {
-        await prisma.p2PBotOrder.create({ data });
+        toCreate.push(data);
       }
     }
+
+    const ops: any[] = [];
+    if (toCreate.length) ops.push(prisma.p2PBotOrder.createMany({ data: toCreate }));
+    for (const u of toUpdate) ops.push(prisma.p2PBotOrder.update({ where: { id: u.id }, data: { status: u.status } }));
+    if (ops.length) await prisma.$transaction(ops);
   } catch (e: any) {}
   return bybitOrders;
 }
