@@ -34,7 +34,27 @@ function formatOrder(o: any) {
   };
 }
 
-async function fetchAllBybitOrders(client: BybitP2PClient, startTimestamp?: number) {
+// Bug real confirmado en vivo (dic 2026): esta función recorría TODO el
+// historial de Bybit desde la página 1 en cada sincronización (el panel la
+// dispara sola cada 60s), sin parar nunca antes de `startTimestamp`
+// (filtraba con `continue`, no con `break`) -- solo se detenía cuando una
+// página venía incompleta. Mientras más vieja/grande se pone la cuenta, más
+// páginas en vivo hay que pedirle a Bybit cada vez, y cada página es una
+// llamada real que puede tardar varios segundos -- confirmado que esto podía
+// volverse tan lento que la sincronización no llegaba a terminar, y ventas
+// nuevas (del día) nunca se guardaban.
+//
+// Arreglo: se confirmó en vivo (`createTime` de una respuesta real) que
+// Bybit devuelve las órdenes de la MÁS NUEVA a la MÁS VIEJA -- así que en
+// cuanto una página trae algo más viejo que `sinceMs`, todas las páginas
+// siguientes van a ser todavía más viejas, y se puede cortar ahí mismo en
+// vez de seguir pidiendo página por página. Esta función ya NO intenta traer
+// el historial completo -- solo una ventana reciente (ver `RECENT_WINDOW_MS`
+// más abajo). El historial más viejo ya quedó guardado en `BybitOrder` por
+// sincronizaciones anteriores, así que no se pierde para los rangos de
+// Semana/Mes/Total -- ver el GET de más abajo, que mezcla esto con lo que ya
+// hay en la base de datos.
+async function fetchRecentBybitOrders(client: BybitP2PClient, sinceMs: number) {
   const allOrders: any[] = [];
   let page = 1;
 
@@ -43,24 +63,33 @@ async function fetchAllBybitOrders(client: BybitP2PClient, startTimestamp?: numb
     const items = res?.result?.items || [];
     if (items.length === 0) break;
 
+    let sawOlderThanCutoff = false;
     for (const item of items) {
+      const createTime = Number(item.createDate || 0);
+      if (createTime < sinceMs) {
+        sawOlderThanCutoff = true;
+        continue;
+      }
       if (
         Number(item.side) === 1 &&
         String(item.currencyId || "").toUpperCase() === "CLP" &&
         Number(item.status) === 50
       ) {
-        const createTime = Number(item.createDate || 0);
-        if (startTimestamp && createTime < startTimestamp) continue;
         allOrders.push(formatOrder(item));
       }
     }
 
+    if (sawOlderThanCutoff) break;
     if (items.length < 30) break;
     page++;
   }
 
   return allOrders;
 }
+
+// Margen de sobra sobre 24h para que ninguna venta del día quede afuera por
+// diferencia de huso horario o pequeños desfaces de reloj.
+const RECENT_WINDOW_MS = 36 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
   try {
@@ -121,7 +150,8 @@ export async function GET(req: NextRequest) {
 
     try {
       const client = new BybitP2PClient(creds.apiKey, creds.secretKey);
-      const allOrders = await fetchAllBybitOrders(client, startTimestamp);
+      const sinceMs = Date.now() - RECENT_WINDOW_MS;
+      const allOrders = await fetchRecentBybitOrders(client, sinceMs);
 
       // Pedido explícito del usuario (oct 2026): un capacity que se completa
       // al 100% con una venta real de Bybit no puede quedar "Activo"
@@ -165,11 +195,40 @@ export async function GET(req: NextRequest) {
         await triggerCapacityEngineNow(tenantId);
       }
 
+      // El fetch en vivo de arriba ya no trae el historial completo (ver
+      // comentario en fetchRecentBybitOrders) -- lo que ya se sincronizó en
+      // el pasado sigue guardado acá en BybitOrder, así que el total que se
+      // devuelve (usado por "Semana"/"Mes"/"Total" en el dashboard) se arma
+      // leyendo la base de datos completa desde `startTimestamp`, no solo lo
+      // recién traído de Bybit.
+      const dbOrders = await prisma.bybitOrder.findMany({
+        where: {
+          tenantId,
+          fiat: "CLP",
+          ...(startTimestamp ? { createTime: { gte: BigInt(startTimestamp) } } : {}),
+        },
+        orderBy: { createTime: "desc" },
+      });
+
       return Response.json({
         ok: true,
-        total: allOrders.length,
+        total: dbOrders.length,
         source: "bybit",
-        orders: allOrders,
+        orders: dbOrders.map((o) => ({
+          orderNumber: o.orderNumber,
+          tradeType: o.tradeType,
+          asset: o.asset,
+          fiat: o.fiat,
+          amount: Number(o.amount),
+          totalPrice: Number(o.totalPrice),
+          unitPrice: Number(o.unitPrice),
+          commission: Number(o.commission),
+          orderStatus: o.orderStatus,
+          payMethodName: o.payMethodName,
+          counterPartNickName: o.counterPartNickName,
+          createTime: Number(o.createTime),
+          createdAt: o.createdAt.toISOString(),
+        })),
         tenantId,
       });
     } catch (e) {
