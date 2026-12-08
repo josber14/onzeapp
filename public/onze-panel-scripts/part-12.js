@@ -6191,11 +6191,12 @@
           createdAt: now.toISOString(),
           _manual: true,
           exchange: exVal,
-          // Pedido explícito del usuario (oct 2026): para que esta venta se
-          // sume sola al Ciclo de Ventas activo del lado del servidor (ver
-          // /api/p2p/manual-sale, syncManualSaleToActiveCycle) -- solo
-          // importa para Binance (ONZE/ZINPLE); Bybit/OKX siempre usan el
-          // ciclo "ONZE" sin importar este valor.
+          // Pedido explícito del usuario (oct 2026, separación total dic
+          // 2026): para que esta venta se sume sola al Ciclo de Ventas
+          // activo del lado del servidor (ver /api/p2p/manual-sale,
+          // syncManualSaleToActiveCycle) de la cuenta que esté activa ahora
+          // mismo -- aplica a Binance, Bybit y OKX por igual, nunca se mezcla
+          // ONZE con ZINPLE.
           label: localStorage.getItem("botActiveLabel") || "ONZE",
         };
 

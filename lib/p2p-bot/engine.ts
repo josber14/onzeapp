@@ -39,12 +39,19 @@ interface AdState {
   hiddenAt: number;
   lastRetryAttemptAt: number;
 }
-interface BinanceState {
-  lastCompetitorFetch: number;
-  cachedCompetitors: any[];
-  cachedMyAds: any[];
+interface CompetitorCacheEntry {
+  lastFetch: number;
+  cached: any[];
   isFetching: boolean;
-  lastCompetitorCount: number;
+  lastCount: number;
+}
+interface BinanceState {
+  // Pedido explícito del usuario (dic 2026, soporte VES): antes había UN
+  // solo cache de competidores de Venta por cuenta, fijo en CLP -- ahora es
+  // un cache por moneda, para que un anuncio VES compare contra el mercado
+  // VES y uno CLP siga comparando contra CLP, sin mezclarse entre sí.
+  competitorCacheByFiat: Record<string, CompetitorCacheEntry>;
+  cachedMyAds: any[];
   adStates: Map<string, AdState>;
   // Motor de precio de anuncios de Compra (Parte 2, sep 2026, processBuyAds)
   // -- cache DE COMPETIDORES DE COMPRA, separada de cachedCompetitors (que es
@@ -94,11 +101,8 @@ function getBinanceState(tenantId: number): BinanceState {
   let s = binanceStates.get(tenantId);
   if (!s) {
     s = {
-      lastCompetitorFetch: 0,
-      cachedCompetitors: [],
+      competitorCacheByFiat: {},
       cachedMyAds: [],
-      isFetching: false,
-      lastCompetitorCount: 0,
       adStates: new Map(),
       lastBuyCompetitorFetch: 0,
       cachedBuyCompetitors: [],
@@ -108,6 +112,15 @@ function getBinanceState(tenantId: number): BinanceState {
     binanceStates.set(tenantId, s);
   }
   return s;
+}
+
+function getCompetitorCache(bs: BinanceState, fiat: string): CompetitorCacheEntry {
+  let c = bs.competitorCacheByFiat[fiat];
+  if (!c) {
+    c = { lastFetch: 0, cached: [], isFetching: false, lastCount: 0 };
+    bs.competitorCacheByFiat[fiat] = c;
+  }
+  return c;
 }
 
 function getAdState(bs: BinanceState, adId: string): AdState {
@@ -155,7 +168,13 @@ async function buildBinanceState(bs: BinanceState, rateLimitKey?: string): Promi
   const active = allTimestamps;
   const activeUp = allPriceUpTimestamps;
   const ultimoCambioHace = minLastUpdate > 0 ? Math.round((now - minLastUpdate) / 1000) : -1;
-  const proximoFetchEn = Math.max(0, 6 - Math.round((now - bs.lastCompetitorFetch) / 1000));
+  // Soporte VES (dic 2026): ahora hay un cache de competidores por moneda --
+  // para este status general se usa el fetch más reciente y la suma de
+  // competidores de todas las monedas activas (antes solo existía CLP).
+  const competitorCaches = Object.values(bs.competitorCacheByFiat);
+  const lastAnyCompetitorFetch = competitorCaches.reduce((max, c) => Math.max(max, c.lastFetch), 0);
+  const totalCompetitorCount = competitorCaches.reduce((sum, c) => sum + c.lastCount, 0);
+  const proximoFetchEn = Math.max(0, 6 - Math.round((now - lastAnyCompetitorFetch) / 1000));
   const puedeActualizar = active.length < 30
     && (now - minLastUpdate >= 5000 || minLastUpdate === 0)
     && maxWeight < 4000
@@ -170,7 +189,7 @@ async function buildBinanceState(bs: BinanceState, rateLimitKey?: string): Promi
     weightActual: maxWeight,
     weightMax: 4000,
     proximoFetchEn,
-    competidores: bs.lastCompetitorCount || 0,
+    competidores: totalCompetitorCount,
     puedeActualizar,
     // Autolímite real de Binance (36/min por cuenta, confirmado por soporte jul 2026)
     rateLimitUsado: rateLimit.used,
@@ -659,12 +678,15 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
         if (binancePromises.length > 0) await Promise.all(binancePromises);
         if (cycleState.binance === undefined) cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
       } else if (exchange === "bybit") {
-        // Bybit no tiene concepto de ONZE/ZINPLE — es una única cuenta fija.
-        // Sin importar bajo qué label (ONZE o ZINPLE) esté corriendo el timer
-        // del panel en este momento, las credenciales y el ciclo de Bybit
-        // siempre usan "ONZE" — igual que ya se arregló en el guardado de
-        // credenciales (bybit-credentials/route.ts) y en la UI del panel.
-        const bybitLabel = "ONZE";
+        // Pedido explícito del usuario (dic 2026): "todos los exchange se
+        // van a usar pero con distintas cuentas... lo que entre por bybit
+        // que sea por zinple no se puede reflejar en onze y viceversa".
+        // Antes esto forzaba "ONZE" sin importar bajo qué label corriera
+        // este ciclo -- funcionaba por coincidencia mientras solo existían
+        // credenciales de Bybit bajo ONZE, pero habría mezclado cuentas en
+        // cuanto ZINPLE tuviera las suyas propias. Ahora usa el mismo label
+        // con el que se llamó a executeBotCycle, igual que ya hace Binance.
+        const bybitLabel = label;
         const creds = await prisma.bybitCredentials.findFirst({
           where: { tenantId, isActive: true, label: bybitLabel },
         });
@@ -1095,38 +1117,65 @@ async function runBinanceCycle(
     const exchangePriceFloorPct = (config as any).priceFloorPct ? Number((config as any).priceFloorPct) : 0;
 
     // 3. Refresh competitors cache if stale
+    //
+    // Pedido explícito del usuario (dic 2026, soporte VES): antes esto
+    // SIEMPRE pedía competidores en fiat:"CLP" sin importar la moneda real
+    // de los anuncios gestionados -- un anuncio VES habría terminado
+    // comparándose contra precios de CLP (números sin relación, riesgo real
+    // de fijar un precio sin sentido con dinero real). Ahora se pide un
+    // fetch por cada moneda que de verdad tenga al menos un anuncio de venta
+    // gestionado este ciclo -- en el caso normal (solo CLP) esto es
+    // exactamente 1 fetch, igual que antes.
     const now = Date.now();
-    if (now - bs.lastCompetitorFetch > 300 && !bs.isFetching) {
-      bs.isFetching = true;
-      try {
-        // Binance limita este endpoint a 20 filas por página (rechaza más), así
-        // que se piden 2 páginas para no perder competidores que queden justo
-        // en el borde de la primera — mismo fix aplicado antes al modo
-        // "igualar métodos de pago", ahora también acá para el modo general.
-        let allRaw: any[] = [];
-        const [page1, page2] = await Promise.all([
-          client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 1, payTypes: [] }),
-          client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 2, payTypes: [] }),
-        ]);
-        allRaw = [...(page1?.data ?? []), ...(page2?.data ?? [])];
-        await log( "debug", "binance", `Fetch: ${allRaw.length} competidores`);
-        if (allRaw.length > 0 || bs.cachedCompetitors.length === 0) {
-          bs.cachedCompetitors = allRaw.map(normalizeBinanceAd);
-        } else {
-          await log( "warn", "binance", `API devolvió 0 competidores, preservando cache anterior (${bs.cachedCompetitors.length} items)`);
+    const neededSellFiats = new Set(
+      managedAds
+        .filter((ma: any) => (ma.tradeType || "SELL") === "SELL")
+        .map((ma: any) => String(ma.fiat || "CLP").toUpperCase())
+    );
+    for (const fiat of neededSellFiats) {
+      const cc = getCompetitorCache(bs, fiat);
+      if (now - cc.lastFetch > 300 && !cc.isFetching) {
+        cc.isFetching = true;
+        try {
+          // Binance limita este endpoint a 20 filas por página (rechaza más), así
+          // que se piden 2 páginas para no perder competidores que queden justo
+          // en el borde de la primera — mismo fix aplicado antes al modo
+          // "igualar métodos de pago", ahora también acá para el modo general.
+          let allRaw: any[] = [];
+          const [page1, page2] = await Promise.all([
+            client.getOnlineAds({ asset: "USDT", fiat, tradeType: "BUY", rows: 20, page: 1, payTypes: [] }),
+            client.getOnlineAds({ asset: "USDT", fiat, tradeType: "BUY", rows: 20, page: 2, payTypes: [] }),
+          ]);
+          allRaw = [...(page1?.data ?? []), ...(page2?.data ?? [])];
+          await log( "debug", "binance", `Fetch (${fiat}): ${allRaw.length} competidores`);
+          if (allRaw.length > 0 || cc.cached.length === 0) {
+            cc.cached = allRaw.map(normalizeBinanceAd);
+          } else {
+            await log( "warn", "binance", `API (${fiat}) devolvió 0 competidores, preservando cache anterior (${cc.cached.length} items)`);
+          }
+          cc.lastFetch = Date.now();
+          cc.lastCount = cc.cached.length;
+        } catch (e: any) {
+          await log( "warn", "binance", `Fetch competidores (${fiat}): ${e.message}`);
+        } finally {
+          cc.isFetching = false;
         }
-        bs.lastCompetitorFetch = Date.now();
-        bs.lastCompetitorCount = bs.cachedCompetitors.length;
-      } catch (e: any) {
-        await log( "warn", "binance", `Fetch competidores: ${e.message}`);
-      } finally {
-        bs.isFetching = false;
       }
     }
 
     // Our sell ads
+    //
+    // Pedido explícito del usuario (dic 2026, soporte VES): este filtro
+    // exigía currencyId==="CLP", así que un anuncio de venta en otra moneda
+    // (VES) nunca entraba acá -- el loop principal por anuncio lo trataba
+    // como "no encontrado (se saltó)" cada ciclo. Ahora que la búsqueda de
+    // competidores de más abajo usa la moneda real de cada anuncio (cache
+    // por fiat, ver competitorCacheByFiat), ya no hace falta filtrar por
+    // moneda acá: cada anuncio gestionado se busca por su propio adId real
+    // más abajo, así que esto solo necesita identificar "mis anuncios de
+    // venta de USDT", en cualquier moneda.
     const ourSellAds = myAds.filter(
-      (a: any) => a.side === 1 && a.tokenId === "USDT" && a.currencyId === "CLP"
+      (a: any) => a.side === 1 && a.tokenId === "USDT"
     );
 
     // ── Chequeo de límites duplicados entre anuncios propios ──
@@ -1199,9 +1248,6 @@ async function runBinanceCycle(
         }
       }
     }
-
-    // Use cached competitors
-    const rawCompetitors = bs.cachedCompetitors;
 
     // Get active capacity (initial read) -- soporte Venezuela (dic 2026): se
     // lee CLP y VES por separado, cada anuncio usa la de SU PROPIA moneda
@@ -1320,6 +1366,10 @@ async function runBinanceCycle(
       // ANUNCIO (soporte Venezuela, dic 2026) -- antes siempre usaba la de
       // CLP sin mirar managedAd.fiat.
       const adFiatForCapacity = String((managedAd as any).fiat || "CLP").toUpperCase();
+      // Competidores de la MONEDA REAL de este anuncio (soporte Venezuela,
+      // dic 2026) -- antes esto era un único cache fijo en CLP para todos
+      // los anuncios del ciclo, sin importar su moneda real.
+      const rawCompetitors = getCompetitorCache(bs, adFiatForCapacity).cached;
       if (minSellPrice <= 0 && activeCapacityBuyPriceByFiat[adFiatForCapacity]) minSellPrice = activeCapacityBuyPriceByFiat[adFiatForCapacity]!;
       if (minSellPrice <= 0) {
         await log( "warn", "binance", `Ad ${adId}: sin precio mínimo`);
@@ -1379,8 +1429,8 @@ async function runBinanceCycle(
         if (payTypes.length > 0) {
           try {
             const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
             ]);
             const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
             competitors = combined.map(normalizeBinanceAd);
@@ -1401,8 +1451,8 @@ async function runBinanceCycle(
         // true), así se pueden combinar los dos filtros sin duplicar lógica.
         try {
           const [page1, page2] = await Promise.all([
-            client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 1, payTypes: [], transAmount: adTransAmount }),
-            client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "BUY", rows: 20, page: 2, payTypes: [], transAmount: adTransAmount }),
+            client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 1, payTypes: [], transAmount: adTransAmount }),
+            client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 2, payTypes: [], transAmount: adTransAmount }),
           ]);
           const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
           competitors = combined.map(normalizeBinanceAd);
@@ -2322,16 +2372,20 @@ async function postAdRecoveringId(
 // las nuevas, un update por cada cambio de estado real) -- en el caso más
 // común (nada cambió desde la última vuelta) esto queda en 1 sola consulta
 // en vez de hasta 60.
-async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient): Promise<any[]> {
+async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient, label = "ONZE"): Promise<any[]> {
   let bybitOrders: any[] = [];
   try {
     const ordersRes = await client.getOrders({ page: 1, size: 30 });
     bybitOrders = ordersRes?.result?.items || [];
     if (bybitOrders.length === 0) return bybitOrders;
 
+    // Bug real confirmado en vivo (dic 2026): esta función nunca guardaba
+    // `label`, así que toda orden de Bybit sincronizada quedaba con el
+    // default "ONZE" sin importar de qué cuenta fuera el `client` real --
+    // pedido explícito del usuario: separar ONZE/ZINPLE también en Bybit.
     const orderNumbers = bybitOrders.map((o) => String(o.id));
     const existingRows = await prisma.p2PBotOrder.findMany({
-      where: { tenantId, exchange: "bybit", orderNumber: { in: orderNumbers } },
+      where: { tenantId, exchange: "bybit", label, orderNumber: { in: orderNumbers } },
       select: { id: true, orderNumber: true, status: true },
     });
     const existingByOrderNumber = new Map(existingRows.map((r) => [r.orderNumber, r]));
@@ -2340,7 +2394,7 @@ async function syncBybitOrdersToDb(tenantId: number, client: BybitP2PClient): Pr
     const toUpdate: { id: number; status: string }[] = [];
     for (const o of bybitOrders) {
       const data = {
-        tenantId, exchange: "bybit", orderNumber: String(o.id),
+        tenantId, exchange: "bybit", label, orderNumber: String(o.id),
         tradeType: o.side === 0 ? "BUY" : "SELL",
         asset: o.tokenId || "USDT", fiat: o.currencyId || "CLP",
         amount: Number(o.notifyTokenQuantity) || 0,
@@ -2414,7 +2468,7 @@ async function runBybitCycle(
         // reales entrando por anuncios que el usuario maneja a mano) y
         // revisar si el ciclo de ventas debe cerrarse -- ver comentario de
         // syncBybitOrdersToDb.
-        await syncBybitOrdersToDb(tenantId, client);
+        await syncBybitOrdersToDb(tenantId, client, label);
         try {
           await autoCloseCycle(prisma, tenantId, label, client, log, "bybit", "SELL");
         } catch (e: any) {
@@ -3180,7 +3234,7 @@ async function runBybitCycle(
     // una orden que se completaba después quedaba congelada como "pending"
     // para siempre en nuestra copia local, aunque en Bybit ya estuviera
     // completada. Esto rompía el Ciclo de Ventas (solo cuenta "completed").
-    const bybitOrders = await syncBybitOrdersToDb(tenantId, client);
+    const bybitOrders = await syncBybitOrdersToDb(tenantId, client, label);
 
     await log( "info", "bybit", `Ciclo completado: ${bybitOrders.length} órdenes, managedAds: ${managedAds.length}`);
 
@@ -3232,7 +3286,7 @@ async function autoCloseCycle(
     const endMs = Date.now();
     const stats = exchange === "binance"
       ? await computeCycleOrderStats(client, startMs, endMs, [], "BUY")
-      : await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, "BUY");
+      : await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, "BUY", label);
     const { totalUsdt, totalBinanceClp, firstOrder, lastOrder, orders } = stats;
 
     if (totalBinanceClp < minCloseClp) {
@@ -3345,7 +3399,7 @@ async function autoCloseCycle(
   const endMs = Date.now();
   let stats: any = exchange === "binance"
     ? await computeCycleOrderStats(client, startMs, endMs, recentOrders, side)
-    : await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, side);
+    : await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, side, label);
 
   // Botón "Sacar del ciclo" (ago 2026): mismo criterio que el cierre manual
   // (app/api/p2p/cycle/close/route.ts) -- lo apartado sin reclamar no debe

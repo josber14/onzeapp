@@ -36,13 +36,14 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const orderNo = searchParams.get("orderNo");
     const exchange = (searchParams.get("exchange") || "binance") as "binance" | "bybit" | "okx";
+    const label = searchParams.get("label") || "ONZE";
 
     if (!orderNo) {
       return Response.json({ ok: false, error: "orderNo requerido" }, { status: 400 });
     }
 
     if (exchange === "bybit") {
-      return getBybitChat(session.tenantId, orderNo);
+      return getBybitChat(session.tenantId, orderNo, label);
     }
 
     if (exchange !== "binance") {
@@ -106,8 +107,8 @@ export async function GET(req: NextRequest) {
 // el panel mostraba "no hay mensajes" aunque el chat real sí tuviera
 // mensajes -- confirmado contra la documentación oficial de Bybit, ver el
 // fix de lib/p2p-bot/bybit-adapter.ts (jul 2026).
-async function getBybitChat(tenantId: number, orderNo: string) {
-  const creds = await getBybitCredentials(tenantId, "ONZE");
+async function getBybitChat(tenantId: number, orderNo: string, label = "ONZE") {
+  const creds = await getBybitCredentials(tenantId, label);
   if (!creds) {
     return Response.json({ ok: false, error: "Sin credenciales Bybit" }, { status: 400 });
   }

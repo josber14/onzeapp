@@ -103,9 +103,16 @@ export async function POST(req: NextRequest) {
       // abrir un ciclo nuevo, se buscan ventas manuales de este exchange
       // hechas DESPUÉS de donde terminó el ciclo anterior (mismo `startTime`
       // de arriba) que todavía no estén atadas a ningún ciclo, y se suman
-      // acá. Bybit/OKX siempre usan el label fijo "ONZE" (P2PManualSale no
-      // guarda label), así que no hay riesgo de mezclar con ONZE/ZINPLE de
-      // Binance.
+      // acá.
+      //
+      // LIMITACIÓN CONOCIDA (dic 2026, separación ONZE/ZINPLE): P2PManualSale
+      // no tiene columna `label` -- esta búsqueda no distingue de qué cuenta
+      // es cada venta manual huérfana, solo por exchange+fiat. Mientras
+      // ZINPLE no tenga sus propias credenciales de Bybit/OKX esto no es un
+      // problema real (todas las ventas manuales de ese exchange son de
+      // ONZE), pero el día que ambas cuentas usen Bybit/OKX con ventas
+      // manuales, una venta huérfana podría "entrar" al ciclo equivocado acá.
+      // Si eso llega a pasar, hay que agregar `label` a P2PManualSale.
       if ((exchange === "bybit" || exchange === "okx") && side === "SELL") {
         const orphanSales = await tx.p2PManualSale.findMany({
           where: { tenantId, exchange, fiat: "CLP", executedAt: { gte: startTime } },

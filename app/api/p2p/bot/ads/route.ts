@@ -86,8 +86,18 @@ export async function GET(req: NextRequest) {
               // real (tradeType:"BUY" en la respuesta cruda de Binance)
               // mostrado como Venta en el panel.
               tradeType: a.tradeType === "BUY" ? "BUY" : "SELL",
-              asset: a.tokenId || "USDT",
-              fiat: a.currencyId || "CLP",
+              // Bug real confirmado en vivo (dic 2026, primer anuncio VES):
+              // Binance (listWithPagination/getMyAds) nunca devuelve
+              // `tokenId`/`currencyId` -- esos son campos de Bybit. El real
+              // es `asset`/`fiatUnit`. `asset` coincidía por casualidad con
+              // el default "USDT" (esta cuenta solo opera USDT), pero
+              // `fiat: a.currencyId || "CLP"` SIEMPRE caía al default "CLP"
+              // sin importar la moneda real -- invisible mientras no existía
+              // ningún anuncio VES, pero hacía que el anuncio VES recién
+              // creado quedara marcado como CLP y desapareciera del filtro
+              // VES del panel (y se colara en el filtro CLP).
+              asset: a.asset || "USDT",
+              fiat: a.fiatUnit || "CLP",
               priceType: a.priceType === 0 ? "fixed" : "float",
               price: Number(a.price) || 0,
               amount: Number(a.surplusAmount ?? a.tradableQuantity ?? a.lastQuantity ?? a.quantity ?? 0) || 0,
@@ -138,7 +148,7 @@ export async function GET(req: NextRequest) {
     let bybitAds: any[] = [];
     if (!exchange || exchange === "bybit") {
       try {
-        const client = await getBybitClient(session.tenantId);
+        const client = await getBybitClient(session.tenantId, label);
         if (client) {
           // Fetch payment method list to map type IDs to names
           const payNameMap: Record<string, string> = {};
@@ -488,7 +498,7 @@ export async function PUT(req: NextRequest) {
       status !== undefined;
     if (exchange === "bybit" && isBybitContentUpdate) {
       try {
-        const client = await getBybitClient(session.tenantId);
+        const client = await getBybitClient(session.tenantId, label);
         if (client) {
           if (tradeType && (id || adId)) {
             // Update existing ad on Bybit
@@ -640,6 +650,7 @@ export async function DELETE(req: NextRequest) {
     const id = Number(searchParams.get("id"));
     const adId = searchParams.get("adId");
     const exchange = searchParams.get("exchange");
+    const label = searchParams.get("label") || "ONZE";
 
     if (!id) {
       return Response.json({ ok: false, error: "id requerido" }, { status: 400 });
@@ -648,7 +659,7 @@ export async function DELETE(req: NextRequest) {
     // Also remove from Bybit if it's a Bybit ad
     if (adId && exchange === "bybit") {
       try {
-        const client = await getBybitClient(session.tenantId);
+        const client = await getBybitClient(session.tenantId, label);
         if (client) {
           await client.removeAd(adId);
         }

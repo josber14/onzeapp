@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         orders = stats.orders || [];
       }
     } else {
-      const stats = await computeLocalCycleStats(prisma, session.tenantId, cycle.exchange, startMs, endMs, cycle.side);
+      const stats = await computeLocalCycleStats(prisma, session.tenantId, cycle.exchange, startMs, endMs, cycle.side, cycle.label);
       orders = stats.orders || [];
     }
 

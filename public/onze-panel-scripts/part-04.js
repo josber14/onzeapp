@@ -1412,19 +1412,15 @@ function addP2PBotStyles(){
     // (Binance/Bybit/OKX) también hacía sonar la alarma de "orden nueva"
     // sin que llegara ninguna orden real -- ver el comentario de arriba.
     if(typeof botLastOrderIds !== "undefined") botLastOrderIds = new Set();
-    // ONZE/ZINPLE es exclusivo de Binance -- Bybit/OKX son cuenta única.
-    // Forzamos botActiveLabel a "ONZE" mientras se ve Bybit/OKX (así TODOS
-    // los fetch de este panel que arman su label con botActiveLabel quedan
-    // apuntando a la cuenta correcta sin tener que tocar cada uno), y
-    // restauramos el label real guardado al volver a Binance.
-    if(exchange === "binance"){
-      const stored = localStorage.getItem("botActiveLabel") || "ONZE";
-      botActiveLabel = stored;
-      window.botActiveLabel = stored;
-    } else {
-      botActiveLabel = "ONZE";
-      window.botActiveLabel = "ONZE";
-    }
+    // Pedido explícito del usuario (dic 2026): "todos los exchange se van a
+    // usar pero con distintas cuentas... lo que entre por bybit que sea por
+    // zinple no se puede reflejar en onze y viceversa". Antes esto forzaba
+    // botActiveLabel a "ONZE" apenas se miraba Bybit/OKX (asumiendo cuenta
+    // única) -- ahora Bybit y OKX respetan la misma cuenta ONZE/ZINPLE
+    // guardada que usa Binance, sin forzar nada.
+    const stored = localStorage.getItem("botActiveLabel") || "ONZE";
+    botActiveLabel = stored;
+    window.botActiveLabel = stored;
 
     botSelectedExchange = exchange;
     botSelectedAdId = null;
@@ -1434,9 +1430,10 @@ function addP2PBotStyles(){
     document.getElementById("botCredExchangeLabel").textContent = exchange.charAt(0).toUpperCase() + exchange.slice(1);
     document.getElementById("botAdsExchangeLabel").textContent = exchange.charAt(0).toUpperCase() + exchange.slice(1);
 
-    // ONZE/ZINPLE es exclusivo de Binance -- no aplica a Bybit ni OKX
+    // Pedido explícito del usuario (dic 2026): el switcher ONZE/ZINPLE ahora
+    // aplica a los 3 exchanges, no solo a Binance.
     const acctSwitcher = document.getElementById("botAcctSwitcher");
-    if(acctSwitcher) acctSwitcher.style.display = exchange === "binance" ? "" : "none";
+    if(acctSwitcher) acctSwitcher.style.display = "";
 
     // Show sections
     const adsSection = document.getElementById("botAdsSection");
@@ -1789,18 +1786,18 @@ function addP2PBotStyles(){
           </span>
         </span>`;
         })() : ''}
-        <button class="menu-btn" onclick="event.stopPropagation();window.botToggleAdMenu(${realId},event);">⋯</button>
+        <button class="menu-btn" onclick="event.stopPropagation();window.botToggleAdMenu('${realId}',event);">⋯</button>
         <div class="bot-ad-menu-dropdown" id="botAdMenu_${realId}">
-          <button class="menu-item" onclick="event.stopPropagation();window.botSimpleEditAd(${realId})">Editar anuncio</button>
-          <button class="menu-item" onclick="event.stopPropagation();window.renameBotAd(${realId},'${escHtml(a.adId||'')}','${escHtml(a.exchange||'binance')}','${escHtml(a.nickname||'')}')">Nombre del anuncio</button>
-          <button class="menu-item danger" onclick="event.stopPropagation();window.botPanelDeleteAd(${realId},'${escHtml(a.adId||'')}')">Borrar anuncio</button>
+          <button class="menu-item" onclick="event.stopPropagation();window.botSimpleEditAd('${realId}')">Editar anuncio</button>
+          <button class="menu-item" onclick="event.stopPropagation();window.renameBotAd('${realId}','${escHtml(a.adId||'')}','${escHtml(a.exchange||'binance')}','${escHtml(a.nickname||'')}')">Nombre del anuncio</button>
+          <button class="menu-item danger" onclick="event.stopPropagation();window.botPanelDeleteAd('${realId}','${escHtml(a.adId||'')}')">Borrar anuncio</button>
         </div>
       </div>
-      <div class="bot-ad-card-body" style="cursor:pointer;" onclick="botToggleAdCfg(${realId})">
+      <div class="bot-ad-card-body" style="cursor:pointer;" onclick="botToggleAdCfg('${realId}')">
         <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price)}</span><span class="currency">${a.fiat||'CLP'}</span></div>
         <div class="bot-ad-card-pair">${isBuy ? (a.fiat||'CLP') + ' → USDT' : 'USDT → ' + (a.fiat||'CLP')}</div>
         <div class="bot-ad-card-rows">
-          <div class="row"><span class="label">Balance</span><span class="value" id="botAdAmount_${realId}">${fmtFlex(a.amount)} USDT</span><span class="sync-btn" onclick="event.stopPropagation();botSyncQuantity(${realId})" title="Sincronizar saldo">⟳</span></div>
+          <div class="row"><span class="label">Balance</span><span class="value" id="botAdAmount_${realId}">${fmtFlex(a.amount)} USDT</span><span class="sync-btn" onclick="event.stopPropagation();botSyncQuantity('${realId}')" title="Sincronizar saldo">⟳</span></div>
           <div class="row"><span class="label">Límite</span><span class="value" id="botAdLimits_${realId}">$${fmtInt(a.minAmount||0)} – $${fmtInt(a.maxAmount||0)}</span></div>
         </div>
       </div>
@@ -1808,7 +1805,7 @@ function addP2PBotStyles(){
         ${pmBadges.map(function(pm){ return '<span class="pm-badge">'+fmtPayName(pm)+'</span>'; }).join('')}
         ${pmExtra ? '<span class="pm-badge" style="background:rgba(148,163,184,.06);color:#64748b;border-color:rgba(148,163,184,.08);">'+escHtml(pmExtra)+'</span>' : ''}
       </div>
-      <button class="bot-config-toggle" type="button" onclick="botToggleAdCfg(${realId})">
+      <button class="bot-config-toggle" type="button" onclick="botToggleAdCfg('${realId}')">
         <span class="arrow" id="adCfgArrow_${realId}">▼</span>
         <span class="cfg-label">Configuración</span>
         <span class="cfg-count">${cfgCount} campos</span>
@@ -1816,7 +1813,7 @@ function addP2PBotStyles(){
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
         <div class="bot-config-grid">
           <label>Estrategia
-            <select id="adCfg_${realId}_Strategy" onchange="botAdCfgStrategyChange(${realId},this.value);botSaveAdCfgField(${realId},'botStrategy',this.value)">
+            <select id="adCfg_${realId}_Strategy" onchange="botAdCfgStrategyChange('${realId}',this.value);botSaveAdCfgField('${realId}','botStrategy',this.value)">
               <option value="top1" ${strategy==='top1'?'selected':''}>Top 1</option>
               <option value="top2" ${strategy==='top2'?'selected':''}>Top 2</option>
               <option value="top3" ${strategy==='top3'?'selected':''}>Top 3</option>
@@ -1825,18 +1822,18 @@ function addP2PBotStyles(){
             ${strategy==='top2'||strategy==='top3' ? `<span class="help-text">El anuncio deja a propósito ${strategy==='top2'?'1 competidor':'2 competidores'} más barato(s) -- no pelea por ser el más barato del mercado</span>` : ''}
           </label>
           <label id="adCfg_${realId}_Top1DiffLabel" style="${top1Style}">Diferencia top 1 (CLP)
-            <span style="display:flex;align-items:center;gap:4px;"><input id="adCfg_${realId}_Top1Diff" type="number" step="0.01" value="${top1Diff}" placeholder="0.10" onchange="botSaveAdCfgField(${realId},'botTop1Diff',this.value)" style="flex:1;"><button class="btn small ghost" type="button" onclick="botSaveAdCfgBulk(${realId})" title="Guardar" style="font-size:12px;padding:1px 4px;">💾</button></span>
+            <span style="display:flex;align-items:center;gap:4px;"><input id="adCfg_${realId}_Top1Diff" type="number" step="0.01" value="${top1Diff}" placeholder="0.10" onchange="botSaveAdCfgField('${realId}','botTop1Diff',this.value)" style="flex:1;"><button class="btn small ghost" type="button" onclick="botSaveAdCfgBulk('${realId}')" title="Guardar" style="font-size:12px;padding:1px 4px;">💾</button></span>
             ${isBuy ? `<span class="help-text">Cuánto sumarle al mejor comprador competidor para ganarle la venta</span>` : ''}
           </label>
           ${isBuy ? `<label id="adCfg_${realId}_SpreadPctLabel" style="${spreadStyle}">Precio fijo a ofrecer (CLP)
-            <input id="adCfg_${realId}_SpreadPct" type="number" step="0.01" value="${spreadPct}" placeholder="955.00" onchange="botSaveAdCfgField(${realId},'botSpreadPct',this.value)">
+            <input id="adCfg_${realId}_SpreadPct" type="number" step="0.01" value="${spreadPct}" placeholder="955.00" onchange="botSaveAdCfgField('${realId}','botSpreadPct',this.value)">
             <span class="help-text">Precio fijo, sin mirar competencia -- nunca por encima del techo</span>
           </label>` : `<label id="adCfg_${realId}_SpreadPctLabel" style="${spreadStyle}">Precio spread (CLP)
-            <input id="adCfg_${realId}_SpreadPct" type="number" step="0.01" data-stored-pct="${spreadPct}" placeholder="923.00" oninput="window.botAdUpdateSpreadHint(${realId})" onchange="window.botAdSpreadPriceChanged(${realId},this.value)">
+            <input id="adCfg_${realId}_SpreadPct" type="number" step="0.01" data-stored-pct="${spreadPct}" placeholder="923.00" oninput="window.botAdUpdateSpreadHint('${realId}')" onchange="window.botAdSpreadPriceChanged('${realId}',this.value)">
             <span id="adCfg_${realId}_SpreadHint" style="font-size:10px;color:#34d399;"></span>
           </label>`}
           ${showRelevo ? `<label>Rol Relevo
-            <select id="adCfg_${realId}_RelevoRole" onchange="botAdCfgRelevoRoleChange(${realId},this.value);botSaveAdCfgField(${realId},'botRelevoRole',this.value)">
+            <select id="adCfg_${realId}_RelevoRole" onchange="botAdCfgRelevoRoleChange('${realId}',this.value);botSaveAdCfgField('${realId}','botRelevoRole',this.value)">
               <option value="" ${relevoRole===''?'selected':''}>Ninguno</option>
               <option value="leader" ${relevoRole==='leader'?'selected':''}>Leader</option>
               <option value="wing2" ${relevoRole==='wing2'?'selected':''}>Wing 2 (defensor 2do puesto)</option>
@@ -1845,74 +1842,74 @@ function addP2PBotStyles(){
             <span class="help-text">Leader baja el precio sin parar; Wing3 lo copia de refuerzo; Wing2 usa la Estrategia de arriba (Top 1) con una diferencia más grande</span>
           </label>
           <label id="adCfg_${realId}_RelevoTickStepLabel" style="${(relevoRole==='leader'||relevoRole==='wing3')?'':'display:none;'}">Paso ladder (CLP)
-            <input id="adCfg_${realId}_RelevoTickStep" type="number" step="0.01" value="${relevoTickStep}" placeholder="0.01" onchange="botSaveAdCfgField(${realId},'botRelevoTickStep',this.value)">
+            <input id="adCfg_${realId}_RelevoTickStep" type="number" step="0.01" value="${relevoTickStep}" placeholder="0.01" onchange="botSaveAdCfgField('${realId}','botRelevoTickStep',this.value)">
             <span class="help-text">Cuánto baja el precio cada ciclo (Leader) o cuánto queda por encima del Leader (Wing3)</span>
           </label>` : ''}
           ${isBuy ? '' : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField(${realId},'botPriceSource',this.value);botUpdateAdCostBadge(${realId});botAdUpdateSafeMarginHint(${realId})" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
               </select>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" onchange="botUpdateAdCostBadge(${realId});botSaveAdCfgField(${realId},'botPriceFloorPct',this.value);botAdUpdateRealCost(${realId});botAdUpdateSafeMarginHint(${realId})" oninput="botAdUpdateRealCost(${realId});botAdUpdateSafeMarginHint(${realId})" style="flex:1;min-width:0;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
             </div>
           </label>`}
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (CLP)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',-0.1)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="0.01" value="${safeMargin}" placeholder="960.00" autocomplete="off" oninput="window.botBuyCeilingHint(${realId});window.botSafeSave(${realId},this)" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="0.01" value="${safeMargin}" placeholder="960.00" autocomplete="off" oninput="window.botBuyCeilingHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',0.1)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
             <span class="help-text">Nunca vas a pagar más que esto (ya con la comisión descontada)</span>
           </label></form>` : ''}
           <label id="adCfg_${realId}_CommissionPctLabel" class="ad-pill-comm-field" style="display:${botSelectedExchange==='bybit'?'none':''};">Comisión (%)
-            <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField(${realId},'botCommissionPct',this.value);${isBuy?`window.botBuyCeilingHint(${realId})`:`botUpdateAdCostBadge(${realId})`}">
+            <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botBuyCeilingHint('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
             ${isBuy ? '' : `<span id="adCfg_${realId}_RealCost" style="font-size:11px;color:#34d399;font-weight:600;"></span>`}
           </label>
           ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>Margen seguridad (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',-0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="0.01" value="${safeMargin}" placeholder="0" autocomplete="off" oninput="botAdUpdateSafeMarginHint(${realId});window.botSafeSave(${realId},this)" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="0.01" value="${safeMargin}" placeholder="0" autocomplete="off" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
           </label></form>`}
           <label>Capital min competidor (USDT)
-            <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField(${realId},'botMinCompetitorCapital',this.value)">
+            <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
           </label>
           <label>Competir en lista de monto (CLP)
-            <input id="adCfg_${realId}_CompeteTransAmount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField(${realId},'botCompeteTransAmount',this.value.replace(/[^\\d]/g,''))">
+            <input id="adCfg_${realId}_CompeteTransAmount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','botCompeteTransAmount',this.value.replace(/[^\\d]/g,''))">
             <span class="help-text">Solo compite contra anuncios que aceptarían este monto (ej. 50.000). Vacío = como ahora, contra toda la lista.</span>
           </label>
           <label>Filtrar pago
-            <select id="adCfg_${realId}_CompetePayType" onchange="botSaveAdCfgField(${realId},'botCompetePayTypes',this.value)">
+            <select id="adCfg_${realId}_CompetePayType" onchange="botSaveAdCfgField('${realId}','botCompetePayTypes',this.value)">
               <option value="all" ${payType==='all'?'selected':''}>Todos</option>
               <option value="match" ${payType==='match'?'selected':''}>Mismos del anuncio</option>
             </select>
           </label>
           <form autocomplete="off" style="display:contents"><label>Excluir comerciantes
             <span style="display:flex;align-items:center;gap:4px;">
-              <input id="adCfg_${realId}_ExcludedMerchants" type="text" value="${escHtml(Array.isArray(a.botExcludedMerchants) ? a.botExcludedMerchants.join(', ') : '')}" placeholder="Ninguno" autocomplete="off" onblur="botSaveAdCfgField(${realId},'botExcludedMerchants',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="flex:1;min-width:0;">
-              ${isBuy ? '' : `<button type="button" class="btn small ghost" onclick="window.botOpenExcludeMerchantsModal(${realId})" title="Elegir de la lista de comerciantes en el mercado ahora" style="flex:0 0 auto;padding:6px 10px;font-size:12px;white-space:nowrap;">Elegir</button>`}
+              <input id="adCfg_${realId}_ExcludedMerchants" type="text" value="${escHtml(Array.isArray(a.botExcludedMerchants) ? a.botExcludedMerchants.join(', ') : '')}" placeholder="Ninguno" autocomplete="off" onblur="botSaveAdCfgField('${realId}','botExcludedMerchants',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="flex:1;min-width:0;">
+              ${isBuy ? '' : `<button type="button" class="btn small ghost" onclick="window.botOpenExcludeMerchantsModal('${realId}')" title="Elegir de la lista de comerciantes en el mercado ahora" style="flex:0 0 auto;padding:6px 10px;font-size:12px;white-space:nowrap;">Elegir</button>`}
             </span>
             <span class="help-text">Nunca se les sigue el precio a estos comerciantes</span>
           </label></form>
           <form autocomplete="off" style="display:contents"><label>Comerciantes con los que puedo igualar precio
             <span style="display:flex;align-items:center;gap:4px;">
-              <input id="adCfg_${realId}_MatchAllowedMerchants" type="text" value="${escHtml(Array.isArray(a.botMatchAllowedMerchants) ? a.botMatchAllowedMerchants.join(', ') : '')}" placeholder="Ninguno" autocomplete="off" onblur="botSaveAdCfgField(${realId},'botMatchAllowedMerchants',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="flex:1;min-width:0;">
-              ${isBuy ? '' : `<button type="button" class="btn small ghost" onclick="window.botOpenExcludeMerchantsModal(${realId},'match')" title="Elegir de la lista de comerciantes en el mercado ahora" style="flex:0 0 auto;padding:6px 10px;font-size:12px;white-space:nowrap;">Elegir</button>`}
+              <input id="adCfg_${realId}_MatchAllowedMerchants" type="text" value="${escHtml(Array.isArray(a.botMatchAllowedMerchants) ? a.botMatchAllowedMerchants.join(', ') : '')}" placeholder="Ninguno" autocomplete="off" onblur="botSaveAdCfgField('${realId}','botMatchAllowedMerchants',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="flex:1;min-width:0;">
+              ${isBuy ? '' : `<button type="button" class="btn small ghost" onclick="window.botOpenExcludeMerchantsModal('${realId}','match')" title="Elegir de la lista de comerciantes en el mercado ahora" style="flex:0 0 auto;padding:6px 10px;font-size:12px;white-space:nowrap;">Elegir</button>`}
             </span>
             <span class="help-text">Con estos comerciantes el anuncio puede quedar en el MISMO precio, sin necesidad de ir más barato</span>
           </label></form>
           <label>Intervalo ciclo (seg)
-            <input id="adCfg_${realId}_CycleInterval" type="number" step="1" min="1" value="${a.botCycleInterval != null ? a.botCycleInterval : ''}" placeholder="10" autocomplete="off" onblur="botSaveAdCfgField(${realId},'botCycleInterval',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+            <input id="adCfg_${realId}_CycleInterval" type="number" step="1" min="1" value="${a.botCycleInterval != null ? a.botCycleInterval : ''}" placeholder="10" autocomplete="off" onblur="botSaveAdCfgField('${realId}','botCycleInterval',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
           </label>
           ${isBuy ? '' : `<label>Circuit breaker (% caída)
-            <input id="adCfg_${realId}_CircuitBreakPct" type="number" step="0.1" value="${a.botCircuitBreakPct != null ? a.botCircuitBreakPct : ''}" placeholder="3" autocomplete="off" onblur="botSaveAdCfgField(${realId},'botCircuitBreakPct',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+            <input id="adCfg_${realId}_CircuitBreakPct" type="number" step="0.1" value="${a.botCircuitBreakPct != null ? a.botCircuitBreakPct : ''}" placeholder="3" autocomplete="off" onblur="botSaveAdCfgField('${realId}','botCircuitBreakPct',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
           </label>`}
           <form autocomplete="off" style="display:contents"><label>Límite diferencia anuncios (%)
-            <input id="adCfg_${realId}_MinAdPriceDiffPct" type="number" step="0.01" value="${a.botMinAdPriceDiffPct != null ? a.botMinAdPriceDiffPct : ''}" placeholder="0.1" autocomplete="off" onblur="botSaveAdCfgField(${realId},'botMinAdPriceDiffPct',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+            <input id="adCfg_${realId}_MinAdPriceDiffPct" type="number" step="0.01" value="${a.botMinAdPriceDiffPct != null ? a.botMinAdPriceDiffPct : ''}" placeholder="0.1" autocomplete="off" onblur="botSaveAdCfgField('${realId}','botMinAdPriceDiffPct',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
             <span class="help-text">Distancia mínima con tus otros anuncios (Binance exige ≥0.1%)</span>
           </label></form>
         </div>
@@ -2990,7 +2987,7 @@ function addP2PBotStyles(){
         </form>
       `;
       try{
-        const r = await fetch("/api/p2p/bot/bybit-credentials?label=ONZE", { credentials:"include" });
+        const r = await fetch("/api/p2p/bot/bybit-credentials?label=" + encodeURIComponent(botActiveLabel || "ONZE"), { credentials:"include" });
         const d = await r.json();
         if(d?.ok && d?.credentials){
           document.getElementById("botCredApiKey").placeholder = "Ya configurada (" + (d.credentials.apiKeyMasked || "") + ") -- escribe para reemplazarla";
@@ -3012,7 +3009,7 @@ function addP2PBotStyles(){
         </form>
       `;
       try{
-        const r = await fetch("/api/p2p/bot/okx-credentials?label=ONZE", { credentials:"include" });
+        const r = await fetch("/api/p2p/bot/okx-credentials?label=" + encodeURIComponent(botActiveLabel || "ONZE"), { credentials:"include" });
         const d = await r.json();
         if(d?.ok && d?.credentials){
           document.getElementById("botCredApiKey").placeholder = "Ya configurada (" + (d.credentials.apiKeyMasked || "") + ") -- escribe para reemplazarla";
@@ -3037,22 +3034,21 @@ function addP2PBotStyles(){
       return;
     }
 
-    // ONZE/ZINPLE es un concepto exclusivo de Binance -- Bybit y OKX siempre
-    // usan una sola cuenta fija, sin depender de que sesion tengas
-    // seleccionada en Binance (antes esto causaba que las credenciales
-    // parecieran "borrarse": se guardaban con una sesion y se leian con otra).
+    // Pedido explícito del usuario (dic 2026): ONZE/ZINPLE ahora separa
+    // también Bybit y OKX -- cada cuenta guarda sus propias credenciales,
+    // según la que esté seleccionada en el switcher en ese momento.
+    const lbl = botActiveLabel || "ONZE";
     let url, body;
     if(ex === "binance"){
-      const lbl = botActiveLabel || "ONZE";
       url = "/api/binance/credentials";
       body = { apiKey, secretKey, test: true, label: lbl };
     }else if(ex === "bybit"){
       url = "/api/p2p/bot/bybit-credentials";
-      body = { apiKey, secretKey, test: true, label: "ONZE" };
+      body = { apiKey, secretKey, test: true, label: lbl };
     }else if(ex === "okx"){
       const passphrase = document.getElementById("botCredPassphrase")?.value.trim();
       url = "/api/p2p/bot/okx-credentials";
-      body = { apiKey, secretKey, passphrase, test: true, label: "ONZE" };
+      body = { apiKey, secretKey, passphrase, test: true, label: lbl };
     }
 
     const res = await fetch(url, {

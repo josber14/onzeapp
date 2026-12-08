@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     } else {
       // Bybit/OKX: sin API de historial propia integrada acá todavía --
       // usamos las órdenes que el ciclo del bot ya sincroniza a P2PBotOrder.
-      stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, endMs, side);
+      stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, endMs, side, label);
     }
 
     // Botón "Sacar del ciclo" (ago 2026): mismo criterio que status/route.ts

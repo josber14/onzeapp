@@ -57,15 +57,20 @@ export async function GET(req: NextRequest) {
 // que cuente para ganancia/capacity) y de nuevo a mano con el botón
 // "+ Venta Manual" del Ciclo de Ventas (para que cuente en el combinado /
 // Resumen P2P del ciclo). Ahora, si hay un ciclo de VENTA activo para este
-// exchange (y, para Binance, para el label correcto -- Bybit/OKX siempre
-// usan "ONZE", igual que el resto del sistema de ciclos, ver
-// combined-totals/route.ts), esta misma venta se suma sola a ese ciclo.
+// exchange y label, esta misma venta se suma sola a ese ciclo.
 // Upsert por sourceManualSaleId -- idempotente, así un reintento de red
 // (postP2PManualSaleToServer reintenta hasta 3 veces) nunca duplica la
 // entrada del ciclo aunque dupliqué la llamada a este endpoint.
+//
+// Bug real confirmado en vivo (dic 2026): esto forzaba "ONZE" para
+// Bybit/OKX sin importar qué cuenta estuviera activa al cargar la venta --
+// una venta manual de Bybit hecha bajo ZINPLE se sumaba igual al ciclo de
+// ONZE. Pedido explícito del usuario: "lo que entre por bybit que sea por
+// zinple no se puede reflejar en onze y viceversa". Ahora usa siempre el
+// label real con el que se cargó la venta.
 async function syncManualSaleToActiveCycle(tenantId: number, exchange: string, label: string, orderNumber: string, totalPrice: number) {
   try {
-    const cycleLabel = exchange === "binance" ? label : "ONZE";
+    const cycleLabel = label;
     const cycle = await prisma.p2PCycle.findFirst({
       where: { tenantId, exchange, label: cycleLabel, side: "SELL", status: "active" },
     });

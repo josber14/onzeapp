@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
             const stats = await computeCycleOrderStats(client, startMs, endMs, [], "BUY");
             orders = mapCycleOrdersForDisplay(stats.orders || []);
           } else {
-            const stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, endMs, "BUY");
+            const stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, endMs, "BUY", label);
             orders = mapCycleOrdersForDisplay(stats.orders || []);
           }
         } catch {

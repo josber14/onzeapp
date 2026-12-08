@@ -42,7 +42,7 @@ async function totalForExchange(tenantId: number, label: string, exchange: strin
       const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
       stats = await computeCycleOrderStats(client, startMs, undefined, [], "SELL");
     } else {
-      stats = await computeLocalCycleStats(prisma, tenantId, exchange, startMs, undefined, "SELL");
+      stats = await computeLocalCycleStats(prisma, tenantId, exchange, startMs, undefined, "SELL", label);
     }
   } catch {
     return Number(cycle.totalManualClp) || 0;
@@ -77,19 +77,18 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const label = searchParams.get("label") || "ONZE";
 
-    // Bybit y OKX son cuentas únicas fijas -- no tienen concepto de
-    // ONZE/ZINPLE (ver engine.ts, runBybitCycle: "sin importar bajo qué
-    // label esté corriendo el timer del panel, el ciclo de Bybit siempre usa
-    // ONZE"; mismo criterio para OKX, que ni siquiera tiene bot -- solo
-    // ventas manuales, ver syncManualSaleToActiveCycle en manual-sale/
-    // route.ts). Si se buscara con el label de Binance que esté seleccionado
-    // en ese momento (ej. ZINPLE), el total saldría siempre en 0 aunque haya
-    // un ciclo real activo -- esos ciclos viven siempre bajo "ONZE" en la
-    // base, sin importar qué pestaña de Binance se esté mirando.
+    // Pedido explícito del usuario (dic 2026): cada cuenta (ONZE/ZINPLE) debe
+    // ver solo lo suyo en TODOS los exchanges, Bybit y OKX incluidos --
+    // "lo que entre por bybit que sea por zinple no se puede reflejar en
+    // onze y viceversa". Antes esto forzaba "ONZE" para Bybit/OKX sin
+    // importar qué cuenta se estuviera mirando (bug real confirmado en vivo:
+    // el usuario vio $100.000 de Bybit bajo ONZE que en realidad eran de la
+    // operación de ZINPLE). Ahora usa el mismo label pedido, igual que ya
+    // hace Binance.
     const [binanceTotal, bybitTotal, okxTotal] = await Promise.all([
       totalForExchange(session.tenantId, label, "binance"),
-      totalForExchange(session.tenantId, "ONZE", "bybit"),
-      totalForExchange(session.tenantId, "ONZE", "okx"),
+      totalForExchange(session.tenantId, label, "bybit"),
+      totalForExchange(session.tenantId, label, "okx"),
     ]);
 
     return Response.json({

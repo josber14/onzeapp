@@ -161,22 +161,27 @@ const COMPLETED_STATUSES = new Set(["COMPLETED", "completed"]);
 // Para Bybit (y cualquier exchange sin una API de historial propia todavía
 // integrada acá) usamos las órdenes que el propio ciclo del bot ya sincroniza
 // a P2PBotOrder en cada vuelta (ver runBybitCycle en engine.ts, sección
-// "Sync orders"). A diferencia de Binance, Bybit es una cuenta única sin
-// variante ONZE/ZINPLE, así que no hay riesgo de mezclar cuentas al no
-// filtrar por label acá.
+// "Sync orders").
+//
+// Bug real confirmado en vivo (dic 2026): esta función nunca filtró por
+// label, asumiendo que Bybit/OKX eran cuenta única -- pedido explícito del
+// usuario: "lo que entre por bybit que sea por zinple no se puede reflejar
+// en onze y viceversa". Ahora sí filtra por label, igual que Binance.
 export async function computeLocalCycleStats(
   prisma: any,
   tenantId: number,
   exchange: string,
   startMs: number,
   endMs?: number,
-  side: string = "SELL"
+  side: string = "SELL",
+  label: string = "ONZE"
 ) {
   const endTimestamp = endMs ?? Date.now();
   const rows = await prisma.p2PBotOrder.findMany({
     where: {
       tenantId,
       exchange,
+      label,
       executedAt: { gte: new Date(startMs), lte: new Date(endTimestamp) },
     },
     orderBy: { executedAt: "asc" },

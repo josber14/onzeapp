@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
             }
           }
         } else {
-          stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, undefined, side);
+          stats = await computeLocalCycleStats(prisma, session.tenantId, exchange, startMs, undefined, side, label);
           console.log(`[cycle/status] computeLocalCycleStats ${diagTag} (${Date.now() - diagT0}ms)`);
         }
         if (stats) {
