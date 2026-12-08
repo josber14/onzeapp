@@ -1401,6 +1401,20 @@ function addP2PBotStyles(){
     document.querySelectorAll(".bot-acct-btn").forEach(function(b){
       b.classList.toggle("active", b.getAttribute("data-label") === label);
     });
+    // Bug real confirmado en vivo (dic 2026): el fetch en vivo a Binance que
+    // trae los anuncios (getOnlineAds/getMyAds) puede tardar varios segundos
+    // -- mientras tanto, el panel seguía mostrando el anuncio/balance de la
+    // cuenta ANTERIOR, como si fuera de la recién seleccionada (confirmado:
+    // el usuario vio el anuncio y balance reales de ZINPLE varios segundos
+    // después de apretar "ONZE", hasta que al final el fetch de verdad
+    // llegaba y recién ahí se corregía solo). No es que se "quede pegado" --
+    // solo que tarda, y mientras tanto se ve plata de la cuenta equivocada
+    // bajo el nombre de la otra. Se limpia la lista al toque, antes de pedir
+    // los datos nuevos, para que eso nunca se vea ni por unos segundos.
+    var adsListEl = document.getElementById("botAdsList");
+    if(adsListEl) adsListEl.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Cargando ' + label + '...</div>';
+    var bybitAdEl = document.getElementById("botBybitAdContent");
+    if(bybitAdEl) bybitAdEl.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Cargando...</div>';
     // Reinitialize view for the new label
     if(typeof botRefreshExchange === "function") botRefreshExchange(false);
     if(typeof botLoadAds === "function") botLoadAds();
@@ -1424,6 +1438,12 @@ function addP2PBotStyles(){
 
     botSelectedExchange = exchange;
     botSelectedAdId = null;
+    // Mismo fix que botSetActiveLabel de arriba: evita ver por unos segundos
+    // el anuncio real del exchange ANTERIOR como si fuera del recién elegido.
+    var adsListElEx = document.getElementById("botAdsList");
+    if(adsListElEx) adsListElEx.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Cargando...</div>';
+    var bybitAdElEx = document.getElementById("botBybitAdContent");
+    if(bybitAdElEx) bybitAdElEx.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:8px 0;">Cargando...</div>';
     document.querySelectorAll(".bot-exchange-btn").forEach(b => {
       b.classList.toggle("active", b.dataset.exchange === exchange);
     });
