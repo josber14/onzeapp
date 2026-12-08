@@ -6013,15 +6013,31 @@ function addP2PBotStyles(){
     // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
     // nunca aparecía como casilla -- Binance "desaparecía" del todo del
     // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
-    // que chequear LAS DOS. Mismo arreglo para Bybit/OKX (dic 2026): sus
-    // P2PCycle quedaron relabeleados a ZINPLE (separación ONZE/ZINPLE
-    // pedida por el usuario), así que acá también hay que chequear las dos
-    // etiquetas, no asumir "ONZE" a ciegas.
+    // que chequear LAS DOS.
+    //
+    // Bybit/OKX NO llevan el mismo criterio (dic 2026, confirmado por el
+    // usuario en vivo): para "Cerrar ciclo" sí hay que chequear ambas
+    // etiquetas (ahí se busca un ciclo real que puede haber quedado
+    // relabeleado a ZINPLE, para no dejar plata huérfana sin ofrecer
+    // cerrarla). Pero para "Iniciar ciclo" es al revés -- acá se ofrece
+    // ABRIR un ciclo nuevo, y el usuario espera que solo aparezcan las
+    // opciones de la cuenta que está mirando ahora mismo (ONZE o ZINPLE):
+    // "cuando estoy en zinple solo se ve lo de zinple y cuando estoy en
+    // onze solo muestra lo de onze". Mostrar la otra etiqueta acá mezclaba
+    // cuentas en un cartel que se supone que respeta la pestaña activa.
+    // Bybit/OKX no tienen credenciales separadas por cuenta (a diferencia
+    // de Binance) -- un solo ciclo real a la vez, bajo la etiqueta que el
+    // usuario tenga seleccionada.
+    const activeTabLabel = botActiveLabel || "ONZE";
     const candidates = [];
     ["binance", "bybit", "okx"].forEach(ex => {
       if (ex === currentExchange) return;
-      candidates.push({ exchange: ex, label: "ONZE" });
-      candidates.push({ exchange: ex, label: "ZINPLE" });
+      if (ex === "binance") {
+        candidates.push({ exchange: "binance", label: "ONZE" });
+        candidates.push({ exchange: "binance", label: "ZINPLE" });
+      } else {
+        candidates.push({ exchange: ex, label: activeTabLabel });
+      }
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
