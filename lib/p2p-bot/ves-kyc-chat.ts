@@ -114,6 +114,83 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
   }
 }
 
+// Mensaje de cierre para la PRIMERA orden completada de un comprador --
+// única variante, siempre pide calificación (pedido explícito del usuario:
+// "solo se pide calificación la primera vez").
+function firstTimeClosingMessage(): string {
+  return "¡Gracias por tu compra! 🙏 Fue un placer ayudarte.\n\nSi todo estuvo bien, te agradecemos mucho si nos dejas una calificación positiva ⭐.\n\n¡Que tengas un excelente día!";
+}
+
+// Mensajes de cierre para compradores RECURRENTES -- varios, elegidos al
+// azar, para que un cliente que compra seguido no vea siempre el mismo
+// texto (pedido explícito del usuario). Nunca piden calificación de nuevo.
+function repeatClosingMessages(): string[] {
+  return [
+    "¡Gracias por tu compra! 🙏 Siempre es un gusto atenderte. ¡Nos vemos en la próxima! 🚀",
+    "Listo, todo completado. ¡Gracias por confiar en nosotros una vez más! 🙌 Te esperamos en tu próxima compra.",
+    "¡Gracias por tu preferencia! 😊 Como siempre, un placer hacer negocios contigo. ¡Hasta la próxima!",
+    "Operación completada con éxito ✅ Gracias por ser un cliente frecuente, nos vemos pronto.",
+    "¡Gracias! 🙏 Fue un gusto como siempre. Cualquier cosa que necesites, aquí estamos. ¡Hasta la próxima compra!",
+  ];
+}
+
+// Revisa las órdenes VES de ONZE que ya se completaron y todavía no
+// recibieron su mensaje de cierre, y lo manda -- pidiendo calificación solo
+// si es la primera vez que ese comprador (nickName) nos compra en VES, o
+// agradeciendo con un texto variado si ya es recurrente. Función propia,
+// no toca P2PBuyerIdentity (la que usa CLP) para no mezclar el conteo de
+// compradores de ambos flujos.
+export async function processVesClosingMessage(tenantId: number, client: any, label: string): Promise<void> {
+  if (label !== "ONZE") return;
+
+  let liveOrders: any[] = [];
+  try {
+    const res = await client.getOrders({ page: 1, rows: 50, tradeType: "SELL" });
+    liveOrders = res?.data ?? [];
+  } catch (e: any) {
+    await logBot(tenantId, "warn", "binance", `[VES chat] Error obteniendo órdenes (cierre): ${e.message}`, undefined, "ONZE");
+    return;
+  }
+
+  for (const raw of liveOrders) {
+    const order = normalizeOrder(raw, "binance");
+    if (!order.orderNumber) continue;
+    if (order.tradeType !== "SELL") continue;
+    if (order.fiat !== "VES") continue;
+    if (order.status !== "completed") continue;
+
+    try {
+      const existing = await prisma.p2PVesOrderState.findUnique({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      });
+      if (existing?.closingSentAt) continue; // ya se mandó, nunca repetir
+
+      // Reservar antes de mandar -- mismo motivo que en el KYC automático.
+      await prisma.p2PVesOrderState.upsert({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+        update: { closingSentAt: new Date() },
+        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
+      });
+
+      const nickName = String(order.counterparty || "").trim() || order.orderNumber;
+      const count = await prisma.p2PVesBuyerCount.upsert({
+        where: { tenantId_label_nickName: { tenantId, label, nickName } },
+        update: { orderCount: { increment: 1 } },
+        create: { tenantId, label, nickName, orderCount: 1 },
+      });
+
+      const message = count.orderCount <= 1
+        ? firstTimeClosingMessage()
+        : repeatClosingMessages()[Math.floor(Math.random() * repeatClosingMessages().length)];
+
+      await send(client, order.orderNumber, message, tenantId);
+      await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: mensaje de cierre enviado (compra #${count.orderCount} de ${nickName})`, undefined, "ONZE");
+    } catch (e: any) {
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en mensaje de cierre: ${e.message}`, undefined, "ONZE");
+    }
+  }
+}
+
 // Se llama desde la acción "verify" de /api/p2p/bot/orders cuando la orden es
 // VES -- manda el saludo + aviso, y luego la cuenta bancaria en 3 mensajes
 // separados (banco, número, cédula/RIF), leyendo la cuenta VES activa real

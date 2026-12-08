@@ -84,6 +84,7 @@ model Tenant {
   p2pCycles               P2PCycle[]
   p2pCycleSetAsideOrders  P2PCycleSetAsideOrder[]
   p2pVesOrderStates       P2PVesOrderState[]
+  p2pVesBuyerCounts       P2PVesBuyerCount[]
   p2pWithdrawals          P2PWithdrawal[]
   p2pWebAuthnCredentials  P2PWebAuthnCredential[]
   p2pWebAuthnChallenges   P2PWebAuthnChallenge[]
@@ -1603,12 +1604,35 @@ model P2PVesOrderState {
   orderNumber   String
   kycSentAt     DateTime?
   accountSentAt DateTime?
+  // Mensaje de cierre (agradecimiento / pedido de calificación) al
+  // completarse la orden -- ver P2PVesBuyerCount para la lógica de
+  // primera-vez vs cliente recurrente.
+  closingSentAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, exchange, orderNumber])
   @@index([tenantId])
+}
+
+// Conteo de órdenes VES completadas por comprador (nickName de Binance),
+// para saber si el mensaje de cierre debe pedir calificación (primera vez)
+// o solo agradecer (cliente recurrente). A propósito NO es P2PBuyerIdentity
+// (la tabla que ya usa chat-agent.ts para CLP) -- mismo motivo que
+// P2PVesOrderState: aislar por completo lo de VES de lo de CLP, aunque el
+// comprador sea la misma persona/nickName en ambos casos.
+model P2PVesBuyerCount {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  label       String   @default("ONZE")
+  nickName    String
+  orderCount  Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, label, nickName])
 }
 
 model P2PBotExchangeConfig {
