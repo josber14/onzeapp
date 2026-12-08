@@ -152,8 +152,14 @@ export async function sendVesAccountOnVerify(
     create: { tenantId, exchange: "binance", orderNumber, accountSentAt: new Date() },
   });
 
+  // Pedido explícito del usuario (dic 2026): el aviso de "si no deseas
+  // continuar, cancela la orden" va SOLO en el primer mensaje (el pedido de
+  // KYC, antes de verificar) -- acá, después de verificar, ya se avanzó en
+  // el proceso, así que ese aviso de cancelación no tiene sentido repetirlo.
+  // El aviso de "no se aceptan pagos de terceros/empresa" sí se mantiene acá
+  // porque sigue siendo relevante justo antes de que el comprador pague.
   const greeting =
-    "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.\n\nSi no deseas continuar, por favor cancela la orden. Gracias por tu colaboración. 🙏";
+    "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.";
 
   await send(client, orderNumber, greeting, tenantId);
   await humanDelay();
