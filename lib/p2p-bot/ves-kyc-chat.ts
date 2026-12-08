@@ -1,0 +1,168 @@
+// Chat automático para ventas en VES (Venezuela) -- dic 2026, pedido
+// explícito del usuario. Completamente SEPARADO del motor de chat de CLP
+// (chat-agent.ts): el usuario fue explícito en no tocar absolutamente nada
+// de ahí ("con clp del chat no toques absolutamente nada todo esto es para
+// ves"). Este archivo nunca importa nada de chat-agent.ts salvo
+// normalizeOrder, una función de solo lectura (da forma a los datos crudos
+// de Binance) que no decide nada de negocio.
+//
+// Reglas de negocio confirmadas por el usuario (dic 2026):
+// - Aplica solo a Binance, solo a la cuenta ONZE (VES es una operación
+//   ONZE-only por ahora, ver AGENTS.md), solo a órdenes donde NOSOTROS
+//   vendemos USDT (tradeType SELL) y el comprador paga en VES.
+// - Monto >= 300.000 Bs: al crearse la orden, se manda sola (sin que el
+//   operador apriete nada) una secuencia de 3 mensajes pidiendo KYC
+//   (cédula, selfie, declaración jurada) -- porque en este caso es EL
+//   COMPRADOR quien debe mandar información antes de seguir.
+// - Monto < 300.000 Bs: no se manda nada automático al crear la orden. El
+//   envío de la cuenta bancaria ocurre recién cuando el operador aprieta
+//   "Verificar" en el panel (igual que CLP usa ese mismo botón para revelar
+//   la cuenta) -- en este caso el operador ya miró la orden y no hace falta
+//   pedirle nada al comprador antes.
+// - El botón "Verificar" (cualquier monto) manda: un mensaje de saludo +
+//   aviso, y LUEGO 3 mensajes separados: nombre del banco, número de
+//   cuenta, cédula/RIF del titular -- todo leído de la cuenta VES activa
+//   guardada en Bancos (P2PAccount.fiat === "VES"), nunca hardcodeado.
+import { prisma } from "@/lib/prisma";
+import { normalizeOrder } from "./chat-agent";
+import { logBot } from "./engine";
+
+const VES_KYC_THRESHOLD = 300000;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Mismo criterio humano que ya usa el chat de CLP (ver humanDelay en
+// chat-agent.ts) -- varios mensajes seguidos sin ninguna pausa se ven como
+// un bot, no como una persona escribiendo.
+function humanDelay(): Promise<void> {
+  return delay(1800 + Math.random() * 1800);
+}
+
+async function send(client: any, orderNumber: string, message: string, tenantId: number): Promise<boolean> {
+  try {
+    const res = await client.sendChatMessageWS(orderNumber, message);
+    if (!res.ok) {
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${orderNumber}: error al mandar mensaje: ${res.error}`, undefined, "ONZE");
+    }
+    return !!res.ok;
+  } catch (e: any) {
+    await logBot(tenantId, "warn", "binance", `[VES chat] ${orderNumber}: excepción al mandar mensaje: ${e.message}`, undefined, "ONZE");
+    return false;
+  }
+}
+
+function kycMessages(): string[] {
+  return [
+    "¡Hola! Gracias por tu orden. 👋\n\nAntes de continuar con el trade necesitamos completar una verificación rápida (KYC), como medida de seguridad para ambas partes y para prevenir fraude/lavado de dinero. Por favor enviá lo siguiente por este chat:\n\n1️⃣ Foto de tu cédula de identidad vigente (legible).\n\n2️⃣ Una selfie sosteniendo tu cédula junto a tu rostro (que se vea claramente tanto tu cara como los datos del documento).\n\n3️⃣ Una declaración jurada donde confirmes el origen lícito de los fondos.\n\nTe envío una declaración jurada para que copies y pegues con tus datos.",
+    "Yo, [NOMBRE COMPLETO], titular de la cédula de identidad N° [NÚMERO DE CÉDULA], declaro bajo fe de juramento que los fondos utilizados en esta operación de compra/venta de USDT provienen de actividades lícitas y no están relacionados con el lavado de activos, financiamiento al terrorismo ni ninguna otra actividad ilegal. Asumo la responsabilidad legal de esta declaración.",
+    "Una vez recibamos estos 3 puntos, procedemos de inmediato con la verificación para que puedas realizar el pago.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.\n\nSi no deseas continuar con la verificación, por favor cancela la orden. Gracias por tu colaboración. 🙏",
+  ];
+}
+
+// Revisa las órdenes de venta en VES de ONZE y, para las que recién superan
+// el umbral y todavía no recibieron el pedido de KYC, lo manda. Se llama
+// desde el mismo ciclo del bot que ya llama a processChats (ver engine.ts),
+// pero es una función 100% propia -- nunca toca P2PChatState ni ninguna
+// variable de chat-agent.ts.
+export async function processVesKycAutoSend(tenantId: number, client: any, label: string): Promise<void> {
+  // VES es ONZE-only por ahora (ver AGENTS.md) -- nada que hacer para ZINPLE.
+  if (label !== "ONZE") return;
+
+  let liveOrders: any[] = [];
+  try {
+    const res = await client.getOrders({ page: 1, rows: 50, tradeType: "SELL" });
+    liveOrders = res?.data ?? [];
+  } catch (e: any) {
+    await logBot(tenantId, "warn", "binance", `[VES chat] Error obteniendo órdenes: ${e.message}`, undefined, "ONZE");
+    return;
+  }
+
+  for (const raw of liveOrders) {
+    const order = normalizeOrder(raw, "binance");
+    if (!order.orderNumber) continue;
+    if (order.tradeType !== "SELL") continue;
+    if (order.fiat !== "VES") continue;
+    if (Number(order.totalPrice || 0) < VES_KYC_THRESHOLD) continue; // bajo el umbral: nada automático, se manda al Verificar
+
+    try {
+      const existing = await prisma.p2PVesOrderState.findUnique({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      });
+      if (existing?.kycSentAt) continue; // ya se mandó, nunca repetir
+
+      // Reservar el envío ANTES de mandar los mensajes (no después) -- si dos
+      // ciclos se solapan justo en este instante, el segundo encuentra la
+      // fila ya creada y no duplica el KYC. Mismo patrón de "reservar primero"
+      // que ya usa start/route.ts para el advisory lock de ciclos.
+      await prisma.p2PVesOrderState.upsert({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+        update: { kycSentAt: new Date() },
+        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, kycSentAt: new Date() },
+      });
+
+      const msgs = kycMessages();
+      for (let i = 0; i < msgs.length; i++) {
+        if (i > 0) await humanDelay();
+        await send(client, order.orderNumber, msgs[i], tenantId);
+      }
+      await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: KYC enviado (monto ${order.totalPrice} Bs)`, undefined, "ONZE");
+    } catch (e: any) {
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en flujo KYC: ${e.message}`, undefined, "ONZE");
+    }
+  }
+}
+
+// Se llama desde la acción "verify" de /api/p2p/bot/orders cuando la orden es
+// VES -- manda el saludo + aviso, y luego la cuenta bancaria en 3 mensajes
+// separados (banco, número, cédula/RIF), leyendo la cuenta VES activa real
+// guardada en Bancos. Nunca se repite si ya se mandó para esa orden.
+export async function sendVesAccountOnVerify(
+  tenantId: number,
+  client: any,
+  orderNumber: string,
+  label: string
+): Promise<{ ok: boolean; error?: string }> {
+  const existing = await prisma.p2PVesOrderState.findUnique({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+  });
+  if (existing?.accountSentAt) return { ok: true, error: "Ya se había enviado la cuenta para esta orden" };
+
+  const account = await prisma.p2PAccount.findFirst({
+    where: { tenantId, exchange: "binance", label, fiat: "VES", isActive: true, unavailable: false },
+    orderBy: { sortOrder: "asc" },
+  });
+  if (!account) {
+    return { ok: false, error: `No hay ninguna cuenta VES activa guardada en Bancos para ${label}` };
+  }
+
+  const info: any = typeof account.accountInfo === "string" ? JSON.parse(account.accountInfo) : (account.accountInfo || {});
+  const bank = String(info.bank || "").trim();
+  const accountNumber = String(info.accountNumber || "").trim();
+  const cedula = String(info.rut || "").trim();
+  if (!bank || !accountNumber || !cedula) {
+    return { ok: false, error: "La cuenta VES guardada está incompleta (falta banco, número o cédula)" };
+  }
+
+  // Reservar antes de mandar -- mismo motivo que en processVesKycAutoSend.
+  await prisma.p2PVesOrderState.upsert({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+    update: { accountSentAt: new Date() },
+    create: { tenantId, exchange: "binance", orderNumber, accountSentAt: new Date() },
+  });
+
+  const greeting =
+    "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.\n\nSi no deseas continuar, por favor cancela la orden. Gracias por tu colaboración. 🙏";
+
+  await send(client, orderNumber, greeting, tenantId);
+  await humanDelay();
+  await send(client, orderNumber, bank.toUpperCase(), tenantId);
+  await humanDelay();
+  await send(client, orderNumber, accountNumber, tenantId);
+  await humanDelay();
+  await send(client, orderNumber, cedula, tenantId);
+
+  await logBot(tenantId, "info", "binance", `[VES chat] ${orderNumber}: cuenta enviada (${bank})`, undefined, label);
+  return { ok: true };
+}

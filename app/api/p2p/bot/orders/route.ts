@@ -179,6 +179,50 @@ export async function POST(req: NextRequest) {
     }
 
     if (exchange === "binance") {
+      // Flujo VES (dic 2026, pedido explícito del usuario: "no toques
+      // absolutamente nada" del flujo CLP de abajo). El botón "Verificar" del
+      // panel es el mismo para CLP y VES -- acá se chequea PRIMERO, con
+      // credenciales propias de ONZE (VES es ONZE-only, ver AGENTS.md), si
+      // esta orden puntual es una venta en VES. Si lo es, se resuelve acá
+      // mismo (KYC de Binance + mandar la cuenta en 3 mensajes separados) y
+      // se corta con return -- el código de abajo (100% CLP, sin tocar)
+      // nunca se ejecuta para esta orden. Si no es VES (no se encuentra bajo
+      // ONZE, o es VES pero de otra cuenta, o es CLP), cae intacto al
+      // comportamiento de siempre.
+      if (action === "verify" && label === "ONZE") {
+        try {
+          const vesCreds = await prisma.binanceCredentials.findFirst({
+            where: { tenantId, label: "ONZE", isActive: true },
+          });
+          if (vesCreds) {
+            const { BinanceP2PClient } = await import("@/lib/p2p-bot/binance-adapter");
+            const { normalizeOrder } = await import("@/lib/p2p-bot/chat-agent");
+            const { sendVesAccountOnVerify } = await import("@/lib/p2p-bot/ves-kyc-chat");
+            const vesClient = new BinanceP2PClient(vesCreds.apiKey, vesCreds.secretKey);
+            const [sellRes, buyRes] = await Promise.all([
+              vesClient.getOrders({ page: 1, rows: 50, tradeType: "SELL" }),
+              vesClient.getOrders({ page: 1, rows: 50, tradeType: "BUY" }),
+            ]);
+            const allOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
+            const rawOrder = allOrders.find((o: any) => (o.orderNumber ?? o.orderNo ?? o.id) === orderNumber);
+            const order = rawOrder ? normalizeOrder(rawOrder, "binance") : null;
+            if (order?.fiat === "VES") {
+              try {
+                await vesClient.verifyOrder(orderNumber);
+              } catch (e: any) {
+                console.warn("[Verify VES] verifyOrder error (ignored):", e.message);
+              }
+              const result = await sendVesAccountOnVerify(tenantId, vesClient, orderNumber, "ONZE");
+              if (!result.ok) {
+                return Response.json({ ok: false, error: result.error || "Error al enviar la cuenta VES" }, { status: 400 });
+              }
+              return Response.json({ ok: true, action, result: "Comprador verificado — cuenta VES enviada" });
+            }
+          }
+        } catch (e: any) {
+          console.warn("[Verify VES] error en chequeo VES (se sigue con el flujo normal):", e.message);
+        }
+      }
 
       const creds = await prisma.binanceCredentials.findFirst({
         where: { tenantId, isActive: true },

@@ -5110,7 +5110,10 @@ function addP2PBotStyles(){
       const r = await fetch("/api/p2p/bot/orders", {
         method:"POST", credentials:"include",
         headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ action: "verify", orderNumber, exchange: botSelectedExchange })
+        // label agregado (dic 2026) -- lo usa el servidor solo para el flujo
+        // nuevo de VES (ver orders/route.ts); el flujo de CLP de siempre
+        // sigue igual, no lee este campo para nada.
+        body: JSON.stringify({ action: "verify", orderNumber, exchange: botSelectedExchange, label: botActiveLabel || "ONZE" })
       });
       const d = await r.json();
       if(d?.ok){

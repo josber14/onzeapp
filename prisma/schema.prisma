@@ -83,6 +83,7 @@ model Tenant {
   p2pCapitalMarkedSales   P2PCapitalMarkedSale[]
   p2pCycles               P2PCycle[]
   p2pCycleSetAsideOrders  P2PCycleSetAsideOrder[]
+  p2pVesOrderStates       P2PVesOrderState[]
   p2pWithdrawals          P2PWithdrawal[]
   p2pWebAuthnCredentials  P2PWebAuthnCredential[]
   p2pWebAuthnChallenges   P2PWebAuthnChallenge[]
@@ -1577,6 +1578,36 @@ model P2PAccount {
   fiat        String   @default("CLP")
   Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId])
+}
+
+// Estado del flujo de chat automático para ventas en VES (dic 2026, pedido
+// explícito del usuario -- "no tocar nada de CLP, esto es todo para VES").
+// Completamente separado de P2PChatState (el motor de chat de CLP,
+// chat-agent.ts) a propósito: ese motor y su tabla nunca procesan nada que
+// no sea fiat CLP (ver el filtro en processChats), así que crear ahí filas
+// para órdenes VES habría sido pisar un camino ajeno sin necesidad. Esta
+// tabla solo registra 2 cosas, ambas para no repetir un envío:
+// - kycSentAt: cuándo se mandó la secuencia de 3 mensajes de KYC (cédula +
+//   selfie + declaración jurada), automática al crearse la orden SOLO si el
+//   monto es >= 300.000 Bs (ver lib/p2p-bot/ves-kyc-chat.ts). Null = todavía
+//   no se mandó (o no aplica, monto menor).
+// - accountSentAt: cuándo se mandó la cuenta bancaria (banco/número/cédula,
+//   3 mensajes separados) tras presionar "Verificar" en el panel -- aplica a
+//   CUALQUIER monto, es el mismo botón que ya existe para CLP pero con
+//   contenido 100% distinto para VES (ver app/api/p2p/bot/orders/route.ts).
+model P2PVesOrderState {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  exchange      String    @default("binance")
+  orderNumber   String
+  kycSentAt     DateTime?
+  accountSentAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, exchange, orderNumber])
   @@index([tenantId])
 }
 

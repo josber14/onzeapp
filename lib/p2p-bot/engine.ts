@@ -4,6 +4,7 @@ import { BinanceP2PClient } from "./binance-adapter";
 import { canCallPriority, canCallNonUrgent, recordCall, getUsage } from "./rate-limiter";
 import { computeCycleOrderStats, computeLocalCycleStats, mapCycleOrdersForDisplay, excludeOrdersFromStats, mergeExtraOrdersIntoStats } from "./cycle-stats";
 import { processChats } from "./chat-agent";
+import { processVesKycAutoSend } from "./ves-kyc-chat";
 import { triggerCapacityEngineNow } from "../p2p-capacity-engine";
 import type {
   P2PBotConfigData,
@@ -657,8 +658,8 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
         if (chatEnabled) {
           binancePromises.push((async () => {
             await l( "info", "binance", "Iniciando processChats...");
+            const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
             try {
-              const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
               // Anuncios reales de ESTA cuenta (ONZE o ZINPLE) para que el chat
               // sepa a qué anuncio pertenece cada orden (advNo) y use su
               // paymentPeriod real, no el default de 15 min.
@@ -671,6 +672,16 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
               await processChats(tenantId, "binance", async () => ({ client }), chatActiveAds, label);
             } catch (e: any) {
               await l( "warn", "binance", `Chat process: ${e.message}`);
+            }
+            // Chat automático de ventas en VES (dic 2026) -- función propia,
+            // separada por completo de processChats/chat-agent.ts (pedido
+            // explícito del usuario: no tocar nada del chat de CLP). Solo
+            // hace algo para la cuenta ONZE (VES es ONZE-only por ahora, ver
+            // AGENTS.md) -- para ZINPLE retorna sin hacer nada.
+            try {
+              await processVesKycAutoSend(tenantId, client, label);
+            } catch (e: any) {
+              await l( "warn", "binance", `Chat VES: ${e.message}`);
             }
           })());
         }
