@@ -1174,6 +1174,10 @@ model P2PWithdrawal {
   person      String
   amountUsdt  Decimal  @db.Decimal(18, 8)
   note        String?
+  // Moneda del pool de "Capital P2P" al que resta este retiro (dic 2026,
+  // soporte Venezuela) -- default "CLP" para que todo lo ya guardado siga
+  // restando del capital de Chile exactamente igual que antes.
+  fiat        String   @default("CLP")
   withdrawnAt DateTime @default(now())
   createdAt   DateTime @default(now())
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

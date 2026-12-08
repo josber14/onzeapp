@@ -1318,6 +1318,9 @@ function addP2PBotStyles(){
     });
     if(typeof renderP2PCapacityPanel === "function") renderP2PCapacityPanel();
     if(typeof botLoadAds === "function") botLoadAds();
+    // Resumen P2P (dic 2026) también usa este mismo interruptor -- ver
+    // comentario junto a sus botones CLP/VES en part-09.js.
+    if(typeof updateP2PDashboardWithCapacity === "function") updateP2PDashboardWithCapacity();
   };
 
   window.botSetActiveLabel = function(label){

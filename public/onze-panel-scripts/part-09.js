@@ -174,6 +174,18 @@
                 <button type="button" id="p2pResumenTabOkx" class="p2p-resumen-tab" onclick="window.setP2PResumenExchange('okx')">OKX</button>
                 <button type="button" id="p2pResumenTabTotal" class="p2p-resumen-tab" onclick="window.setP2PResumenExchange('all')">Total</button>
               </div>
+              <!-- Mismo interruptor global de moneda (CLP/VES) que ya usa
+                   Capacity externo P2P (ver window.botActivePair/botSetActivePair
+                   en part-04.js, dic 2026) -- así "USDT vendidos", "{moneda}
+                   recibido", "Ventas completadas" y "Precio venta promedio"
+                   muestran SOLO lo de esa moneda (hoy en VES es 0, hasta que
+                   arranque la operativa de Venezuela). "Capital P2P" y
+                   "Ganancia real P2P" quedan aparte (ver updateP2PDashboardWithCapacity) --
+                   son un pool único de todo el negocio, no por moneda. -->
+              <div class="bot-pair-switcher" style="display:flex;gap:6px;margin-top:8px;">
+                <button type="button" class="btn bot-pair-btn" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:4px 12px;font-size:11px;font-weight:700;">CLP</button>
+                <button type="button" class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:4px 12px;font-size:11px;font-weight:700;">VES</button>
+              </div>
             </div>
             <button class="onze-metric-icon-btn" type="button" id="btn-p2p-detail-main" onclick="openP2PRangeDetailModal('today', window.__p2pResumenExchange || 'binance')" title="Ver métricas P2P" aria-label="Ver métricas P2P"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 16V11"/><path d="M12 16V8"/><path d="M16 16V6"/><path d="M20 16V13"/></svg></button>
           </div>

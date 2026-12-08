@@ -23,10 +23,17 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from");
   const to = searchParams.get("to");
+  // Soporte Venezuela (dic 2026): sin `fiat` en la URL, se devuelve TODO el
+  // historial (comportamiento de siempre, para no romper a ningún caller que
+  // todavía no haya sido actualizado) -- con `fiat`, se filtra a esa moneda
+  // nada más, para que el Capital P2P de cada moneda reste solo SUS propios
+  // retiros.
+  const fiat = searchParams.get("fiat");
 
   const withdrawals = await prisma.p2PWithdrawal.findMany({
     where: {
       tenantId: session.tenantId,
+      ...(fiat ? { fiat: fiat.toUpperCase() } : {}),
       ...(from ? { withdrawnAt: { gte: new Date(from + "T00:00:00.000Z"), ...(to ? { lte: new Date(to + "T23:59:59.999Z") } : {}) } } : {}),
     },
     orderBy: { withdrawnAt: "desc" },
@@ -41,6 +48,7 @@ export async function GET(req: NextRequest) {
       person: w.person,
       amountUsdt: Number(w.amountUsdt),
       note: w.note,
+      fiat: w.fiat,
       withdrawnAt: w.withdrawnAt.toISOString(),
     })),
   });
@@ -57,6 +65,7 @@ export async function POST(req: NextRequest) {
   const amountUsdt = Number(body?.amountUsdt);
   const note = body?.note ? String(body.note).slice(0, 300) : null;
   const withdrawnAt = body?.withdrawnAt ? new Date(body.withdrawnAt) : new Date();
+  const fiat = String(body?.fiat || "CLP").toUpperCase();
 
   if (!person) {
     return NextResponse.json({
@@ -72,7 +81,7 @@ export async function POST(req: NextRequest) {
   }
 
   const withdrawal = await prisma.p2PWithdrawal.create({
-    data: { tenantId: session.tenantId, kind, person, amountUsdt, note, withdrawnAt },
+    data: { tenantId: session.tenantId, kind, person, amountUsdt, note, withdrawnAt, fiat },
   });
 
   return NextResponse.json({
@@ -83,6 +92,7 @@ export async function POST(req: NextRequest) {
       person: withdrawal.person,
       amountUsdt: Number(withdrawal.amountUsdt),
       note: withdrawal.note,
+      fiat: withdrawal.fiat,
       withdrawnAt: withdrawal.withdrawnAt.toISOString(),
     },
   });

@@ -178,9 +178,22 @@
     const historyEmpty = Array.from(document.querySelectorAll(".p2p-dashboard-empty"))
       .find(el => el.textContent.includes("Sin operaciones P2P") || el.textContent.includes("sincronizadas") || el.closest(".p2p-dashboard-panel")?.innerText.includes("Ventas Binance"));
 
-    if(typeof loadP2PInitialCapitalFromServer === 'function') loadP2PInitialCapitalFromServer();
-    if(typeof loadP2PWithdrawalsFromServer === 'function') loadP2PWithdrawalsFromServer();
-    if(typeof p2pMonthlyCapitalRollover === 'function') p2pMonthlyCapitalRollover();
+    // Soporte Venezuela (dic 2026): Capital P2P es un pool independiente por
+    // moneda -- se cargan y ponen al día las dos (CLP y VES) acá, sin
+    // importar cuál esté seleccionada arriba en el toggle, para que cambiar
+    // de pestaña no tenga que esperar un fetch nuevo.
+    if(typeof loadP2PInitialCapitalFromServer === 'function'){
+      loadP2PInitialCapitalFromServer('CLP');
+      loadP2PInitialCapitalFromServer('VES');
+    }
+    if(typeof loadP2PWithdrawalsFromServer === 'function'){
+      loadP2PWithdrawalsFromServer('CLP');
+      loadP2PWithdrawalsFromServer('VES');
+    }
+    if(typeof p2pMonthlyCapitalRollover === 'function'){
+      p2pMonthlyCapitalRollover('CLP');
+      p2pMonthlyCapitalRollover('VES');
+    }
 
     if(historyEmpty){
       if(!completedSales.length){

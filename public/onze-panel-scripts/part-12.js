@@ -3283,24 +3283,36 @@
     // nuevo acá.
   }
 
-  const P2P_INITIAL_CAPITAL_KEY = "onze_p2p_initial_capital_usdt" + (window.__p2pTenantSuffix || "");
+  // Soporte Venezuela (dic 2026): capital inicial, ganancia acumulada,
+  // retiros y el rollover mensual pasan a ser POR MONEDA (CLP/VES) --
+  // pedido explícito del usuario, con la idea de más adelante sumar ambos en
+  // una vista de "Capital total". Cada estado que antes era un solo número
+  // ahora es un objeto {CLP, VES}; la clave "CLP" sigue siendo exactamente
+  // la de siempre (mismo localStorage, mismo registro del servidor) para no
+  // tocar ni migrar un solo dato ya existente.
+  function p2pInitialCapitalKey(fiat){
+    return "onze_p2p_initial_capital_usdt" + (fiat === "CLP" ? "" : "_" + fiat) + (window.__p2pTenantSuffix || "");
+  }
   const P2P_PROFIT_DAY_KEY = "onze_p2p_profit_day" + (window.__p2pTenantSuffix || "");
   const P2P_PROFIT_START_KEY = "onze_p2p_profit_start" + (window.__p2pTenantSuffix || "");
 
-  function getP2PInitialCapital(){
-    return Number(localStorage.getItem(P2P_INITIAL_CAPITAL_KEY) || 0);
+  function getP2PInitialCapital(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
+    return Number(localStorage.getItem(p2pInitialCapitalKey(fiat)) || 0);
   }
 
-  window.saveP2PInitialCapital = function saveP2PInitialCapital(value){
-    localStorage.setItem(P2P_INITIAL_CAPITAL_KEY, String(Number(value || 0)));
+  window.saveP2PInitialCapital = function saveP2PInitialCapital(value, fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
+    localStorage.setItem(p2pInitialCapitalKey(fiat), String(Number(value || 0)));
   }
 
-  async function syncP2PInitialCapitalToServer(value){
+  async function syncP2PInitialCapitalToServer(value, fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
     try{
       const res = await fetch("/api/p2p/initial-capital", {
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({value}),
+        body:JSON.stringify({value, fiat}),
       });
       const data = await res.json();
       if(!data.ok){
@@ -3311,8 +3323,8 @@
       // (ver /api/p2p/initial-capital) -- se refleja acá también para que
       // la tarjeta no siga sumando la acumulada vieja encima del nuevo
       // valor hasta el próximo refresco de página.
-      window.__p2pAccumulatedProfitUsdt = Number(data.accumulatedProfit || 0);
-      updateP2PCapitalCard();
+      window.__p2pAccumulatedProfitUsdtByFiat[fiat] = Number(data.accumulatedProfit || 0);
+      updateP2PCapitalCard(null, fiat);
     }catch(e){
       console.warn("Error sync capital al servidor:", e);
     }
@@ -3323,20 +3335,21 @@
   // 2026) y de la ganancia de ESTE MES (que sí se resetea a 0 cada mes).
   // Capital P2P = inicial + acumulada + este mes. Ver
   // p2pMonthlyCapitalRollover() más abajo, que es quien la va sumando.
-  window.__p2pAccumulatedProfitUsdt = 0;
-  window.loadP2PInitialCapitalFromServer = async function loadP2PInitialCapitalFromServer(){
+  window.__p2pAccumulatedProfitUsdtByFiat = { CLP: 0, VES: 0 };
+  window.loadP2PInitialCapitalFromServer = async function loadP2PInitialCapitalFromServer(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
     try{
-      const res = await fetch("/api/p2p/initial-capital");
+      const res = await fetch("/api/p2p/initial-capital?fiat=" + fiat);
       const data = await res.json();
       if(data.ok && typeof data.value === "number" && data.value >= 0){
-        window.__p2pAccumulatedProfitUsdt = Number(data.accumulatedProfit || 0);
-        window.__p2pWithdrawalsBaselineAt = data.withdrawalsBaselineAt || null;
-        window.recomputeP2PTotalWithdrawn();
-        const local = getP2PInitialCapital();
+        window.__p2pAccumulatedProfitUsdtByFiat[fiat] = Number(data.accumulatedProfit || 0);
+        window.__p2pWithdrawalsBaselineAtByFiat[fiat] = data.withdrawalsBaselineAt || null;
+        window.recomputeP2PTotalWithdrawn(fiat);
+        const local = getP2PInitialCapital(fiat);
         if(Math.abs(data.value - local) > 0.01){
-          localStorage.setItem(P2P_INITIAL_CAPITAL_KEY, String(data.value));
+          localStorage.setItem(p2pInitialCapitalKey(fiat), String(data.value));
         }
-        updateP2PCapitalCard();
+        updateP2PCapitalCard(null, fiat);
       }
     }catch(e){
       // silent — server may not have it yet
@@ -3351,11 +3364,13 @@
   // historial (comportamiento de siempre). Se recalcula acá (no solo al
   // cargar los retiros) porque el punto de corte y la lista de retiros
   // llegan de dos fetches independientes, en cualquier orden.
-  window.__p2pWithdrawalsBaselineAt = null;
-  window.recomputeP2PTotalWithdrawn = function(){
-    const raw = window.__p2pWithdrawalsRaw || [];
-    const baselineMs = window.__p2pWithdrawalsBaselineAt ? new Date(window.__p2pWithdrawalsBaselineAt).getTime() : 0;
-    window.__p2pTotalWithdrawnUsdt = raw.reduce((sum, w) => {
+  window.__p2pWithdrawalsBaselineAtByFiat = { CLP: null, VES: null };
+  window.recomputeP2PTotalWithdrawn = function(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
+    const raw = (window.__p2pWithdrawalsRawByFiat && window.__p2pWithdrawalsRawByFiat[fiat]) || [];
+    const baselineAt = window.__p2pWithdrawalsBaselineAtByFiat ? window.__p2pWithdrawalsBaselineAtByFiat[fiat] : null;
+    const baselineMs = baselineAt ? new Date(baselineAt).getTime() : 0;
+    window.__p2pTotalWithdrawnUsdtByFiat[fiat] = raw.reduce((sum, w) => {
       const t = w.withdrawnAt ? new Date(w.withdrawnAt).getTime() : 0;
       return t >= baselineMs ? sum + Number(w.amountUsdt) : sum;
     }, 0);
@@ -3363,13 +3378,15 @@
 
   // Pedido explícito del usuario (ago 2026): mismo mecanismo de Retiros y
   // gastos que ya tiene el socio, ahora para el Capital P2P propio de ONZE.
-  // Cacheado en window.__p2pTotalWithdrawnUsdt (todo el historial desde el
-  // punto de corte de arriba) -- updateP2PCapitalCard() y el modal de
-  // Métricas P2P lo restan del capital mostrado.
-  window.__p2pTotalWithdrawnUsdt = 0;
-  window.loadP2PWithdrawalsFromServer = async function loadP2PWithdrawalsFromServer(){
+  // Cacheado en window.__p2pTotalWithdrawnUsdtByFiat (todo el historial desde
+  // el punto de corte de arriba, por moneda) -- updateP2PCapitalCard() y el
+  // modal de Métricas P2P lo restan del capital mostrado.
+  window.__p2pTotalWithdrawnUsdtByFiat = { CLP: 0, VES: 0 };
+  window.__p2pWithdrawalsRawByFiat = { CLP: [], VES: [] };
+  window.loadP2PWithdrawalsFromServer = async function loadP2PWithdrawalsFromServer(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
     try{
-      const res = await fetch("/api/p2p/withdrawals");
+      const res = await fetch("/api/p2p/withdrawals?fiat=" + fiat);
       const data = await res.json();
       if(data.ok){
         // Lista cruda -- la usa "Ganancia neta a repartir" para descontarle
@@ -3377,9 +3394,9 @@
         // tenant de Hector, ver el resto del comentario en
         // renderP2PRangeDetailContent) -- y recomputeP2PTotalWithdrawn()
         // para el total filtrado por el punto de corte.
-        window.__p2pWithdrawalsRaw = data.withdrawals || [];
-        window.recomputeP2PTotalWithdrawn();
-        updateP2PCapitalCard();
+        window.__p2pWithdrawalsRawByFiat[fiat] = data.withdrawals || [];
+        window.recomputeP2PTotalWithdrawn(fiat);
+        updateP2PCapitalCard(null, fiat);
       }
     }catch(e){
       // silent
@@ -3402,9 +3419,10 @@
   // se sigue mostrando en vivo como "Este mes"). Si el usuario estuvo
   // varios meses sin abrir el panel, se pone al día de a un mes por carga,
   // no todo de una vez.
-  window.p2pMonthlyCapitalRollover = async function p2pMonthlyCapitalRollover(){
+  window.p2pMonthlyCapitalRollover = async function p2pMonthlyCapitalRollover(fiat){
+    fiat = String(fiat || "CLP").toUpperCase();
     try{
-      const res = await fetch("/api/p2p/initial-capital");
+      const res = await fetch("/api/p2p/initial-capital?fiat=" + fiat);
       const data = await res.json();
       if(!data.ok) return;
       const currentMonth = p2pChileMonthKey(new Date());
@@ -3431,7 +3449,7 @@
         await fetch("/api/p2p/initial-capital", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ throughMonth: prevMonth, accumulatedProfit: Number(data.accumulatedProfit || 0) }),
+          body: JSON.stringify({ throughMonth: prevMonth, accumulatedProfit: Number(data.accumulatedProfit || 0), fiat }),
         });
         return;
       }
@@ -3445,7 +3463,7 @@
       const monthEndDate = new Date(rollDate.getFullYear(), rollDate.getMonth() + 1, 0);
       const monthEnd = p2pChileDayKey(monthEndDate) || monthEndDate.toISOString().slice(0, 10);
 
-      const stats = calculateP2PCapacityStats();
+      const stats = calculateP2PCapacityStats(fiat);
       const savedFrom = window.__p2pCustomFrom, savedTo = window.__p2pCustomTo;
       window.__p2pCustomFrom = monthStart;
       window.__p2pCustomTo = monthEnd;
@@ -3459,14 +3477,14 @@
       const postRes = await fetch("/api/p2p/initial-capital", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ throughMonth: rollMonth, accumulatedProfit: newAccumulated }),
+        body: JSON.stringify({ throughMonth: rollMonth, accumulatedProfit: newAccumulated, fiat }),
       });
       const postData = await postRes.json();
       if(postData.ok){
-        window.__p2pAccumulatedProfitUsdt = Number(postData.accumulatedProfit || 0);
-        updateP2PCapitalCard();
+        window.__p2pAccumulatedProfitUsdtByFiat[fiat] = Number(postData.accumulatedProfit || 0);
+        updateP2PCapitalCard(null, fiat);
         if(profitUsdt !== 0 && typeof showToast === "function"){
-          showToast(`Capital P2P: se sumó la ganancia de ${rollMonth} (mes ya terminado)`);
+          showToast(`Capital P2P (${fiat}): se sumó la ganancia de ${rollMonth} (mes ya terminado)`);
         }
       }
     }catch(e){
@@ -3562,7 +3580,8 @@
     return fp;
   }
 
-  window.updateP2PCapitalCard = function updateP2PCapitalCard(stats){
+  window.updateP2PCapitalCard = function updateP2PCapitalCard(stats, fiat){
+    fiat = String(fiat || window.botActivePair || "CLP").toUpperCase();
     const capitalEl = document.getElementById("p2pDashVolume");
     const subEl = document.getElementById("p2pDashVolumeSub");
 
@@ -3576,8 +3595,17 @@
     // antes). NO volver a fusionar la acumulada con el inicial sin
     // confirmar con el usuario primero -- ya se probó y el inicial debe
     // quedar fijo siempre.
-    const safeStats = stats || (typeof calculateP2PCapacityStats === "function" ? calculateP2PCapacityStats() : {});
-    const monthCacheKey = p2pCapacitiesFingerprint(safeStats.capacities) + "|" + p2pChileMonthKey(new Date());
+    //
+    // Soporte Venezuela (dic 2026): todo lo anterior es ahora POR MONEDA --
+    // pedido explícito del usuario, "quiero que ambos sean diferentes" --
+    // CLP y VES son dos pools independientes, cada uno con su propio
+    // inicial/acumulada/retirado. El capital en sí SIEMPRE se mide en USDT
+    // (es el activo real que se tiene) para las dos monedas -- lo que
+    // cambia es de qué ventas (CLP o VES) viene la ganancia que lo alimenta,
+    // no la unidad en que se muestra. `stats` debe venir ya calculado para
+    // `fiat` (calculateP2PCapacityStats(fiat)) si se pasa.
+    const safeStats = stats || (typeof calculateP2PCapacityStats === "function" ? calculateP2PCapacityStats(fiat) : {});
+    const monthCacheKey = fiat + "|" + p2pCapacitiesFingerprint(safeStats.capacities) + "|" + p2pChileMonthKey(new Date());
     let monthlyProfit;
     if(__p2pMonthProfitCache.key === monthCacheKey){
       monthlyProfit = __p2pMonthProfitCache.value;
@@ -3585,11 +3613,11 @@
       monthlyProfit = Number(getP2PRangeStatsFromCapacity(safeStats, "month").profitUsdt || 0);
       __p2pMonthProfitCache = { key: monthCacheKey, value: monthlyProfit };
     }
-    const accumulatedProfit = Number(window.__p2pAccumulatedProfitUsdt || 0);
+    const accumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[fiat] || 0);
     // Pedido explícito del usuario (ago 2026): igual que en el capital del
     // socio, cada retiro/gasto registrado resta al instante del total.
-    const withdrawn = Number(window.__p2pTotalWithdrawnUsdt || 0);
-    const total = getP2PInitialCapital() + accumulatedProfit + monthlyProfit - withdrawn;
+    const withdrawn = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[fiat] || 0);
+    const total = getP2PInitialCapital(fiat) + accumulatedProfit + monthlyProfit - withdrawn;
 
     if(capitalEl){
       capitalEl.textContent = `${p2pCapMoney(total, 2)} USDT`;
@@ -3603,7 +3631,7 @@
       // no se listan para mantenerla simple. El detalle de los retiros ya
       // se puede ver en la sección "Retiros y gastos" del modal de Métricas
       // P2P (renderP2PRangeDetailContent).
-      subEl.innerHTML = `Inicial: <strong>${p2pCapMoney(getP2PInitialCapital(), 2)} USDT</strong><br>Este mes: ${sign}${p2pCapMoney(Math.abs(monthlyProfit), 2)} USDT`;
+      subEl.innerHTML = `Inicial: <strong>${p2pCapMoney(getP2PInitialCapital(fiat), 2)} USDT</strong><br>Este mes: ${sign}${p2pCapMoney(Math.abs(monthlyProfit), 2)} USDT`;
     }
   }
 
@@ -3946,8 +3974,8 @@
       ">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;">
           <div>
-            <div style="font-size:22px;font-weight:900;letter-spacing:.2px;">Capital P2P</div>
-            <div style="font-size:13px;color:#94a3b8;margin-top:5px;">Registra, aumenta o retira capital base en USDT.</div>
+            <div style="font-size:22px;font-weight:900;letter-spacing:.2px;">Capital P2P <span id="p2pCapitalModalFiatLabel" style="font-size:13px;font-weight:950;color:#34d399;border:1px solid rgba(52,211,153,.4);border-radius:999px;padding:2px 10px;margin-left:4px;vertical-align:middle;">CLP</span></div>
+            <div style="font-size:13px;color:#94a3b8;margin-top:5px;">Registra, aumenta o retira capital base en USDT -- de la moneda que ves arriba, aparte del otro pool.</div>
           </div>
           <button type="button" onclick="closeP2PInitialCapitalModal()" style="
             width:34px;
@@ -4094,7 +4122,7 @@
     const input = document.getElementById("p2pInitialCapitalInput");
     const action = document.getElementById("p2pInitialCapitalAction")?.value || "set";
     const preview = document.getElementById("p2pInitialCapitalPreview");
-    const current = getP2PInitialCapital();
+    const current = getP2PInitialCapital(window.__p2pCapitalModalFiat);
 
     // Bug real confirmado en vivo (ago 2026): el campo se llena con
     // String(numeroJS) -- formato normal con punto decimal (ej. "13183.05")
@@ -4134,7 +4162,8 @@
     const raw = String(input?.value || "").trim();
     const clean = raw.replace(",", ".");
     const amount = Number(clean);
-    const current = getP2PInitialCapital();
+    const fiat = window.__p2pCapitalModalFiat || "CLP";
+    const current = getP2PInitialCapital(fiat);
 
     if(error) error.textContent = "";
 
@@ -4157,9 +4186,9 @@
       next = current - amount;
     }
 
-    saveP2PInitialCapital(next);
-    syncP2PInitialCapitalToServer(next);
-    updateP2PCapitalCard();
+    saveP2PInitialCapital(next, fiat);
+    syncP2PInitialCapitalToServer(next, fiat);
+    updateP2PCapitalCard(null, fiat);
     if(typeof updateP2PDashboardWithCapacity === "function") updateP2PDashboardWithCapacity();
     closeP2PInitialCapitalModal();
 
@@ -4178,7 +4207,16 @@
     const preview = modal.querySelector("#p2pInitialCapitalPreview");
     const label = modal.querySelector("#p2pCurrentCapitalLabel");
     const breakdown = modal.querySelector("#p2pCapitalBreakdown");
-    const current = getP2PInitialCapital();
+    const fiatLabel = modal.querySelector("#p2pCapitalModalFiatLabel");
+    // Edita SIEMPRE el pool de la moneda actualmente seleccionada en
+    // "Resumen P2P" (botones CLP/VES) -- se congela en window.__p2pCapitalModalFiat
+    // al abrir para que el resto de funciones de este modal (preview, guardar)
+    // sigan editando la misma moneda aunque el usuario cambie de pestaña por
+    // detrás mientras el modal está abierto.
+    const fiat = String(window.botActivePair || "CLP").toUpperCase();
+    window.__p2pCapitalModalFiat = fiat;
+    if(fiatLabel) fiatLabel.textContent = fiat;
+    const current = getP2PInitialCapital(fiat);
 
     if(error) error.textContent = "";
     if(preview) preview.textContent = "";
@@ -4189,10 +4227,10 @@
     // mismo que ya se ve en el dashboard = inicial + acumulado + ganancia
     // del mes - retirado). Ahora se muestra ese total real aquí también,
     // con el desglose abajo para que quede claro de dónde sale.
-    const safeStats = typeof calculateP2PCapacityStats === "function" ? (calculateP2PCapacityStats() || {}) : {};
+    const safeStats = typeof calculateP2PCapacityStats === "function" ? (calculateP2PCapacityStats(fiat) || {}) : {};
     const monthlyProfit = Number(getP2PRangeStatsFromCapacity(safeStats, "month").profitUsdt || 0);
-    const accumulatedProfit = Number(window.__p2pAccumulatedProfitUsdt || 0);
-    const totalWithdrawn = Number(window.__p2pTotalWithdrawnUsdt || 0);
+    const accumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[fiat] || 0);
+    const totalWithdrawn = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[fiat] || 0);
     const realTotal = current + accumulatedProfit + monthlyProfit - totalWithdrawn;
 
     if(label) label.textContent = `${p2pCapMoney(realTotal, 2)} USDT`;
@@ -4733,6 +4771,7 @@
     if(!content) return;
 
     const modalExchange = window.__p2pModalExchange || window.__p2pResumenExchange || "binance";
+    const modalFiat = window.__p2pModalFiat || window.botActivePair || "CLP";
     // La vista "Total" combinada solo muestra el resumen de HOY -- no tiene
     // sentido comparar semana/mes/histórico mezclando los 3 exchanges acá,
     // cada uno se revisa por separado si hace falta más detalle.
@@ -4746,23 +4785,25 @@
     // recién creado.
     window.__p2pWithdrawKind = 'retiro';
     const exLabel = p2pExchangeDisplayLabel(modalExchange);
-    const stats = calculateP2PCapacityStats();
+    const stats = calculateP2PCapacityStats(modalFiat);
     const data = getP2PRangeStatsFromCapacity(stats, range, modalExchange);
-    // Capital P2P es una sola bolsa compartida entre Binance y Bybit -- se
-    // calcula SIEMPRE sin filtro de exchange, sin importar la pestaña activa.
+    // Capital P2P es una sola bolsa compartida entre Binance y Bybit (dentro
+    // de la misma moneda) -- se calcula SIEMPRE sin filtro de exchange, sin
+    // importar la pestaña activa, pero SÍ filtrada por la moneda del modal
+    // (ver modalFiat, soporte Venezuela dic 2026).
     const dataAll = getP2PRangeStatsFromCapacity(stats, range);
 
-    const initialCapital = typeof getP2PInitialCapital === "function" ? getP2PInitialCapital() : 0;
+    const initialCapital = typeof getP2PInitialCapital === "function" ? getP2PInitialCapital(modalFiat) : 0;
     // Pedido explícito del usuario (ago 2026): igual que en el capital del
     // socio, cada retiro/gasto registrado resta al instante del total.
-    const totalWithdrawnUsdt = Number(window.__p2pTotalWithdrawnUsdt || 0);
+    const totalWithdrawnUsdt = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[modalFiat] || 0);
     // "Capital P2P" NO usa el rango elegido arriba (Hoy/Semana/Mes/Total) --
     // siempre es inicial (fijo) + acumulada de meses terminados + ganancia
     // de ESTE MES calendario, igual que updateP2PCapitalCard() (definición
     // confirmada con el usuario, ago 2026 -- ver el comentario largo ahí
     // antes de volver a tocar esto).
     const capitalMonthProfit = Number(getP2PRangeStatsFromCapacity(stats, "month").profitUsdt || 0);
-    const capitalAccumulatedProfit = Number(window.__p2pAccumulatedProfitUsdt || 0);
+    const capitalAccumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[modalFiat] || 0);
     const capitalByRange = initialCapital + capitalAccumulatedProfit + capitalMonthProfit - totalWithdrawnUsdt;
 
     // PPM (SII) del rango elegido -- sobre el CLP recibido TOTAL (todos los
@@ -4894,7 +4935,7 @@
               // adelante SÍ es del mes real que dice ser) -- en AKI
               // Transfers se revirtió porque los retiros viejos están
               // fechados el día que se registraron, no el mes que liquidan.
-              const rawWithdrawals = Array.isArray(window.__p2pWithdrawalsRaw) ? window.__p2pWithdrawalsRaw : [];
+              const rawWithdrawals = Array.isArray((window.__p2pWithdrawalsRawByFiat || {})[modalFiat]) ? window.__p2pWithdrawalsRawByFiat[modalFiat] : [];
 
               // Pedido explícito del usuario (ago 2026): NO expandir la
               // tarjeta al hacer click -- abrir una pantalla aparte (modal),
@@ -5013,6 +5054,11 @@
 
   window.openP2PRangeDetailModal = function openP2PRangeDetailModal(range, exchange){
     window.__p2pModalExchange = exchange || window.__p2pResumenExchange || "binance";
+    // Soporte Venezuela (dic 2026): el modal de Métricas P2P se congela en la
+    // moneda activa del toggle CLP/VES al abrirlo -- igual que ya hacía con
+    // el exchange, para que cambiar de pestaña por detrás no desincronice
+    // Capital P2P / Retiros y gastos mientras el modal sigue abierto.
+    window.__p2pModalFiat = String(window.botActivePair || "CLP").toUpperCase();
     let modal = document.getElementById("p2pRangeDetailModal");
     if(modal) modal.remove();
 
@@ -5091,12 +5137,12 @@
     // Estadísticas del socio.
     Promise.all([
       fetch('/api/p2p/ppm-config').then(r => r.json()).catch(() => ({ ok: false })),
-      fetch('/api/p2p/withdrawals').then(r => r.json()).catch(() => ({ ok: false })),
+      fetch('/api/p2p/withdrawals?fiat=' + window.__p2pModalFiat).then(r => r.json()).catch(() => ({ ok: false })),
     ]).then(([ppmRes, wRes]) => {
       window.__p2pPpmPct = (ppmRes.ok && ppmRes.value !== null && ppmRes.value !== undefined) ? Number(ppmRes.value) : null;
       if(wRes.ok){
-        window.__p2pWithdrawalsRaw = wRes.withdrawals || [];
-        window.recomputeP2PTotalWithdrawn();
+        window.__p2pWithdrawalsRawByFiat[window.__p2pModalFiat] = wRes.withdrawals || [];
+        window.recomputeP2PTotalWithdrawn(window.__p2pModalFiat);
       }
       renderP2PRangeDetailContent(range || "today");
       window.p2pWithdrawRenderList();
@@ -5145,6 +5191,7 @@
       if(errorEl) errorEl.textContent = 'Ingresa un monto válido en USDT.';
       return;
     }
+    const fiat = window.__p2pModalFiat || window.botActivePair || "CLP";
     const res = await fetch('/api/p2p/withdrawals', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -5154,6 +5201,7 @@
         amountUsdt: amount,
         withdrawnAt: dateEl?.value ? dateEl.value + 'T12:00:00.000Z' : undefined,
         note: noteEl?.value || undefined,
+        fiat,
       }),
     });
     const r = await res.json();
@@ -5162,7 +5210,7 @@
       if(noteEl) noteEl.value = '';
       if(conceptEl) conceptEl.value = '';
       if(personEl) personEl.value = '';
-      await window.loadP2PWithdrawalsFromServer();
+      await window.loadP2PWithdrawalsFromServer(fiat);
       // renderP2PRangeDetailContent reconstruye TODO el modal (incluyendo un
       // <div id="p2pWithdrawList"> nuevo y vacío) -- por eso p2pWithdrawRenderList()
       // va DESPUÉS, no antes: si fuera antes, llenaría un div que esta línea
@@ -5184,7 +5232,7 @@
     });
     const r = await res.json();
     if(r.ok){
-      await window.loadP2PWithdrawalsFromServer();
+      await window.loadP2PWithdrawalsFromServer(window.__p2pModalFiat);
       // Mismo orden que en p2pWithdrawRegister -- reconstruir el modal
       // primero, LUEGO llenar la lista (ver comentario ahí arriba).
       if(typeof renderP2PRangeDetailContent === 'function') renderP2PRangeDetailContent(window.__p2pLastRange || 'today');
@@ -5200,7 +5248,7 @@
   window.p2pWithdrawRenderList = async function(){
     const listEl = document.getElementById('p2pWithdrawList');
     if(!listEl) return;
-    const res = await fetch('/api/p2p/withdrawals');
+    const res = await fetch('/api/p2p/withdrawals?fiat=' + (window.__p2pModalFiat || window.botActivePair || "CLP"));
     const r = await res.json();
     const rows = r.ok ? (r.withdrawals || []) : [];
     if(!rows.length){
@@ -5338,14 +5386,23 @@
   }
 
   window.updateP2PDashboardWithCapacity = function updateP2PDashboardWithCapacity(){
-    const stats = calculateP2PCapacityStats();
+    // Interruptor de moneda (CLP/VES, dic 2026) -- mismo global que ya usa
+    // Capacity externo P2P (window.botActivePair, ver part-04.js). Con VES
+    // elegido, "USDT vendidos", "{moneda} recibido", "Ventas completadas" y
+    // "Precio venta promedio" se recalculan SOLO con ventas en VES -- hoy en
+    // día eso da 0 en todo, porque la operativa de Venezuela recién arranca.
+    const fiat = window.botActivePair || "CLP";
+    const stats = calculateP2PCapacityStats(fiat);
+    document.querySelectorAll(".bot-pair-switcher .bot-pair-btn").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-pair") === fiat);
+    });
     const activeExchange = window.__p2pResumenExchange || "binance";
     const today = getP2PRangeStatsFromCapacity(stats, "today", activeExchange);
     const exLabel = p2pExchangeDisplayLabel(activeExchange);
     const capitalLabelEl = document.getElementById("p2pDashCapitalLabel");
     if(capitalLabelEl) capitalLabelEl.textContent = "USDT vendidos " + exLabel;
     const profitTodayLabelEl = document.getElementById("p2pDashProfitTodayLabel");
-    if(profitTodayLabelEl) profitTodayLabelEl.textContent = "CLP recibido " + exLabel;
+    if(profitTodayLabelEl) profitTodayLabelEl.textContent = fiat + " recibido " + exLabel;
 
     const soldEl = document.getElementById("p2pDashCapital");
     const clpEl = document.getElementById("p2pDashProfitToday");
@@ -5370,7 +5427,7 @@
     }
 
     if(clpEl){
-      clpEl.textContent = `${p2pCapMoney(clpReceived, 0)} CLP`;
+      clpEl.textContent = `${p2pCapMoney(clpReceived, 0)} ${fiat}`;
     }
 
     if(realProfitEl){
@@ -5380,7 +5437,7 @@
 
     if(realProfitSubEl){
       const signClp = profitClp >= 0 ? "+" : "-";
-      realProfitSubEl.textContent = `Hoy · ${signClp}${p2pCapMoney(Math.abs(profitClp), 0)} CLP`;
+      realProfitSubEl.textContent = `Hoy · ${signClp}${p2pCapMoney(Math.abs(profitClp), 0)} ${fiat}`;
     }
 
     // BUG REAL encontrado y arreglado (ago 2026): esta función tenía SU
@@ -5392,8 +5449,13 @@
     // el número visible "parpadeaba" entre las dos fórmulas cada pocos
     // segundos (confirmado en vivo por el usuario, ago 2026). Arreglo:
     // una sola fuente de verdad -- delega siempre en updateP2PCapitalCard().
+    // Soporte Venezuela (dic 2026), corrección de diseño pedida por el
+    // usuario: "Capital P2P" DEJÓ de ser un solo pool combinado -- ahora es
+    // un pool independiente por moneda, igual que el resto de esta tarjeta,
+    // y sigue el mismo interruptor CLP/VES (en VES debe verse en 0 mientras
+    // esa operativa recién arranca, no mezclado con el capital de Chile).
     if(capitalEl || capitalSubEl){
-      updateP2PCapitalCard(stats);
+      updateP2PCapitalCard(stats, fiat);
     }
 
     if(salesCountEl){
@@ -5401,7 +5463,7 @@
     }
 
     if(avgEl){
-      avgEl.textContent = avgSellPrice > 0 ? `${p2pCapMoney(avgSellPrice, 2)} CLP` : "0,00 CLP";
+      avgEl.textContent = avgSellPrice > 0 ? `${p2pCapMoney(avgSellPrice, 2)} ${fiat}` : `0,00 ${fiat}`;
     }
 
     if(avgSubEl){
@@ -6457,8 +6519,12 @@
     window.__p2pBinancePage = 1;
     if(typeof renderBinanceSalesTable === 'function') renderBinanceSalesTable();
 
-    // 5. Limpiar capital inicial
-    localStorage.removeItem(P2P_INITIAL_CAPITAL_KEY);
+    // 5. Limpiar capital inicial -- las dos monedas (soporte Venezuela, dic
+    // 2026): este reset es global para todo el tenant, no por moneda (el
+    // servidor también borra TODOS los P2PCapacity del tenant, ambas
+    // monedas incluidas -- ver /api/p2p/reset).
+    localStorage.removeItem(p2pInitialCapitalKey("CLP"));
+    localStorage.removeItem(p2pInitialCapitalKey("VES"));
     localStorage.removeItem(P2P_PROFIT_DAY_KEY);
     localStorage.removeItem(P2P_PROFIT_START_KEY);
 
@@ -6469,6 +6535,15 @@
 
     // 7. Limpiar capital propio
     localStorage.removeItem(OWN_CAPITAL_KEY);
+
+    // 7b. Limpiar en memoria la ganancia acumulada / retiros de ambas
+    // monedas -- si no, la tarjeta sigue mostrando los valores viejos hasta
+    // la próxima recarga de página (el servidor ya está limpio desde el
+    // paso 1 de arriba).
+    window.__p2pAccumulatedProfitUsdtByFiat = { CLP: 0, VES: 0 };
+    window.__p2pTotalWithdrawnUsdtByFiat = { CLP: 0, VES: 0 };
+    window.__p2pWithdrawalsBaselineAtByFiat = { CLP: null, VES: null };
+    window.__p2pWithdrawalsRawByFiat = { CLP: [], VES: [] };
 
     // 8. NOTA: ya no activamos modo manual aquí. El servidor ya está limpio
     //    (POST /api/p2p/reset) y el flag __p2pManualMode causaba que cualquier

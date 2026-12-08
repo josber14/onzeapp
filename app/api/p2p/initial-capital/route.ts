@@ -12,19 +12,27 @@ async function getSession() {
   return verifySessionToken(token);
 }
 
-function capitalRecordId(tenantId: number) {
-  return `_p2p_initial_capital_${tenantId}`;
+// Soporte Venezuela (dic 2026): "Capital P2P" pasa a ser un pool POR MONEDA
+// (CLP para Chile, VES para Venezuela -- el usuario pidió explícitamente que
+// sean totales independientes, con la idea de más adelante sumar ambos en
+// una vista de "Capital total"). El id de CLP se deja EXACTAMENTE igual que
+// siempre (sin sufijo) para no tocar ni migrar el registro que ya existe --
+// solo una moneda nueva (VES) usa un id distinto.
+function capitalRecordId(tenantId: number, fiat: string) {
+  return fiat === "CLP" ? `_p2p_initial_capital_${tenantId}` : `_p2p_initial_capital_${tenantId}_${fiat}`;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
       return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
     }
 
+    const fiat = (new URL(req.url).searchParams.get("fiat") || "CLP").toUpperCase();
+
     const record = await prisma.p2PCapacity.findUnique({
-      where: { id: capitalRecordId(session.tenantId) },
+      where: { id: capitalRecordId(session.tenantId, fiat) },
     });
 
     return Response.json({
@@ -72,8 +80,9 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const { value, throughMonth, accumulatedProfit, reset } = body ?? {};
+    const fiat = String(body?.fiat || "CLP").toUpperCase();
 
-    const id = capitalRecordId(session.tenantId);
+    const id = capitalRecordId(session.tenantId, fiat);
     const chileMonth = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" }).slice(0, 7);
     const dateValue = (typeof throughMonth === "string" && /^\d{4}-\d{2}$/.test(throughMonth))
       ? `${throughMonth}-01`
