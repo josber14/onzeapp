@@ -695,6 +695,20 @@
     // correspondía (o si de verdad hay una orden real detrás del monto).
     const unassignedSaleDetail = [];
 
+    // VES (dic 2026), bug real confirmado en vivo: este loop reparte VENTAS
+    // contra capacity (lógica de CLP: una venta "cubre" un capacity). En
+    // VES es al revés -- cada venta YA creó su PROPIO capacity completo
+    // (ver createVesAutoCapacity en engine.ts), nunca necesita que OTRA
+    // venta la "cubra". Al exponer las ventas VES acá (antes no llegaban
+    // por el bug de sync ya arreglado), este loop las volvía a repartir
+    // igual que CLP -- como clpReceived seguía en 0 (nunca se actualiza
+    // para VES, ver el override de abajo), quedaba un resto de ~0,80 USDT
+    // sin asignar por simple redondeo de comisión entre totalPrice y
+    // netUsdt*buyPrice, disparando el aviso amarillo "Ventas sin
+    // compra/capacity" y restando ese resto de Capital P2P. Para VES este
+    // loop completo no aplica -- se salta entero, igual que pedido
+    // explícito del usuario ("no toque nada de CLP, solo VES").
+    if(fiat !== "VES")
     for(const sale of sales){
       const saleTotalUsdt = Number(sale.amount || 0);
       const saleTotalClp = Number(sale.totalPrice || 0);
