@@ -1846,6 +1846,9 @@ function addP2PBotStyles(){
     var priceSource = a.botPriceSource || 'capacity';
     var priceFloor = a.botPriceFloorPct != null ? a.botPriceFloorPct : '';
     var commission = a.botCommissionPct != null ? a.botCommissionPct : '';
+    // dic 2026, pedido explícito del usuario: precio de referencia propio
+    // para Compra en modo Manual -- ver botManualRefPrice en schema.prisma.
+    var manualRefPrice = a.botManualRefPrice != null ? a.botManualRefPrice : '';
     // Para Venta, botSafeMarginPct es un % de margen sobre costo+comisión.
     // Para Compra (sin capacity, confirmado explícitamente con el usuario),
     // el MISMO campo se reutiliza con otro significado: el techo máximo en
@@ -1881,7 +1884,7 @@ function addP2PBotStyles(){
     if (isTopNStrategy) cfgFields.push('Top1Diff'); else cfgFields.push('SpreadPct');
     cfgFields.push('MatchAllowedMerchants');
     if (isBuy) {
-      cfgFields.push('PriceSource','PriceFloorPct','SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
+      cfgFields.push('PriceSource','ManualRefPrice','PriceFloorPct','SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
     } else {
       cfgFields.push('PriceSource','CommissionPct','SafeMarginPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','CircuitBreakPct','MinAdPriceDiffPct');
     }
@@ -1985,13 +1988,17 @@ function addP2PBotStyles(){
             <span class="help-text">Cuánto baja el precio cada ciclo (Leader) o cuánto queda por encima del Leader (Wing3)</span>
           </label>` : ''}
           ${isBuy ? `<label>Precio fuente
-            <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+            <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);window.botToggleManualRefPriceVisibility('${realId}');window.botUpdateBuyCeilingFromCapacity('${realId}')" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
               <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
               <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
             </select>
-            <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo)</span>
+            <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo). Manual: la referencia es el "Precio de referencia" de abajo.</span>
             <span id="adCfg_${realId}_CapacityPriceHint" style="display:block;font-size:11px;color:#60a5fa;font-weight:600;margin-top:2px;"></span>
           </label>
+          <form autocomplete="off" style="display:contents"><label id="adCfg_${realId}_ManualRefPriceLabel" style="${priceSource==='manual'?'':'display:none;'}">Precio de referencia (${a.fiat||'CLP'})
+            <input id="adCfg_${realId}_ManualRefPrice" type="number" step="${buyCeilingStep}" value="${manualRefPrice !== '' ? Number(manualRefPrice).toFixed(safeMarginDecimals) : ''}" placeholder="1100.00" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botManualRefPrice',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
+            <span class="help-text">El precio que vos decidís usar como costo base (en vez del Capacity) -- de acá sale el "costo real" con el que se calculan Margen de ganancia/Techo máximo</span>
+          </label></form>
           <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
@@ -2141,12 +2148,43 @@ function addP2PBotStyles(){
     hint.textContent = "Capacity: " + Number(buyPrice).toFixed(dec) + " " + fiat + "  →  costo real (con comisión): " + realCost.toFixed(dec) + " " + fiat;
   };
 
+  // dic 2026, pedido explícito del usuario: muestra/oculta "Precio de
+  // referencia" (solo tiene sentido en Manual) al cambiar el select.
+  window.botToggleManualRefPriceVisibility = function(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    var lbl = document.getElementById("adCfg_" + realId + "_ManualRefPriceLabel");
+    if(lbl) lbl.style.display = source === 'manual' ? '' : 'none';
+  };
+
+  // dic 2026, pedido explícito del usuario: "el precio de referencia que yo
+  // ponga ahí es el que se va a usar como referencia" -- el precio base para
+  // calcular Margen/Techo es el del Capacity activo en modo Capacity, o el
+  // que el usuario escribe en "Precio de referencia" en modo Manual. Nunca
+  // mezcla los dos (Manual NO usa el Capacity).
+  function botGetBuyRefPriceSync(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source === 'manual'){
+      var v = parseFloat(document.getElementById("adCfg_" + realId + "_ManualRefPrice")?.value);
+      return (!isNaN(v) && v > 0) ? v : null;
+    }
+    var fiat = getAdFiat(realId);
+    var cache = window.__p2pCapacityCache;
+    var active = (cache && Array.isArray(cache) && cache.length > 0) ? findActiveCapacityFrom(cache, fiat) : null;
+    return (active && active.buyPrice) ? Number(active.buyPrice) : null;
+  }
+
   // dic 2026, pedido explícito del usuario: solo muestra el precio real del
   // Capacity (el "costo real") en el hint -- nunca toca ni guarda el "Techo
   // máximo". Se usa al abrir la tarjeta (botToggleAdCfg), para que el
   // usuario SIEMPRE vea esa referencia (en modo Manual o Capacity) sin
   // riesgo de que abrir la tarjeta le pise un techo que ya ajustó a mano.
   window.botRefreshCapacityCostHint = function(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source === 'manual'){
+      window.botUpdateCapacityPriceHint(realId, botGetBuyRefPriceSync(realId));
+      window.botBuyCeilingHint(realId);
+      return;
+    }
     var fiat = getAdFiat(realId);
     var cache = window.__p2pCapacityCache;
     var active = (cache && Array.isArray(cache) && cache.length > 0) ? findActiveCapacityFrom(cache, fiat) : null;
@@ -2160,23 +2198,23 @@ function addP2PBotStyles(){
 
   window.botUpdateBuyCeilingFromCapacity = function(realId){
     if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
-    // dic 2026, pedido explícito del usuario: "lo ideal es que sepamos el
-    // precio costo real tanto en manual como en capacity... para poder jugar
-    // con los márgenes y que funcione tal cual lo del techo máximo y margen
-    // de ganancia" -- antes esto se cortaba acá en modo Manual (no tocaba el
-    // techo). Ahora el mismo cálculo (techo = precio Capacity x (1-margen%))
-    // corre en los dos modos cuando el usuario edita margen/comisión/precio
-    // fuente a propósito. "Precio fuente: Manual" sigue significando, para
-    // el BOT (servidor, engine.ts), que el techo guardado NO se recalcula
-    // solo cuando cambia el Capacity de fondo -- acá en el panel los dos
-    // campos se siguen calculando entre sí en vivo, sin importar el modo.
+    // dic 2026, pedido explícito del usuario: "el precio de referencia que yo
+    // ponga ahí es el que se va a usar como referencia" (Manual), "el precio
+    // Capacity manda... en base a ese costo real es que los parámetros
+    // funcionan" (Capacity) -- mismo cálculo (techo = precio base x
+    // (1-margen%)) en los dos modos, solo cambia de dónde sale el precio
+    // base: Capacity activo, o lo que el usuario escribió en "Precio de
+    // referencia". "Precio fuente: Manual" sigue significando, para el BOT
+    // (servidor, engine.ts), que el precio base NO se recalcula solo cuando
+    // cambia el Capacity de fondo -- queda fijo hasta que el usuario lo
+    // vuelva a escribir.
     var fiat = getAdFiat(realId);
     // dic 2026, bug real reportado por el usuario: escribió "1041" pensando
     // en un precio, pero este campo es un %, así que la fórmula de abajo dio
     // un techo NEGATIVO (-10.369) -- un margen >=100% nunca tiene sentido acá
-    // (implicaría ganar más de lo que cuesta el Capacity entero). Se limita
-    // a un rango sano [0, 50] para que un error de tipeo nunca pueda producir
-    // un techo absurdo o negativo.
+    // (implicaría ganar más de lo que cuesta el precio base entero). Se
+    // limita a un rango sano [0, 50] para que un error de tipeo nunca pueda
+    // producir un techo absurdo o negativo.
     var marginPctInput = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
     var marginPct = parseFloat(marginPctInput?.value);
     if(isNaN(marginPct) || marginPct < 0) marginPct = 0;
@@ -2185,6 +2223,29 @@ function addP2PBotStyles(){
       if(marginPctInput) marginPctInput.value = "50";
     }
     var applyMargin = function(buyPrice){ return Number(buyPrice) * (1 - marginPct / 100); };
+    var writeCeiling = function(buyPrice){
+      window.botUpdateCapacityPriceHint(realId, buyPrice);
+      if(!buyPrice){ window.botBuyCeilingHint(realId); return; }
+      var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+      if(ceilingInp){
+        ceilingInp.value = applyMargin(buyPrice).toFixed(priceDecimalsFor(fiat));
+        // Mismo debounce que botUpdateMarginFromCeiling (sentido contrario):
+        // una ráfaga de clicks en +/- de "Margen de ganancia" no debe
+        // disparar un guardado por click.
+        if(!window.__botCeilingFromMarginTimers) window.__botCeilingFromMarginTimers = {};
+        if(window.__botCeilingFromMarginTimers[realId]) clearTimeout(window.__botCeilingFromMarginTimers[realId]);
+        window.__botCeilingFromMarginTimers[realId] = setTimeout(function(){
+          botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
+        }, 400);
+      }
+      window.botBuyCeilingHint(realId);
+    };
+
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source === 'manual'){
+      writeCeiling(botGetBuyRefPriceSync(realId));
+      return;
+    }
     var cache = window.__p2pCapacityCache;
     var active;
     if(cache && Array.isArray(cache) && cache.length > 0){
@@ -2193,30 +2254,11 @@ function addP2PBotStyles(){
     if(!active){
       fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
         var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
-        var ci = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
-        if(ci){
-          ci.value = fetched ? applyMargin(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)) : "0";
-          botSaveAdCfgField(realId, 'botSafeMarginPct', ci.value);
-        }
-        window.botUpdateCapacityPriceHint(realId, fetched ? fetched.buyPrice : null);
-        window.botBuyCeilingHint(realId);
+        writeCeiling(fetched ? fetched.buyPrice : null);
       }).catch(function(){ window.botBuyCeilingHint(realId); });
       return;
     }
-    var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
-    if(ceilingInp){
-      ceilingInp.value = applyMargin(active.buyPrice).toFixed(priceDecimalsFor(fiat));
-      // Mismo debounce que botUpdateMarginFromCeiling (sentido contrario):
-      // una ráfaga de clicks en +/- de "Margen de ganancia" no debe disparar
-      // un guardado por click.
-      if(!window.__botCeilingFromMarginTimers) window.__botCeilingFromMarginTimers = {};
-      if(window.__botCeilingFromMarginTimers[realId]) clearTimeout(window.__botCeilingFromMarginTimers[realId]);
-      window.__botCeilingFromMarginTimers[realId] = setTimeout(function(){
-        botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
-      }, 400);
-    }
-    window.botUpdateCapacityPriceHint(realId, active.buyPrice);
-    window.botBuyCeilingHint(realId);
+    writeCeiling(active.buyPrice);
   };
 
   // dic 2026, pedido explícito del usuario: "ambos deben estar conectados"
@@ -2229,19 +2271,17 @@ function addP2PBotStyles(){
   // loop infinito entre los dos campos).
   window.botUpdateMarginFromCeiling = function(realId){
     if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
-    // dic 2026: ya no se corta en modo Manual (ver comentario junto a
-    // botUpdateBuyCeilingFromCapacity) -- si hay un Capacity activo para la
-    // moneda del anuncio, el % se recalcula igual, sin importar el modo.
+    // dic 2026: usa el precio de referencia que corresponda según el modo
+    // (Capacity o el escrito a mano en Manual) -- ver botGetBuyRefPriceSync.
     var fiat = getAdFiat(realId);
-    var cache = window.__p2pCapacityCache;
-    var active = (cache && Array.isArray(cache)) ? findActiveCapacityFrom(cache, fiat) : null;
-    if(!active || !active.buyPrice) return;
+    var refPrice = botGetBuyRefPriceSync(realId);
+    if(!refPrice) return;
     var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
     var marginInp = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
     if(!ceilingInp || !marginInp) return;
     var ceiling = parseFloat(ceilingInp.value);
     if(isNaN(ceiling)) return;
-    var marginPct = (1 - ceiling / Number(active.buyPrice)) * 100;
+    var marginPct = (1 - ceiling / refPrice) * 100;
     marginInp.value = marginPct.toFixed(priceDecimalsFor(fiat));
     // Mismo problema y mismo arreglo que botSafeSave: una ráfaga de clicks
     // en el Techo máximo disparaba un guardado SIN debounce acá, amontonando

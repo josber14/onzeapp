@@ -2103,24 +2103,34 @@ async function processBuyAds(
     // otro precio) sin que nadie volviera a abrir esa tarjeta, el techo
     // quedaba viejo, y al no haber competidor el anuncio caía a ese número
     // desactualizado (podía quedar muy cerca del costo real, sin tu margen).
-    // Ahora, igual que Venta ya hace con activeCapacityBuyPriceByFiat, el
-    // SERVIDOR recalcula el techo en caliente cada ciclo a partir del precio
-    // real del Capacity activo y el "Margen de ganancia (%)" del anuncio
-    // (botPriceFloorPct) -- nunca depende de que el panel haya estado
-    // abierto. botSafeMarginPct queda como respaldo manual (Precio fuente:
-    // Manual, o si por algún motivo no hay Capacity activo en ese momento).
+    // Ahora el SERVIDOR recalcula el techo en caliente cada ciclo, en los DOS
+    // modos de "Precio fuente":
+    //   - Capacity: precio base = precio real del Capacity activo
+    //     (activeCapacityBuyPriceByFiat), igual que ya hace Venta.
+    //   - Manual: precio base = botManualRefPrice, el precio que el usuario
+    //     escribe a mano en el panel ("Precio de referencia") -- pedido
+    //     explícito del usuario (dic 2026): "el precio de referencia que yo
+    //     ponga ahí es el que se va a usar como referencia", NO el Capacity
+    //     (antes Manual no tenía ningún precio propio y terminaba quedando
+    //     fuera de este recálculo en caliente).
+    // En los dos casos: techo = precio base × (1 − margen%). botSafeMarginPct
+    // queda solo como último respaldo (anuncios viejos sin ninguno de los dos
+    // precios configurado todavía).
     const adPriceSource = managedAd.botPriceSource || "capacity";
     let techoBase = 0;
+    let priceBase = 0;
     if (adPriceSource === "capacity") {
-      const liveCapacityPrice = activeCapacityBuyPriceByFiat[adFiat];
-      if (liveCapacityPrice && liveCapacityPrice > 0) {
-        const adMarginPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : 0;
-        techoBase = liveCapacityPrice * (1 - adMarginPct / 100);
-        await log("debug", "binance", `Ad Compra ${adId}: techo recalculado en caliente desde Capacity (${liveCapacityPrice}) con margen ${adMarginPct}% → ${techoBase.toFixed(4)}`);
-      }
+      priceBase = activeCapacityBuyPriceByFiat[adFiat] || 0;
+    } else {
+      priceBase = managedAd.botManualRefPrice != null ? Number(managedAd.botManualRefPrice) : 0;
+    }
+    if (priceBase > 0) {
+      const adMarginPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : 0;
+      techoBase = priceBase * (1 - adMarginPct / 100);
+      await log("debug", "binance", `Ad Compra ${adId}: techo recalculado en caliente desde ${adPriceSource === "capacity" ? "Capacity" : "precio de referencia manual"} (${priceBase}) con margen ${adMarginPct}% → ${techoBase.toFixed(4)}`);
     }
     if (techoBase <= 0) {
-      // Respaldo: modo Manual, o Capacity sin precio activo justo ahora.
+      // Respaldo: ni Capacity activo ni precio de referencia manual configurado.
       techoBase = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : 0;
     }
     if (techoBase <= 0) {

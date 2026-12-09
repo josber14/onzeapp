@@ -1772,6 +1772,16 @@ model P2PBotAd {
   botPriceSource          String?   @default("capacity")
   botCommissionPct        Decimal?  @db.Decimal(8, 4)
   botSafeMarginPct        Decimal?  @db.Decimal(8, 4)
+  // dic 2026, pedido explícito del usuario (soporte VES, anuncios de
+  // Compra): precio de referencia/costo que el usuario escribe a mano
+  // cuando "Precio fuente" está en Manual -- antes, en Manual, no existía
+  // ningún precio propio y el panel terminaba usando el del Capacity activo
+  // igual, lo cual contradecía lo que "Manual" debía significar. Con este
+  // campo, Manual usa ESTE número como base (en vez del Capacity) para
+  // calcular "costo real" (= este precio x (1 - comisión%)) y de ahí Margen
+  // de ganancia (%)/Techo máximo -- misma fórmula que Capacity, solo cambia
+  // de dónde sale el precio base. Solo aplica a Compra.
+  botManualRefPrice       Decimal?  @db.Decimal(8, 4)
   botMinCompetitorCapital Decimal?  @db.Decimal(18, 2)
   // Monto (CLP) para filtrar la lista de competidores a la que Binance
   // muestra ese monto como transacción -- pedido explícito del usuario (sep

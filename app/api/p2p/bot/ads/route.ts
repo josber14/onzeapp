@@ -123,6 +123,7 @@ export async function GET(req: NextRequest) {
               botPriceSource: localAd?.botPriceSource || "capacity",
               botCommissionPct: localAd?.botCommissionPct ? Number(localAd.botCommissionPct) : null,
               botSafeMarginPct: localAd?.botSafeMarginPct ? Number(localAd.botSafeMarginPct) : null,
+              botManualRefPrice: localAd?.botManualRefPrice ? Number(localAd.botManualRefPrice) : null,
               botMinCompetitorCapital: localAd?.botMinCompetitorCapital ? Number(localAd.botMinCompetitorCapital) : null,
               botCompeteTransAmount: localAd?.botCompeteTransAmount ? Number(localAd.botCompeteTransAmount) : null,
               botCompetePayTypes: localAd?.botCompetePayTypes as string[] | null || null,
@@ -359,6 +360,7 @@ export async function GET(req: NextRequest) {
             botPriceSource: localAd?.botPriceSource || "capacity",
             botCommissionPct: localAd?.botCommissionPct ? Number(localAd.botCommissionPct) : null,
             botSafeMarginPct: localAd?.botSafeMarginPct ? Number(localAd.botSafeMarginPct) : null,
+            botManualRefPrice: localAd?.botManualRefPrice ? Number(localAd.botManualRefPrice) : null,
             botMinCompetitorCapital: localAd?.botMinCompetitorCapital ? Number(localAd.botMinCompetitorCapital) : null,
             botCompeteTransAmount: localAd?.botCompeteTransAmount ? Number(localAd.botCompeteTransAmount) : null,
             botCompetePayTypes: localAd?.botCompetePayTypes as string[] | null || null,
@@ -420,6 +422,7 @@ export async function GET(req: NextRequest) {
       botPriceSource: a.botPriceSource || "capacity",
       botCommissionPct: a.botCommissionPct ? Number(a.botCommissionPct) : null,
       botSafeMarginPct: a.botSafeMarginPct ? Number(a.botSafeMarginPct) : null,
+      botManualRefPrice: a.botManualRefPrice ? Number(a.botManualRefPrice) : null,
       botMinCompetitorCapital: a.botMinCompetitorCapital ? Number(a.botMinCompetitorCapital) : null,
       botCompeteTransAmount: a.botCompeteTransAmount ? Number(a.botCompeteTransAmount) : null,
       botCompetePayTypes: a.botCompetePayTypes as string[] | null || null,
@@ -472,7 +475,7 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json();
     const label = body.label || req.nextUrl.searchParams.get("label") || "ONZE";
-    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botRelevoRole, botRelevoTickStep, adOnline, nickname } = body;
+    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botRelevoRole, botRelevoTickStep, adOnline, nickname } = body;
 
     if (!exchange) {
       return Response.json({ ok: false, error: "exchange es requerido" }, { status: 400 });
@@ -622,6 +625,7 @@ export async function PUT(req: NextRequest) {
     if (botPriceSource !== undefined) updateData.botPriceSource = botPriceSource;
     if (botCommissionPct !== undefined) updateData.botCommissionPct = botCommissionPct;
     if (botSafeMarginPct !== undefined) updateData.botSafeMarginPct = botSafeMarginPct;
+    if (botManualRefPrice !== undefined) updateData.botManualRefPrice = botManualRefPrice;
     if (botMinCompetitorCapital !== undefined) updateData.botMinCompetitorCapital = botMinCompetitorCapital;
     if (botCompeteTransAmount !== undefined) updateData.botCompeteTransAmount = botCompeteTransAmount;
     if (botCompetePayTypes !== undefined) updateData.botCompetePayTypes = botCompetePayTypes;
