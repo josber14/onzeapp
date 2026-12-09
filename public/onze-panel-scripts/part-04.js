@@ -1807,7 +1807,7 @@ function addP2PBotStyles(){
     if (isTopNStrategy) cfgFields.push('Top1Diff'); else cfgFields.push('SpreadPct');
     cfgFields.push('MatchAllowedMerchants');
     if (isBuy) {
-      cfgFields.push('PriceSource','SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
+      cfgFields.push('PriceSource','PriceFloorPct','SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
     } else {
       cfgFields.push('PriceSource','CommissionPct','SafeMarginPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','CircuitBreakPct','MinAdPriceDiffPct');
     }
@@ -1916,6 +1916,10 @@ function addP2PBotStyles(){
               <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
             </select>
             <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo)</span>
+          </label>
+          <label>Margen de ganancia (%)
+            <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor}" placeholder="0" onchange="botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
+            <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
           </label>` : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
@@ -2024,13 +2028,22 @@ function addP2PBotStyles(){
   // Capacity" ya hace para Venta (botUpdateAdCostBadge) -- en modo Capacity,
   // el "Techo máximo" de Compra se llena solo con el buyPrice del Capacity
   // activo en la misma moneda (para VES, el precio al que se vendieron los
-  // USDT que generaron ese Capacity). Si no hay ningún capacity activo, se
-  // deja en "0" a propósito (igual que Venta) para que se note de inmediato
-  // que falta configurar uno, en vez de quedar con un techo manual viejo.
+  // USDT que generaron ese Capacity), YA RESTÁNDOLE el "Margen de ganancia
+  // (%)" que el usuario haya puesto (botPriceFloorPct, reusado para Compra --
+  // pedido explícito: "puedo escribir el % que me quiero ganar y que eso
+  // determine hasta qué precio compite el bot"). La comisión de Binance se
+  // sigue restando aparte, en el hint de abajo (botBuyCeilingHint) -- así el
+  // techo real termina siendo: buyPrice x (1 - margen%) x (1 - comisión%).
+  // Si no hay ningún capacity activo, se deja en "0" a propósito (igual que
+  // Venta) para que se note de inmediato que falta configurar uno, en vez de
+  // quedar con un techo manual viejo.
   window.botUpdateBuyCeilingFromCapacity = function(realId){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source === 'manual'){ window.botBuyCeilingHint(realId); return; }
     var fiat = getAdFiat(realId);
+    var marginPct = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+    if(isNaN(marginPct) || marginPct < 0) marginPct = 0;
+    var applyMargin = function(buyPrice){ return Number(buyPrice) * (1 - marginPct / 100); };
     var cache = window.__p2pCapacityCache;
     var active;
     if(cache && Array.isArray(cache) && cache.length > 0){
@@ -2041,7 +2054,7 @@ function addP2PBotStyles(){
         var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
         var ci = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
         if(ci){
-          ci.value = fetched ? Number(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)) : "0";
+          ci.value = fetched ? applyMargin(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)) : "0";
           botSaveAdCfgField(realId, 'botSafeMarginPct', ci.value);
         }
         window.botBuyCeilingHint(realId);
@@ -2050,7 +2063,7 @@ function addP2PBotStyles(){
     }
     var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
     if(ceilingInp){
-      ceilingInp.value = Number(active.buyPrice).toFixed(priceDecimalsFor(fiat));
+      ceilingInp.value = applyMargin(active.buyPrice).toFixed(priceDecimalsFor(fiat));
       botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
     }
     window.botBuyCeilingHint(realId);
@@ -2081,7 +2094,15 @@ function addP2PBotStyles(){
     var isTopN = value === 'top1' || value === 'top2' || value === 'top3';
     if(t) t.style.display = isTopN ? '' : 'none';
     if(s) s.style.display = isTopN ? 'none' : '';
-    if(value === 'spread') window.botAdUpdateSpreadPriceField(realId);
+    // botAdUpdateSpreadPriceField traduce precio<->% usando _PriceFloorPct
+    // como precio de referencia -- eso solo tiene sentido para Venta. En
+    // Compra, _PriceFloorPct ahora guarda el "Margen de ganancia (%)" del
+    // techo (dic 2026), y "Precio fijo a ofrecer" ya guarda un precio
+    // directo sin traducción (ver su propio onchange más arriba) -- nunca
+    // hay que llamar a esta función ahí, o corrompería el campo.
+    var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var isBuyAd = pillEl && pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    if(value === 'spread' && !isBuyAd) window.botAdUpdateSpreadPriceField(realId);
   };
 
   // "Estrategia Relevo" (oct 2026): el campo "Paso ladder" solo tiene sentido
