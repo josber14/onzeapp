@@ -111,6 +111,15 @@ export function computeVesBuyFifo(
   const results: VesCapacityConsumptionResult[] = working.map((cap) => {
     const remainingVes = Math.max(cap.capacityClp - cap.paidVes, 0);
     const remainingUsdtTarget = Math.max(cap.usdtAmount - cap.boughtUsdt, 0);
+    // Ganancia REAL (dic 2026, corregido a pedido del usuario): NO es el
+    // sobrante sin gastar (eso es "Restante", plata que todavía falta
+    // recomprar) -- es la diferencia entre lo que esos mismos USDT
+    // recomprados habrían costado a la tasa de VENTA (el costo real de
+    // este capacity) y lo que de verdad se pagó por ellos. Si se compró
+    // más barato que la tasa de venta (el objetivo del arbitraje), esto da
+    // positivo y crece con cada compra -- sin depender de que el ciclo
+    // completo de recompra ya haya terminado.
+    const profitVes = cap.boughtUsdt * cap.buyPrice - cap.paidVes;
     return {
       id: cap.id,
       paidVes: cap.paidVes,
@@ -118,7 +127,7 @@ export function computeVesBuyFifo(
       commissionUsdt: cap.commissionUsdt,
       remainingVes,
       remainingUsdtTarget,
-      profitVes: remainingVes,
+      profitVes,
     };
   });
 
