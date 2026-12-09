@@ -218,7 +218,15 @@ export async function processVesClosingMessage(tenantId: number, client: any, la
       await send(client, order.orderNumber, message, tenantId);
       await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: mensaje de cierre enviado (compra #${count.orderCount} de ${nickName})`, undefined, "ONZE");
     } catch (e: any) {
-      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en mensaje de cierre: ${e.message}`, undefined, "ONZE");
+      // dic 2026, diagnóstico temporal: "Cannot read properties of
+      // undefined (reading 'findUnique')" apareció en vivo después de
+      // funcionar bien un rato -- esto confirma si p2PVesOrderState
+      // realmente falta del cliente Prisma en este proceso o si el error
+      // viene de otro lado. Quitar una vez diagnosticado.
+      const diag = e.message?.includes("findUnique")
+        ? ` [diag: prisma.p2PVesOrderState=${typeof (prisma as any).p2PVesOrderState}, keys=${Object.keys(prisma as any).filter((k) => k.toLowerCase().includes("ves")).join(",")}]`
+        : "";
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en mensaje de cierre: ${e.message}${diag}`, undefined, "ONZE");
     }
   }
 }
