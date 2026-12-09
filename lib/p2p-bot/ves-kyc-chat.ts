@@ -278,7 +278,7 @@ export async function sendVesAccountOnVerify(
   //   monto), así que "verificado" sería engañoso -- es simplemente la
   //   confirmación de la compra.
   const greeting = amountBs >= VES_KYC_THRESHOLD
-    ? "¡Hola! Ya quedaste verificado. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA."
+    ? "Ya verificamos tu orden. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco."
     : "¡Hola! Gracias por tu compra. 👋\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.";
 
   await send(client, orderNumber, greeting, tenantId);
