@@ -2286,14 +2286,33 @@ async function processBuyAds(
       const myAdIds = new Set(myAds.map((a: any) => a.id));
       const sortedCompetitors = viable.filter((c: any) => !myAdIds.has(c.id));
 
-      const targetCompetitor = sortedCompetitors.length > 0 ? sortedCompetitors[0] : null;
-
-      // Sin competidor viable (ej: todo el mercado pide más que nuestro
-      // techo) → el anuncio cae directo al techo, nunca se queda fijo en el
-      // precio anterior (mismo principio ya validado por el usuario para
-      // Venta: el límite de seguridad no es un valor de reposo).
-      targetPrice = targetCompetitor ? Number(targetCompetitor.price) + adTop1Diff : ceiling;
-      if (targetPrice > ceiling) { targetPrice = ceiling; }
+      // Pedido explícito del usuario (dic 2026): "no obligatoriamente se
+      // tiene que ir a costo porque si dentro de la lista hay otro
+      // comerciante con el que pueda competir eso es lo que debe hacer" --
+      // antes esto tomaba SOLO al competidor más caro (el primero de la
+      // lista) y, si sumarle la diferencia (adTop1Diff) se pasaba del techo,
+      // recortaba directo al techo (costo real) -- aunque hubiera otro
+      // competidor más abajo en la lista al que sí le podía ganar sin
+      // pasarse. Ahora recorre la lista (ya ordenada de más caro a más
+      // barato, todos ya <= techo por el filtro de "viable" de arriba)
+      // buscando al PRIMERO al que de verdad le gane sin pasarse del techo
+      // (precio + diff <= techo); si ese en particular está demasiado pegado
+      // al techo, prueba con el siguiente, siempre hacia abajo. Solo si
+      // NINGÚN competidor deja margen por debajo del techo (ej: todos están
+      // pegados justo en el techo, o no hay ninguno viable) recién ahí cae
+      // al techo mismo -- mismo principio ya validado para Venta: el techo
+      // es un LÍMITE, nunca un valor de reposo.
+      let matchedCompetitor: any = null;
+      targetPrice = ceiling;
+      for (const c of sortedCompetitors) {
+        const candidate = Number(c.price) + adTop1Diff;
+        if (candidate <= ceiling) { matchedCompetitor = c; targetPrice = candidate; break; }
+      }
+      if (!matchedCompetitor) {
+        if (sortedCompetitors.length > 0) {
+          await log("debug", "binance", `Ad Compra ${adId}: ningún competidor de la lista deja margen por debajo del techo (${ceiling.toFixed(4)}) tras sumarle la diferencia — cayendo al techo`);
+        }
+      }
     }
 
     // ── Distancia mínima con nuestros otros anuncios de Compra ──
