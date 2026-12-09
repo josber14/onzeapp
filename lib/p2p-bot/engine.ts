@@ -2209,8 +2209,23 @@ async function processBuyAds(
         }
         return true;
       });
-      if (viable.length === 0) {
-        await log("debug", "binance", `Ad Compra ${adId}: viable vacío — ${competitors.length} competidores tras filtro, ceiling=${ceiling.toFixed(4)} — cayendo al techo`);
+      if (viable.length === 0 && competitors.length > 0) {
+        // Diagnóstico pedido por el usuario (dic 2026): antes esto solo decía
+        // "viable vacío", sin decir POR QUÉ cada competidor con el mismo
+        // método de pago quedó afuera -- el usuario confirmó la regla "SIEMPRE
+        // tiene que competir con los comerciantes de Mercantil, nunca irse al
+        // techo si hay alguno por debajo" -- con esto, la próxima vez que pase
+        // se puede ver exactamente si fue precio > techo, no-merchant o poco
+        // capital, en vez de adivinar.
+        const detail = competitors.map((c: any) => {
+          const cap = Number(c.lastQuantity ?? c.surplusAmount ?? c.tradableQuantity ?? c.quantity ?? 0);
+          const reasons: string[] = [];
+          if (Number(c.price) > ceiling) reasons.push(`precio ${c.price} > techo ${ceiling.toFixed(4)}`);
+          if (c.userType && c.userType !== "merchant") reasons.push(`userType=${c.userType}`);
+          if (adMinCapital > 0 && cap < adMinCapital) reasons.push(`capital ${cap} < mínimo ${adMinCapital}`);
+          return `${c.nickName || c.id}: precio=${c.price} cap=${cap} userType=${c.userType || "?"} → ${reasons.join(", ") || "sin razón clara"}`;
+        }).join(" | ");
+        await log("debug", "binance", `Ad Compra ${adId}: viable vacío — ${competitors.length} competidores tras filtro, ceiling=${ceiling.toFixed(4)} — cayendo al techo. Detalle: ${detail}`);
       }
 
       // Orden DESCENDENTE (el competidor más caro primero -- el más
