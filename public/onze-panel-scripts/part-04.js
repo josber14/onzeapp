@@ -1928,7 +1928,7 @@ function addP2PBotStyles(){
           <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" min="0" max="50" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
@@ -2072,8 +2072,19 @@ function addP2PBotStyles(){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source === 'manual'){ window.botUpdateCapacityPriceHint(realId, null); window.botBuyCeilingHint(realId); return; }
     var fiat = getAdFiat(realId);
-    var marginPct = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+    // dic 2026, bug real reportado por el usuario: escribió "1041" pensando
+    // en un precio, pero este campo es un %, así que la fórmula de abajo dio
+    // un techo NEGATIVO (-10.369) -- un margen >=100% nunca tiene sentido acá
+    // (implicaría ganar más de lo que cuesta el Capacity entero). Se limita
+    // a un rango sano [0, 50] para que un error de tipeo nunca pueda producir
+    // un techo absurdo o negativo.
+    var marginPctInput = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
+    var marginPct = parseFloat(marginPctInput?.value);
     if(isNaN(marginPct) || marginPct < 0) marginPct = 0;
+    if(marginPct > 50){
+      marginPct = 50;
+      if(marginPctInput) marginPctInput.value = "50";
+    }
     var applyMargin = function(buyPrice){ return Number(buyPrice) * (1 - marginPct / 100); };
     var cache = window.__p2pCapacityCache;
     var active;
