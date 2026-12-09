@@ -100,10 +100,19 @@ export async function GET(req: NextRequest) {
 
     const tenantId = session.tenantId;
 
-    // Bybit es cuenta única (sin ONZE/ZINPLE) -- siempre label "ONZE", igual
-    // que ya se resolvió para credenciales/ciclo del bot.
+    // Bug real confirmado en vivo (dic 2026): esta ruta asumía "Bybit es
+    // cuenta única, siempre label ONZE" y filtraba por ese label exacto --
+    // pero la única credencial Bybit activa real está guardada con label
+    // "ZINPLE" (la cuenta real que opera Bybit). Esto hacía que `creds`
+    // siempre diera null acá, cayendo siempre al modo "solo base de datos"
+    // de más abajo (sin sincronizar nada en vivo) -- una venta nueva real
+    // aparecía correcto en el Ciclo (que sí usa el label real vía
+    // computeLocalCycleStats/P2PBotOrder) pero nunca llegaba a "Ventas
+    // Bybit"/"Resumen P2P", que dependen de esta ruta. Como de verdad es
+    // cuenta única (un solo BybitCredentials por tenant, sin importar qué
+    // label tenga), no hay que adivinar el label -- se toma el que sea.
     const creds = await prisma.bybitCredentials.findFirst({
-      where: { tenantId, isActive: true, label: "ONZE" },
+      where: { tenantId, isActive: true },
       orderBy: { id: "asc" },
       select: { apiKey: true, secretKey: true },
     });
