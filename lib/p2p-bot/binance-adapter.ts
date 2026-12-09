@@ -251,7 +251,13 @@ export class BinanceP2PClient {
       onlineDelayTime: 0,
       onlineNow: true,
       payTimeLimit: detail.payTimeLimit,
-      price: price != null ? String(price) : detail.price, // único cambio intencional (o sin cambio si no se pasa)
+      // Se formatea con la precisión REAL del mercado del anuncio
+      // (detail.priceScale -- 2 para CLP, 3 para VES, confirmado en vivo
+      // dic 2026) en vez de confiar en que quien llama ya mandó el número
+      // con los decimales correctos. Antes esto solo hacía String(price),
+      // así que si el caller truncaba a 2 decimales fijos (como hacía
+      // engine.ts), VES perdía su 3er decimal real sin que nadie lo notara.
+      price: price != null ? Number(price).toFixed(detail.priceScale ?? 2) : detail.price, // único cambio intencional (o sin cambio si no se pasa)
       priceFloatingRatio: detail.priceFloatingRatio,
       priceScale: detail.priceScale,
       priceType: detail.priceType,

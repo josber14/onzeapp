@@ -1706,7 +1706,13 @@ async function runBinanceCycle(
       // updateAd() reads the ad's full config and resends it unchanged except
       // for price — required so Binance's full-config validation doesn't 187049.
       try {
-        const payload: any = { adId, price: targetPrice.toFixed(2) };
+        // Se manda el número sin redondear a 2 decimales fijos -- updateAd()
+        // ya lee el priceScale REAL del anuncio (2 para CLP, 3 para VES,
+        // confirmado en vivo dic 2026 contra la API de Binance) y formatea
+        // el precio con esa precisión exacta. Antes, truncar acá siempre a
+        // 2 decimales le quitaba a VES el 3er decimal que su mercado sí
+        // soporta y que los competidores sí usan.
+        const payload: any = { adId, price: targetPrice };
         if (as.hiddenAt > 0) payload.visible = 1; // restaurar visibilidad junto con el precio corregido
         await recordCall(rateLimitKey);
         as.lastRetryAttemptAt = Date.now();
@@ -1772,7 +1778,7 @@ async function runBinanceCycle(
             if (fallbackPrice !== null) {
               await log( "warn", "binance", `Ad ${adId}: rango ocupado [${rangeMin}-${rangeMax}], intentando ${fallbackPrice.toFixed(2)}`);
               try {
-                const pf: any = { adId, price: fallbackPrice.toFixed(2) };
+                const pf: any = { adId, price: fallbackPrice };
                 await log( "info", "binance",
                   `Ad ${adId}: price update → price=${fallbackPrice.toFixed(2)}`);
                 await client.updateAd(pf);
@@ -2189,7 +2195,7 @@ async function processBuyAds(
     }
 
     try {
-      const payload: any = { adId, price: targetPrice.toFixed(2) };
+      const payload: any = { adId, price: targetPrice };
       if (as.hiddenAt > 0) payload.visible = 1;
       await recordCall(rateLimitKey);
       as.lastRetryAttemptAt = Date.now();
