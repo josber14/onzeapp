@@ -766,9 +766,9 @@ function addP2PBotStyles(){
               <label>
                 Margen seguridad (%)
                 <div style="display:flex;align-items:center;gap:4px;">
-                  <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',-0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-                  <input id="botExSafeMarginPct" type="number" step="0.01" value="0" onchange="window.botSaveExchangeConfig();window.botExUpdateSafeMarginHint()" oninput="window.botExUpdateSafeMarginHint()" style="flex:1;min-width:0;text-align:center;">
-                  <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
+                  <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',${priceDecimalsFor(window.botActivePair) === 3 ? -0.001 : -0.01},${priceDecimalsFor(window.botActivePair)})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
+                  <input id="botExSafeMarginPct" type="number" step="${priceDecimalsFor(window.botActivePair) === 3 ? 0.001 : 0.01}" value="0" onchange="window.botSaveExchangeConfig();window.botExUpdateSafeMarginHint()" oninput="window.botExUpdateSafeMarginHint()" style="flex:1;min-width:0;text-align:center;">
+                  <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',${priceDecimalsFor(window.botActivePair) === 3 ? 0.001 : 0.01},${priceDecimalsFor(window.botActivePair)})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
                 </div>
                 <span id="botExSafeMarginHint" style="font-size:10px;color:#64748b;"></span>
                 <span class="help-text">No competir si el #1 está a menos de este % sobre tu costo real</span>
@@ -1786,6 +1786,13 @@ function addP2PBotStyles(){
     // processBuyAds en engine.ts. Dos campos de DB, un solo storage, la
     // etiqueta/hint del panel es lo único que cambia según el lado.
     var safeMargin = a.botSafeMarginPct != null ? a.botSafeMarginPct : '';
+    // dic 2026: para VES el margen de seguridad también se maneja con 3
+    // decimales (igual que el precio), así que el campo de Venta (no el
+    // techo de Compra, que sigue siendo CLP) se ve y se pasea en pasos de
+    // 0,001 en vez de 0,01.
+    var safeMarginDecimals = priceDecimalsFor(a.fiat);
+    var safeMarginStep = safeMarginDecimals === 3 ? 0.001 : 0.01;
+    var safeMarginDisplay = safeMargin !== '' ? Number(safeMargin).toFixed(safeMarginDecimals) : '';
     var minCapital = a.botMinCompetitorCapital != null ? a.botMinCompetitorCapital : '';
     var competeTransAmount = a.botCompeteTransAmount != null ? a.botCompeteTransAmount : '';
     var payType = (a.botCompetePayTypes && a.botCompetePayTypes.length && a.botCompetePayTypes[0] === '__match_ad__') ? 'match' : 'all';
@@ -1925,9 +1932,9 @@ function addP2PBotStyles(){
           </label>
           ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>Margen seguridad (%)
             <div style="display:flex;align-items:center;gap:4px;">
-              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',-0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="0.01" value="${safeMargin}" placeholder="0" autocomplete="off" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
-              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',0.01)" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${safeMarginStep}" value="${safeMarginDisplay}" placeholder="0" autocomplete="off" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
           </label></form>`}
@@ -2139,13 +2146,15 @@ function addP2PBotStyles(){
   // que el de la config del exchange solo escucha 'change'
   // (botSaveExchangeConfig) -- así el mismo botón sirve para los dos sin
   // duplicar la lógica de guardado que ya existe en cada uno.
-  window.botMarginStep = function(inputId, delta){
+  window.botMarginStep = function(inputId, delta, decimals){
     var el = document.getElementById(inputId);
     if(!el) return;
+    var d = decimals != null ? decimals : 2;
+    var mult = Math.pow(10, d);
     var cur = parseFloat(el.value);
     if(isNaN(cur)) cur = 0;
-    var next = Math.round((cur + delta) * 100) / 100;
-    el.value = next;
+    var next = Math.round((cur + delta) * mult) / mult;
+    el.value = next.toFixed(d);
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -2873,7 +2882,7 @@ function addP2PBotStyles(){
     setField("botExPriceSource", cfg.priceSource || "capacity");
     setField("botExPriceFloorPct", cfg.priceFloorPct ?? 0);
     setField("botExCommissionPct", cfg.commissionPct ?? 0.14);
-    setField("botExSafeMarginPct", cfg.safeMarginPct ?? 0);
+    setField("botExSafeMarginPct", Number(cfg.safeMarginPct ?? 0).toFixed(priceDecimalsFor(window.botActivePair)));
     if(window.botExUpdateSafeMarginHint) window.botExUpdateSafeMarginHint();
     setField("botExMinCompetitorCapital", cfg.minCompetitorCapital ?? "");
     const payTypes = cfg.competePayTypes;
