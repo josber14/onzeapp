@@ -1924,10 +1924,14 @@ function addP2PBotStyles(){
             </select>
             <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo)</span>
           </label>
-          <label>Margen de ganancia (%)
-            <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor}" placeholder="0" onchange="botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
+          <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
+            </div>
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
-          </label>` : `<label>Precio fuente
+          </label></form>` : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
