@@ -1186,6 +1186,19 @@ function addP2PBotStyles(){
             <!-- Tab: Cuentas bancarias -->
             <div id="botPanelAccounts" class="bot-panel-tab-content" style="display:none;">
               <p class="section-text" style="margin-bottom:10px;">Cuentas <span id="botPanelAccountsFiatHint">bancarias (CLP)</span> guardadas para <b id="botPanelAccountsLabelHint">ONZE</b>. Se guardan por separado para ONZE/ZINPLE y para CLP/VES — si usas varias, agrégalas en cada una.</p>
+              <!-- Botón CLP/VES dentro de la propia pestaña Cuentas (dic 2026,
+                   pedido explícito del usuario): antes había que ir a Anuncios
+                   para cambiar window.botActivePair y recién después volver
+                   a Cuentas para ver/agregar del otro lado -- fácil de
+                   confundir y terminar agregando una cuenta VES mientras se
+                   pensaba que se estaba en CLP (o viceversa). Mismo botón e
+                   interruptor global de siempre (window.botSetActivePair,
+                   ver part-04.js) -- no es un estado nuevo, solo lo hace
+                   visible y accionable sin salir de esta pestaña. -->
+              <div class="bot-pair-switcher" style="display:flex;gap:6px;margin-bottom:10px;">
+                <button type="button" class="btn bot-pair-btn" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+                <button type="button" class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
+              </div>
               <!-- Account form -->
               <div id="botPanelAcctForm" class="bot-panel-form" style="margin-bottom:12px;">
                 <label>Banco <input id="botPanelAcctBank" type="text" placeholder="Ej: Banco Estado"></label>
