@@ -1793,7 +1793,14 @@ function addP2PBotStyles(){
     var safeMarginDecimals = priceDecimalsFor(a.fiat);
     var safeMarginStep = safeMarginDecimals === 3 ? 0.001 : 0.01;
     var safeMarginDisplay = safeMargin !== '' ? Number(safeMargin).toFixed(safeMarginDecimals) : '';
-    var buyCeilingStep = safeMarginDecimals === 3 ? 0.001 : 0.1;
+    // "Techo máximo" es un PRECIO absoluto (no un %), a diferencia de
+    // "Diferencia top 1"/"Margen de ganancia" que sí usan el paso chico de
+    // 0,001 en VES. Bug real (dic 2026, reportado por el usuario): este
+    // campo había quedado con el mismo paso de 0,001 que los campos de %,
+    // así que el +/- casi no movía el número. Se deja fijo en 0,1 (el mismo
+    // paso que siempre tuvo para CLP) para los dos, ya que ambas monedas
+    // manejan precios del mismo orden de magnitud acá (~900-1100).
+    var buyCeilingStep = 0.1;
     var top1DiffDisplay = top1Diff !== '' ? Number(top1Diff).toFixed(safeMarginDecimals) : '';
     var minCapital = a.botMinCompetitorCapital != null ? a.botMinCompetitorCapital : '';
     var competeTransAmount = a.botCompeteTransAmount != null ? a.botCompeteTransAmount : '';
