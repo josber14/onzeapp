@@ -55,6 +55,26 @@ const pool = new Pool({
 pool.on("error", (err) => {
   console.error("Postgres pool error (conexión inactiva):", err);
 });
+// Bug real confirmado en vivo (dic 2026, con pg_stat_activity): varias veces
+// una transacción quedó "idle in transaction" (BEGIN + UPDATE ya corrido,
+// esperando el COMMIT que nunca llegó -- típicamente porque el cliente que
+// la abrió se desconectó a medio camino, ej. una función de Vercel cortada
+// o el navegador cerrando el fetch). query_timeout de arriba NO protege
+// contra esto: solo corta la espera si el CLIENTE sigue vivo, pero acá el
+// cliente ya no existe. Una transacción así se queda colgada sosteniendo el
+// lock de una fila de P2PBotAd indefinidamente (minutos, a veces más),
+// bloqueando en cadena cualquier otro guardado a esa misma fila -- síntoma
+// real: los campos de "Margen de ganancia"/"Techo máximo" del panel se
+// quedaban pegados en amarillo/rojo sin motivo aparente. Se necesitó matar
+// la sesión a mano con pg_terminate_backend más de una vez. idle_in_
+// transaction_session_timeout hace que POSTGRES MISMO corte esa sesión sola
+// a los 15s de quedar así -- nunca debería tardar más que eso en condiciones
+// normales (es un solo UPDATE), así que no afecta nada legítimo.
+pool.on("connect", (client) => {
+  client.query("SET idle_in_transaction_session_timeout = 15000").catch((e) => {
+    console.error("No se pudo fijar idle_in_transaction_session_timeout:", e);
+  });
+});
 const adapter = new PrismaPg(pool);
 
 // apiKey/secretKey/passphrase de BinanceCredentials/BybitCredentials/OkxCredentials
