@@ -4145,6 +4145,10 @@ function addP2PBotStyles(){
     return n.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   function priceDecimalsFor(fiat){ return String(fiat||"CLP").toUpperCase() === "VES" ? 3 : 2; }
+  // Expuesta globalmente (dic 2026) -- otros archivos del panel (Dashboard
+  // P2P, Capacity) también necesitan saber cuántos decimales usar según la
+  // moneda real de cada venta/anuncio, no solo el motor del bot acá.
+  window.priceDecimalsFor = priceDecimalsFor;
 
   function fmtInt(n){
     if(n === "" || n === null || n === undefined) return "";

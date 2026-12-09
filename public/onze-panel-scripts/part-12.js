@@ -1942,7 +1942,7 @@
                 ${item.status === "finished" ? "Finalizado" : "Activo"}
               </span>
             </div>
-            <div class="p2p-capacity-meta">${item.date || ""} · Capacity ${p2pCapMoney(item.totalCost, 0)} CLP · Compra ${p2pCapMoney(item.buyPrice, 2)} CLP/USDT</div>
+            <div class="p2p-capacity-meta">${item.date || ""} · Capacity ${p2pCapMoney(item.totalCost, 0)} ${item.fiat || "CLP"} · Compra ${p2pCapMoney(item.buyPrice, window.priceDecimalsFor ? window.priceDecimalsFor(item.fiat) : 2)} ${item.fiat || "CLP"}/USDT</div>
           </div>
 
           <div style="text-align:right;">
@@ -2381,7 +2381,7 @@
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;font-size:13px;">
             <div><span style="color:#8aa0ba;">Capacity:</span><br><strong style="color:#fff;">${Math.round(Number(cap.capacityClp || 0)).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong></div>
-            <div><span style="color:#8aa0ba;">Tasa:</span><br><strong style="color:#fff;">${buyPrice.toFixed(2)} ${cap.fiat || "CLP"}/USDT</strong></div>
+            <div><span style="color:#8aa0ba;">Tasa:</span><br><strong style="color:#fff;">${buyPrice.toFixed(window.priceDecimalsFor ? window.priceDecimalsFor(cap.fiat) : 2)} ${cap.fiat || "CLP"}/USDT</strong></div>
             <div><span style="color:#8aa0ba;">USDT vendido:</span><br><strong style="color:#fff;">${finalSoldUsdt.toFixed(2)} USDT</strong></div>
             <div><span style="color:#8aa0ba;">${cap.fiat || "CLP"} recibido:</span><br><strong style="color:#fff;">${Math.round(finalClpReceived).toLocaleString("es-CL")} ${cap.fiat || "CLP"}</strong></div>
             <div><span style="color:#8aa0ba;">USDT recibidos:</span><br><strong style="color:#34d399;">${(buyPrice > 0 ? finalClpReceived / buyPrice : 0).toFixed(2)}</strong></div>
@@ -2553,9 +2553,10 @@
 
     if(nameEl) nameEl.textContent = item.provider || "Proveedor";
     if(metaEl){
+      const itemFiat = item.fiat || "CLP";
       const clp = p2pCapMoney(Number(item.capacityClp || item.totalCost || 0), 0);
-      const price = p2pCapMoney(Number(item.buyPrice || 0), 2);
-      metaEl.textContent = `${item.date || "Sin fecha"} · ${clp} CLP · ${price} CLP/USDT`;
+      const price = p2pCapMoney(Number(item.buyPrice || 0), window.priceDecimalsFor ? window.priceDecimalsFor(itemFiat) : 2);
+      metaEl.textContent = `${item.date || "Sin fecha"} · ${clp} ${itemFiat} · ${price} ${itemFiat}/USDT`;
     }
 
     if(confirmBtn){
@@ -3196,7 +3197,7 @@
                     </div>
 
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
-                      Tasa: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.buyPrice, 2)} ${fiat}/USDT</span>
+                      Tasa: <span style="color:#f8fafc;font-size:15px;font-weight:950;">${p2pCapMoney(item.buyPrice, window.priceDecimalsFor ? window.priceDecimalsFor(fiat) : 2)} ${fiat}/USDT</span>
                     </div>
 
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
@@ -3233,7 +3234,7 @@
                   <strong style="color:#facc15;">${(()=>{
                     const bp = Number(item.buyPrice || 0);
                     const pct = 0.0014;
-                    return p2pCapMoney(1 - pct > 0 ? bp / (1 - pct) : bp, 2);
+                    return p2pCapMoney(1 - pct > 0 ? bp / (1 - pct) : bp, window.priceDecimalsFor ? window.priceDecimalsFor(fiat) : 2);
                   })()} ${fiat}</strong>
                 </div>
                 ${
@@ -5862,7 +5863,7 @@
             <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">Comisión: 0 USDT (Bybit no cobra)</div>
           </div>
           <div style="text-align:right;">
-            <strong style="color:#34d399;">${p2pMoney(o.unitPrice, 2)} ${o.fiat || "CLP"}</strong>
+            <strong style="color:#34d399;">${p2pMoney(o.unitPrice, window.priceDecimalsFor ? window.priceDecimalsFor(o.fiat) : 2)} ${o.fiat || "CLP"}</strong>
             <div style="color:#f8fafc;font-size:12px;margin-top:3px;">${p2pMoney(o.totalPrice, 0)} ${o.fiat || "CLP"}</div>
             ${isManual ? `<div style="margin-top:4px;"><button class="btn small danger" type="button" onclick="event.stopPropagation();window.deleteManualSaleBybit('${o.orderNumber}')" title="Borrar venta manual" style="padding:2px 6px;font-size:12px;line-height:1;">🗑️</button></div>` : ""}
           </div>
@@ -5934,7 +5935,7 @@
             <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">Comisión: 0 USDT (OKX no cobra)</div>
           </div>
           <div style="text-align:right;">
-            <strong style="color:#34d399;">${p2pMoney(o.unitPrice, 2)} ${o.fiat || "CLP"}</strong>
+            <strong style="color:#34d399;">${p2pMoney(o.unitPrice, window.priceDecimalsFor ? window.priceDecimalsFor(o.fiat) : 2)} ${o.fiat || "CLP"}</strong>
             <div style="color:#f8fafc;font-size:12px;margin-top:3px;">${p2pMoney(o.totalPrice, 0)} ${o.fiat || "CLP"}</div>
             ${isManual ? `<div style="margin-top:4px;"><button class="btn small danger" type="button" onclick="event.stopPropagation();window.deleteManualSaleOkx('${o.orderNumber}')" title="Borrar venta manual" style="padding:2px 6px;font-size:12px;line-height:1;">🗑️</button></div>` : ""}
           </div>

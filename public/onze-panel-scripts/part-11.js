@@ -239,7 +239,7 @@
                 <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">Comisión: ${p2pMoney(o.commission, 4)} USDT</div>
               </div>
               <div style="text-align:right;">
-                <strong style="color:#34d399;">${p2pMoney(o.unitPrice, 2)} ${o.fiat || "CLP"}</strong>
+                <strong style="color:#34d399;">${p2pMoney(o.unitPrice, window.priceDecimalsFor ? window.priceDecimalsFor(o.fiat) : 2)} ${o.fiat || "CLP"}</strong>
                 <div style="color:#f8fafc;font-size:12px;margin-top:3px;">${p2pMoney(o.totalPrice, 0)} ${o.fiat || "CLP"}</div>
                 <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">${o.orderStatus || ""}</div>
                 ${showManual ? `<div style="margin-top:4px;"><button class="btn small danger" type="button" onclick="event.stopPropagation();window.deleteManualSale('${o.orderNumber}')" title="Borrar venta manual" style="padding:2px 6px;font-size:12px;line-height:1;">🗑️</button></div>` : ""}
