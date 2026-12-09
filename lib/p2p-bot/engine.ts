@@ -917,19 +917,31 @@ async function syncBinanceOrdersOnly(
   // cada ciclo de precio, que corre cada pocos segundos).
   let shouldTriggerCapacityEngine = false;
   try {
+    const ordersRes = await client.getOrders({ page: 1, rows: 30 });
+    let buyOrders: any[] = [];
     // Soporte Venezuela (dic 2026), pedido explícito del usuario ("solo VES,
-    // no tocar nada de CLP"): este fetch SIEMPRE pidió únicamente ventas
-    // (tradeType default "SELL" en getOrders) -- cualquier orden de COMPRA
-    // (ej. el anuncio BUY de ONZE recomprando USDT con los VES recibidos)
-    // nunca se guardaba en P2PBotOrder, sin importar el label. Para no
-    // arriesgar el flujo de ZINPLE/CLP (que no usa este mecanismo), el
-    // pedido extra de compras se agrega SOLO para label="ONZE" -- ZINPLE
-    // sigue pidiendo exactamente lo mismo que antes, sin ningún cambio.
-    const [sellRes, buyRes] = await Promise.all([
-      client.getOrders({ page: 1, rows: 30 }),
-      label === "ONZE" ? client.getOrders({ page: 1, rows: 30, tradeType: "BUY" }) : Promise.resolve(null),
-    ]);
-    const binanceOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
+    // no tocar nada de CLP"): este fetch SIEMPRE pidió únicamente ventas --
+    // cualquier orden de COMPRA (ej. el anuncio BUY de ONZE recomprando USDT
+    // con los VES recibidos) nunca se guardaba en P2PBotOrder. Se agrega acá,
+    // SOLO para label="ONZE" (ZINPLE sigue exactamente igual, sin tocarlo).
+    // Bug real confirmado en vivo (dic 2026): al pedir ambas con Promise.all,
+    // un error -9000/-1000 del lado de COMPRAS (de los que ya se ignoran a
+    // propósito, ver abajo) tiraba abajo TODA la promesa combinada -- las
+    // ventas (que sí venían funcionando bien) dejaban de guardarse también,
+    // silenciosamente, cada vez que pasaba esto. Ahora van en su propio
+    // try/catch, totalmente independiente: si falla compras, ventas sigue
+    // guardándose igual que siempre.
+    if (label === "ONZE") {
+      try {
+        const buyRes = await client.getOrders({ page: 1, rows: 30, tradeType: "BUY" });
+        buyOrders = buyRes?.data ?? [];
+      } catch (e: any) {
+        if (!e.message?.includes("-9000") && !e.message?.includes("-1000")) {
+          await log("warn", "binance", `Error órdenes de compra: ${e.message}`);
+        }
+      }
+    }
+    const binanceOrders = [...(ordersRes?.data ?? []), ...buyOrders];
     for (const o of binanceOrders) {
       const orderId = o.orderNumber ?? o.orderNo ?? o.id;
       const newStatus = String(o.orderStatus ?? o.status ?? "unknown");
