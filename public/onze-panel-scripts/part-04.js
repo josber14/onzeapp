@@ -1807,7 +1807,7 @@ function addP2PBotStyles(){
     if (isTopNStrategy) cfgFields.push('Top1Diff'); else cfgFields.push('SpreadPct');
     cfgFields.push('MatchAllowedMerchants');
     if (isBuy) {
-      cfgFields.push('SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
+      cfgFields.push('PriceSource','SafeMarginPct','CommissionPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','MinAdPriceDiffPct');
     } else {
       cfgFields.push('PriceSource','CommissionPct','SafeMarginPct','MinCompetitorCapital','CompeteTransAmount','CompetePayType','ExcludedMerchants','CycleInterval','CircuitBreakPct','MinAdPriceDiffPct');
     }
@@ -1910,7 +1910,13 @@ function addP2PBotStyles(){
             <input id="adCfg_${realId}_RelevoTickStep" type="number" step="0.01" value="${relevoTickStep}" placeholder="0.01" onchange="botSaveAdCfgField('${realId}','botRelevoTickStep',this.value)">
             <span class="help-text">Cuánto baja el precio cada ciclo (Leader) o cuánto queda por encima del Leader (Wing3)</span>
           </label>` : ''}
-          ${isBuy ? '' : `<label>Precio fuente
+          ${isBuy ? `<label>Precio fuente
+            <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
+              <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
+            </select>
+            <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo)</span>
+          </label>` : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
@@ -1993,11 +1999,15 @@ function addP2PBotStyles(){
     var arrow = document.getElementById("adCfgArrow_" + realId);
     if(arrow) arrow.style.transform = open ? 'rotate(180deg)' : '';
     if(isBuy){
-      // Compra no tiene "costo real"/capacity -- ninguno de los hints de
-      // Venta (botUpdateAdCostBadge, botAdUpdateSafeMarginHint, etc.) aplica
-      // acá, y varios asumen campos (Precio fuente/Precio piso) que el panel
-      // de Compra no dibuja. Solo se refresca el hint propio del techo.
-      window.botBuyCeilingHint(realId);
+      // dic 2026, pedido explícito del usuario: Compra ahora SÍ puede leer el
+      // Capacity activo (mismo mecanismo que "Precio fuente: Capacity" de
+      // Venta) para autocompletar el "Techo máximo" con el precio al que se
+      // vendió, y de ahí calcular cuánto es lo máximo que se puede pagar
+      // comprando de vuelta sin perder margen.
+      if(typeof syncP2PCapacityFromServer === 'function'){
+        await syncP2PCapacityFromServer();
+      }
+      window.botUpdateBuyCeilingFromCapacity(realId);
       return;
     }
     // Sincronizar capacities del servidor antes de leer
@@ -2008,6 +2018,42 @@ function addP2PBotStyles(){
     botAdUpdateSafeMarginHint(realId);
     botAdUpdateRealCost(realId);
     window.botAdUpdateSpreadPriceField(realId);
+  };
+
+  // dic 2026, pedido explícito del usuario: igual que "Precio fuente:
+  // Capacity" ya hace para Venta (botUpdateAdCostBadge) -- en modo Capacity,
+  // el "Techo máximo" de Compra se llena solo con el buyPrice del Capacity
+  // activo en la misma moneda (para VES, el precio al que se vendieron los
+  // USDT que generaron ese Capacity). Si no hay ningún capacity activo, se
+  // deja en "0" a propósito (igual que Venta) para que se note de inmediato
+  // que falta configurar uno, en vez de quedar con un techo manual viejo.
+  window.botUpdateBuyCeilingFromCapacity = function(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source === 'manual'){ window.botBuyCeilingHint(realId); return; }
+    var fiat = getAdFiat(realId);
+    var cache = window.__p2pCapacityCache;
+    var active;
+    if(cache && Array.isArray(cache) && cache.length > 0){
+      active = findActiveCapacityFrom(cache, fiat);
+    }
+    if(!active){
+      fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
+        var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
+        var ci = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+        if(ci){
+          ci.value = fetched ? Number(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)) : "0";
+          botSaveAdCfgField(realId, 'botSafeMarginPct', ci.value);
+        }
+        window.botBuyCeilingHint(realId);
+      }).catch(function(){ window.botBuyCeilingHint(realId); });
+      return;
+    }
+    var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+    if(ceilingInp){
+      ceilingInp.value = Number(active.buyPrice).toFixed(priceDecimalsFor(fiat));
+      botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
+    }
+    window.botBuyCeilingHint(realId);
   };
 
   // Hint del "Techo máximo" de un anuncio de Compra -- espejo simple del
