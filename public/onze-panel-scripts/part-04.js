@@ -2411,8 +2411,25 @@ function addP2PBotStyles(){
       // normal de siempre).
       var excludedList = String(value || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
       body[field] = excludedList.length ? excludedList : null;
+    } else if(field === 'botStrategy' || field === 'botPriceSource' || field === 'botRelevoRole'){
+      body[field] = value;
     } else {
-      body[field] = value === '' ? null : (field === 'botStrategy' || field === 'botPriceSource' || field === 'botRelevoRole' ? value : Number(value));
+      var numVal = value === '' ? null : Number(value);
+      // Red de seguridad (dic 2026): "Margen de ganancia (%)" de Compra
+      // reusa el mismo campo (_PriceFloorPct) que antes era un precio crudo
+      // en Venta -- si por cualquier motivo (restauración de valor del
+      // navegador al recargar, u otro bug) llega acá un numero fuera de
+      // [0,50], NUNCA se guarda tal cual: se recorta ANTES de mandarlo al
+      // servidor, no solo en la pantalla (un clamp solo visual dejaba la
+      // base de datos con el valor malo aunque la pantalla mostrara 50).
+      if(field === 'botPriceFloorPct' && numVal !== null && !isNaN(numVal)){
+        var pfInput = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
+        if(pfInput && pfInput.getAttribute('max') === '50'){
+          if(numVal < 0) numVal = 0;
+          if(numVal > 50){ numVal = 50; pfInput.value = "50"; }
+        }
+      }
+      body[field] = numVal;
     }
     // Resalta el campo que realmente se está guardando (antes siempre
     // resaltaba "Margen seguridad" sin importar cuál campo fuera).
