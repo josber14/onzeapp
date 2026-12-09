@@ -889,6 +889,10 @@
           avgSellPriceCap: price,
           commissionPct: vesBoughtUsdt > 0 ? (vesCommissionUsdt / vesBoughtUsdt) * 100 : 0,
           profitPct: vesPaid > 0 ? (vesProfit / vesPaid) * 100 : 0,
+          // Detalle por-compra (dic 2026) -- usado por
+          // getP2PRangeStatsFromCapacity para filtrar "Hoy"/"Este mes" por
+          // la fecha de CADA compra, igual que saleParts hace para CLP.
+          buyParts: Array.isArray(item.vesBuyParts) ? item.vesBuyParts : [],
         };
       }
 
@@ -4537,6 +4541,60 @@
           result.providers[provider].commissionClp += Number(bucket.commissionClp || 0);
           result.providers[provider].profitClp += Number(bucket.profitClp || 0);
           result.providers[provider].costClp += Number(bucket.costClp || 0);
+        });
+        return;
+      }
+
+      // VES (dic 2026): un capacity VES no se "cubre" con ventas (ver el
+      // override de arriba en calculateP2PCapacityStats) -- se cubre con
+      // COMPRAS, y el costo real de esas compras es lo que ya vendiste
+      // (buyPrice). "Vendido"/"recibido" se cuentan en la fecha en que se
+      // creó el capacity (cuando se hizo la venta real); la ganancia se
+      // cuenta en la fecha de CADA compra (buyParts), no en la del
+      // capacity -- una compra de hoy contra un capacity de ayer sigue
+      // siendo ganancia de HOY.
+      if(String(cap.fiat || "CLP").toUpperCase() === "VES"){
+        const capDate = cap.date || cap.createdAt;
+        if(capDate && isP2PInRange(capDate, range) && (!exchange || exchange === "all" || exchange === "binance")){
+          result.soldUsdt += Number(cap.usdtAmount || 0);
+          result.clpReceived += Number(cap.totalCost || cap.capacityClp || 0);
+          bucketOrdersCount += 1;
+          if(!result.providers[provider]){
+            result.providers[provider] = { provider, soldUsdt: 0, clpReceived: 0, commissionUsdt: 0, commissionClp: 0, profitClp: 0, costClp: 0 };
+          }
+          result.providers[provider].soldUsdt += Number(cap.usdtAmount || 0);
+          result.providers[provider].clpReceived += Number(cap.totalCost || cap.capacityClp || 0);
+        }
+
+        (cap.buyParts || []).forEach(part => {
+          if(!part.executedAt) return;
+          if(!isP2PInRange(part.executedAt, range)) return;
+          if(exchange && exchange !== "all" && exchange !== "binance") return;
+
+          const assignedUsdt = Number(part.assignedUsdt || 0);
+          const assignedVes = Number(part.assignedVes || 0);
+          const commissionUsdt = Number(part.commissionUsdt || 0);
+          const commissionClp = commissionUsdt * (Number(part.unitPrice) || 0);
+          const costAtSellRate = assignedUsdt * buyPrice;
+          const profitClp = costAtSellRate - assignedVes - commissionClp;
+
+          result.commissionUsdt += commissionUsdt;
+          result.commissionClp += commissionClp;
+          result.profitClp += profitClp;
+          result.costClp += costAtSellRate;
+
+          // No se agrega a seenOrders a propósito: esa cuenta representa
+          // VENTAS (para "Ventas completadas"), y esto es el detalle de
+          // una COMPRA -- ya se cuenta aparte arriba, una vez por capacity
+          // creado en el rango (bucketOrdersCount).
+
+          if(!result.providers[provider]){
+            result.providers[provider] = { provider, soldUsdt: 0, clpReceived: 0, commissionUsdt: 0, commissionClp: 0, profitClp: 0, costClp: 0 };
+          }
+          result.providers[provider].commissionUsdt += commissionUsdt;
+          result.providers[provider].commissionClp += commissionClp;
+          result.providers[provider].costClp += costAtSellRate;
+          result.providers[provider].profitClp += profitClp;
         });
         return;
       }

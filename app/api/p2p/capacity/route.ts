@@ -279,6 +279,7 @@ export async function GET(req: NextRequest) {
               vesRemaining: c.remainingVes,
               vesRemainingUsdtTarget: c.remainingUsdtTarget,
               vesProfit: c.profitVes,
+              vesBuyParts: c.buyParts,
             };
           })()
         : {}),

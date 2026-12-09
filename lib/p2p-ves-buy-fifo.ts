@@ -36,6 +36,15 @@ export interface VesBuyOrderInput {
   executedAt: Date;
 }
 
+export interface VesBuyPart {
+  orderNumber: string;
+  assignedVes: number;
+  assignedUsdt: number;
+  unitPrice: number;
+  commissionUsdt: number;
+  executedAt: string;
+}
+
 export interface VesCapacityConsumptionResult {
   id: string;
   paidVes: number;
@@ -44,6 +53,11 @@ export interface VesCapacityConsumptionResult {
   remainingVes: number;
   remainingUsdtTarget: number; // cuánto USDT falta recomprar para "cerrar" el ciclo
   profitVes: number; // VES que quedarían sin gastar si se detiene acá
+  // Detalle por-compra (dic 2026): necesario para que el resumen "Hoy"/
+  // "Este mes" del panel pueda filtrar la ganancia por la fecha de CADA
+  // compra (no por la fecha del capacity) -- mismo rol que saleParts
+  // cumple para CLP.
+  buyParts: VesBuyPart[];
 }
 
 export interface VesBuyFifoResult {
@@ -71,6 +85,7 @@ export function computeVesBuyFifo(
     paidVes: 0,
     boughtUsdt: 0,
     commissionUsdt: 0,
+    buyParts: [] as VesBuyPart[],
   }));
 
   const unassignedBuys: VesBuyFifoResult["unassignedBuys"] = [];
@@ -93,6 +108,14 @@ export function computeVesBuyFifo(
       cap.paidVes += assignedVes;
       cap.boughtUsdt += assignedUsdt;
       cap.commissionUsdt += assignedCommissionUsdt;
+      cap.buyParts.push({
+        orderNumber: buy.orderNumber,
+        assignedVes,
+        assignedUsdt,
+        unitPrice: buy.unitPrice,
+        commissionUsdt: assignedCommissionUsdt,
+        executedAt: buy.executedAt.toISOString(),
+      });
 
       remainingVes -= assignedVes;
     }
@@ -128,6 +151,7 @@ export function computeVesBuyFifo(
       remainingVes,
       remainingUsdtTarget,
       profitVes,
+      buyParts: cap.buyParts,
     };
   });
 
