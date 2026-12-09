@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
+import { prisma, killStuckIdleTransactions } from "@/lib/prisma";
 import { BinanceP2PClient, getBinanceCredentials } from "@/lib/p2p-bot/binance-adapter";
 import { BybitP2PClient } from "@/lib/p2p-bot/bybit-adapter";
 
@@ -459,6 +459,16 @@ export async function PUT(req: NextRequest) {
     if (!session?.tenantId) {
       return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
     }
+
+    // Bug real confirmado en vivo (dic 2026): guardados repetidos a un mismo
+    // anuncio (ej. ajustando "Margen de ganancia"/"Techo máximo") chocaban
+    // contra una transacción "idle in transaction" colgada de un request
+    // anterior, bloqueando este UPDATE indefinidamente. Ver lib/prisma.ts
+    // (killStuckIdleTransactions) para la explicación completa de por qué
+    // esto no se puede resolver con una config de conexión en el endpoint
+    // pooler de Neon. No se espera (await) para no sumar latencia al
+    // request real -- si encuentra algo colgado lo corta en paralelo.
+    killStuckIdleTransactions().catch(() => {});
 
     const body = await req.json();
     const label = body.label || req.nextUrl.searchParams.get("label") || "ONZE";

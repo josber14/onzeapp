@@ -19,12 +19,28 @@ import { encryptExchangeSecret, decryptExchangeSecret } from "@/lib/exchange-cre
 // propósito (ver git log de este archivo) sin dejar anotada la razón
 // exacta -- si esto reaparece como un error distinto (ej. "prepared
 // statement" o similar), revertir este orden es 1 línea.
-const connectionString =
+const rawConnectionString =
   process.env.DATABASE_URL || process.env.DIRECT_URL;
 
-if (!connectionString) {
+if (!rawConnectionString) {
   throw new Error("No está definida DIRECT_URL ni DATABASE_URL.");
 }
+
+// Bug real confirmado en vivo (dic 2026): se probó pasar
+// idle_in_transaction_session_timeout como parámetro de ARRANQUE en
+// "options" en la connection string (para que sobreviva al cambio de
+// backend real que hace PgBouncer entre transacciones) -- Neon lo RECHAZA
+// de plano en el endpoint pooler: "unsupported startup parameter in
+// options... Please use unpooled connection". No es viable acá. Se
+// confirmó además que el `SET` en tiempo de ejecución (ver pool.on
+// "connect" más abajo) tampoco alcanza: una transacción quedó "idle in
+// transaction" 4+ minutos con ese SET ya desplegado, porque PgBouncer
+// (modo "transaction") puede asignar un backend real DISTINTO a cada
+// transacción nueva sobre la misma conexión larga de nuestro Pool, y el
+// SET solo aplicó al primer backend. La solución real está en
+// killStuckIdleTransactions() más abajo -- un watchdog a nivel de
+// aplicación, no una config de conexión.
+const connectionString = rawConnectionString;
 
 // Neon corta las conexiones que llevan un rato sin usarse. Sin estas
 // opciones, node-postgres a veces entrega del pool una conexión que ya está
@@ -135,4 +151,37 @@ export const prisma = globalForPrisma.prisma ?? buildClient();
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
+}
+
+// Watchdog real contra "idle in transaction" colgado (dic 2026) -- ver el
+// comentario de más arriba sobre por qué un SET/startup-param de conexión no
+// alcanza con el endpoint pooler de Neon. Esto corta cualquier sesión que
+// lleve más de 20s en ese estado, SIN importar qué la dejó así (un cliente
+// desconectado a medio camino, una función de Vercel cortada, etc.) -- un
+// UPDATE normal de un solo campo nunca se acerca a ese tiempo, así que esto
+// nunca toca una transacción legítima en curso. Se llama desde el handler
+// PUT de /api/p2p/bot/ads (el punto real donde se vio la contención en
+// vivo), antes de cada guardado -- barato (una consulta a pg_stat_activity)
+// y evita que haga falta entrar a mano con pg_terminate_backend cada vez.
+let lastWatchdogRun = 0;
+export async function killStuckIdleTransactions() {
+  const now = Date.now();
+  // No más de una vez cada 5s -- no hace falta correrlo en cada request
+  // individual si ya corrió hace instantes.
+  if (now - lastWatchdogRun < 5_000) return;
+  lastWatchdogRun = now;
+  try {
+    const killed: any[] = await prisma.$queryRawUnsafe(`
+      select pg_terminate_backend(pid) as terminated, pid
+      from pg_stat_activity
+      where datname = current_database()
+        and state = 'idle in transaction'
+        and now() - state_change > interval '20 seconds'
+    `);
+    if (killed.length > 0) {
+      console.warn("[killStuckIdleTransactions] sesiones colgadas cortadas:", killed);
+    }
+  } catch (e) {
+    console.error("[killStuckIdleTransactions] error:", e);
+  }
 }

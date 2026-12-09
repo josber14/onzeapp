@@ -1,6 +1,22 @@
 
 /* ===== ONZE P2P BOT ===== */
 (function(){
+  // dic 2026, bug real confirmado en vivo: el usuario reportó que "Margen de
+  // ganancia (%)" se puso solo en un número absurdo (1041) "cuando actualicé"
+  // -- sin haber tocado nada. Causa real: al recargar la página, el propio
+  // NAVEGADOR restaura el valor que tenía cada <input> antes del refresh (es
+  // un comportamiento nativo de Chrome/Firefox, independiente del atributo
+  // "value" que el servidor manda en el HTML) y dispara un evento "input" al
+  // hacerlo. Nuestros campos de "Techo máximo"/"Margen de ganancia" escuchan
+  // ESE MISMO evento para recalcularse entre sí (botUpdateMarginFromCeiling)
+  // -- si el navegador restaura un valor viejo/distinto de golpe, dispara el
+  // cálculo cruzado con datos que todavía no terminaron de sincronizarse,
+  // produciendo un % sin sentido, SIN que el usuario haya escrito nada.
+  // Mientras esta bandera es true (primer ~1.5s tras cargar el script), esos
+  // recálculos automáticos se ignoran -- ningún humano puede hacer un click
+  // real tan rápido, así que no afecta el uso normal.
+  window.__p2pPanelJustLoaded = true;
+  setTimeout(function(){ window.__p2pPanelJustLoaded = false; }, 1500);
   let botSelectedExchange = "binance";
   // Cronómetros del ciclo en vivo, UNO POR CUENTA (label) -- Bybit/OKX
   // siempre corren bajo "ONZE" (cuenta única) mientras Binance puede correr
@@ -2069,6 +2085,7 @@ function addP2PBotStyles(){
   };
 
   window.botUpdateBuyCeilingFromCapacity = function(realId){
+    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source === 'manual'){ window.botUpdateCapacityPriceHint(realId, null); window.botBuyCeilingHint(realId); return; }
     var fiat = getAdFiat(realId);
@@ -2129,6 +2146,7 @@ function addP2PBotStyles(){
   // % implícito, nunca vuelve a tocar el techo (si lo hiciera, se arma un
   // loop infinito entre los dos campos).
   window.botUpdateMarginFromCeiling = function(realId){
+    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source !== 'capacity') return; // el % solo tiene sentido relativo a un Capacity
     var fiat = getAdFiat(realId);
@@ -2322,6 +2340,7 @@ function addP2PBotStyles(){
   // 400ms después del último click/tecla) para que una ráfaga de clicks
   // termine en UN solo request con el valor final, no varios superpuestos.
   window.botSafeSave = function(realId, el){
+    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
     if(!window.__botSafeSaveTimers) window.__botSafeSaveTimers = {};
     var timerKey = realId + "_" + el.id;
     if(window.__botSafeSaveTimers[timerKey]) clearTimeout(window.__botSafeSaveTimers[timerKey]);
@@ -2369,6 +2388,7 @@ function addP2PBotStyles(){
   // versión debounced (500ms) asegura que una ráfaga de clicks termine en
   // UN solo UPDATE real a esa fila, sin importar cuántos clicks hubo.
   window.botSaveAdCfgFieldDebounced = function(realId, field, value){
+    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
     if(!window.__botSaveFieldTimers) window.__botSaveFieldTimers = {};
     var key = realId + "_" + field;
     if(window.__botSaveFieldTimers[key]) clearTimeout(window.__botSaveFieldTimers[key]);
