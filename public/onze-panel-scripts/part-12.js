@@ -3620,11 +3620,26 @@
     const withdrawn = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[fiat] || 0);
     const total = getP2PInitialCapital(fiat) + accumulatedProfit + monthlyProfit - withdrawn;
 
-    if(capitalEl){
+    // Bug real confirmado en vivo (dic 2026): "Capital P2P" tiene UNA sola
+    // tarjeta/elemento compartido en el DOM (#p2pDashVolume), no una por
+    // moneda -- pero renderP2PDashboardFromBinance() llama
+    // loadP2PInitialCapitalFromServer('CLP') Y ('VES') juntas en cada sync
+    // (para tener ambas calientes en caché sin esperar), y cada una termina
+    // llamando acá, a esta misma función, con su propio `fiat`. Si la
+    // respuesta de VES llegaba mientras el usuario miraba CLP, esta función
+    // igual pintaba el total de VES (hoy en 0, la operativa recién arranca)
+    // encima de la tarjeta -- el número se veía "parpadear" a 0 y volver un
+    // instante después, cuando el próximo render de CLP lo corregía. El
+    // cálculo de arriba sigue haciéndose siempre (así el caché por moneda
+    // queda al día para cuando el usuario sí cambie de pestaña), pero solo
+    // se pinta en la tarjeta si `fiat` es la moneda realmente visible ahora.
+    const isVisibleFiat = fiat === String(window.botActivePair || "CLP").toUpperCase();
+
+    if(capitalEl && isVisibleFiat){
       capitalEl.textContent = `${p2pCapMoney(total, 2)} USDT`;
     }
 
-    if(subEl){
+    if(subEl && isVisibleFiat){
       const sign = monthlyProfit >= 0 ? "+" : "-";
       // Pedido explícito del usuario (ago 2026): la tarjeta resumen no
       // muestra "Acumulado" ni "Retirado" -- ambos siguen existiendo y
