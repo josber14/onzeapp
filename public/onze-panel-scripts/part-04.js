@@ -2013,7 +2013,7 @@ function addP2PBotStyles(){
     if(isNaN(ceiling) || ceiling <= 0){ hint.textContent = ""; return; }
     var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
     var real = ceiling * (1 - commPct / 100);
-    hint.textContent = "→ precio máximo real: $" + real.toFixed(2);
+    hint.textContent = "→ precio máximo real: $" + real.toFixed(priceDecimalsFor(getAdFiat(realId)));
     hint.style.color = "#34d399";
   };
 
@@ -2087,7 +2087,7 @@ function addP2PBotStyles(){
     var ref = await botAdGetRefPriceAndCommission(realId);
     if(ref.refPrice > 0){
       var price = ref.refPrice * (1 + (ref.commPct + storedPct) / 100);
-      input.value = price.toFixed(2);
+      input.value = price.toFixed(priceDecimalsFor(getAdFiat(realId)));
     }
     window.botAdUpdateSpreadHint(realId);
   };
@@ -2103,7 +2103,7 @@ function addP2PBotStyles(){
     var ref = await botAdGetRefPriceAndCommission(realId);
     if(!ref.refPrice || ref.refPrice <= 0){ hint.textContent = "Sin costo real detectado todavía"; hint.style.color = "#fbbf24"; return; }
     var spreadPct = ((price / ref.refPrice) - 1) * 100 - ref.commPct;
-    hint.textContent = "→ equivale a " + spreadPct.toFixed(2) + "% sobre tu costo real ($" + ref.refPrice.toFixed(2) + ")";
+    hint.textContent = "→ equivale a " + spreadPct.toFixed(2) + "% sobre tu costo real ($" + ref.refPrice.toFixed(priceDecimalsFor(getAdFiat(realId))) + ")";
     hint.style.color = spreadPct >= 0 ? "#34d399" : "#fb7185";
   };
 
@@ -2411,7 +2411,7 @@ function addP2PBotStyles(){
             var fetched = findActiveCapacityFrom(data.items, fiat);
           if(fetched){
             var fi = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
-            if(fi) { fi.value = Number(fetched.buyPrice).toFixed(2); botSaveAdCfgField(realId, 'botPriceFloorPct', fi.value); }
+            if(fi) { fi.value = Number(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)); botSaveAdCfgField(realId, 'botPriceFloorPct', fi.value); }
           } else {
             var fi2 = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
             if(fi2) { fi2.value = "0"; botSaveAdCfgField(realId, 'botPriceFloorPct', "0"); }
@@ -2427,7 +2427,7 @@ function addP2PBotStyles(){
     }
     var floorInp = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
     if(floorInp) {
-      floorInp.value = Number(active.buyPrice).toFixed(2);
+      floorInp.value = Number(active.buyPrice).toFixed(priceDecimalsFor(fiat));
       botSaveAdCfgField(realId, 'botPriceFloorPct', floorInp.value);
     }
     botRefreshAdPrices();
@@ -2458,10 +2458,11 @@ function addP2PBotStyles(){
       var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct").value);
       if(!commPct || isNaN(commPct)) commPct = parseFloat(document.getElementById("botExCommissionPct").value) || 0.14;
       var realCost = basePrice * (1 + commPct / 100);
+      var costDecimals = priceDecimalsFor(getAdFiat(realId));
       if(botSelectedExchange === 'binance'){
-        costEl.textContent = "COSTO REAL: $" + realCost.toFixed(2) + " (" + priceSource + " + " + commPct + "%)";
+        costEl.textContent = "COSTO REAL: $" + realCost.toFixed(costDecimals) + " (" + priceSource + " + " + commPct + "%)";
       }else{
-        costEl.textContent = "PRECIO: $" + basePrice.toFixed(2);
+        costEl.textContent = "PRECIO: $" + basePrice.toFixed(costDecimals);
       }
       costEl.style.display = '';
     }else{
@@ -2478,7 +2479,7 @@ function addP2PBotStyles(){
       if(!d?.ok || !Array.isArray(d.ads)) return;
       d.ads.forEach(function(a){
         var priceSpan = document.getElementById("botAdPrice_" + a.id);
-        if(priceSpan && a.price != null) priceSpan.textContent = a.price.toFixed(2);
+        if(priceSpan && a.price != null) priceSpan.textContent = Number(a.price).toFixed(priceDecimalsFor(a.fiat));
         var amountSpan = document.getElementById("botAdAmount_" + a.id);
         if(amountSpan && a.amount != null) amountSpan.textContent = fmtFlex(a.amount) + " " + (a.asset||'USDT');
         var limitsSpan = document.getElementById("botAdLimits_" + a.id);
@@ -3182,7 +3183,7 @@ function addP2PBotStyles(){
           priceSource = active.provider || active.country || "Capacity";
           // Show capacity price in the input field for reference
           const floorInput = document.getElementById("botExPriceFloorPct");
-          if(floorInput) floorInput.value = basePrice.toFixed(2);
+          if(floorInput) floorInput.value = basePrice.toFixed(priceDecimalsFor(window.botActivePair));
         }
       }
     }
@@ -3190,15 +3191,16 @@ function addP2PBotStyles(){
     if(basePrice !== null && !isNaN(basePrice)){
       card.style.display = "inline-flex";
       const exchange = botSelectedExchange || "binance";
+      const exCostDecimals = priceDecimalsFor(window.botActivePair);
       if(exchange === "binance"){
         const commissionPct = parseFloat(document.getElementById("botExCommissionPct")?.value || "0.14");
         const realCost = basePrice * (1 + commissionPct / 100);
         label.textContent = "COSTO REAL (con comisi\u00F3n)";
-        value.textContent = realCost.toFixed(2);
+        value.textContent = realCost.toFixed(exCostDecimals);
         provider.textContent = priceSource ? `${priceSource} + ${commissionPct}% comisi\u00F3n` : '';
       }else{
         label.textContent = "PRECIO MINIMO VENTA";
-        value.textContent = basePrice.toFixed(2);
+        value.textContent = basePrice.toFixed(exCostDecimals);
         provider.textContent = priceSource;
       }
     }else{
