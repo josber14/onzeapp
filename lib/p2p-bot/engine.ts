@@ -55,12 +55,12 @@ interface BinanceState {
   cachedMyAds: any[];
   adStates: Map<string, AdState>;
   // Motor de precio de anuncios de Compra (Parte 2, sep 2026, processBuyAds)
-  // -- cache DE COMPETIDORES DE COMPRA, separada de cachedCompetitors (que es
-  // de Venta) para no mezclar las dos direcciones de mercado.
-  lastBuyCompetitorFetch: number;
-  cachedBuyCompetitors: any[];
-  isFetchingBuy: boolean;
-  lastBuyCompetitorCount: number;
+  // -- cache de competidores de Compra POR MONEDA, separada de
+  // competitorCacheByFiat (que es de Venta) para no mezclar las dos
+  // direcciones de mercado. Antes era un único cache fijo en CLP (dic 2026,
+  // soporte VES: un anuncio de Compra en VES nunca se gestionaba porque este
+  // cache -- y el filtro de más abajo -- asumían CLP siempre).
+  buyCompetitorCacheByFiat: Record<string, CompetitorCacheEntry>;
 }
 const binanceStates = new Map<number, BinanceState>();
 
@@ -105,10 +105,7 @@ function getBinanceState(tenantId: number): BinanceState {
       competitorCacheByFiat: {},
       cachedMyAds: [],
       adStates: new Map(),
-      lastBuyCompetitorFetch: 0,
-      cachedBuyCompetitors: [],
-      isFetchingBuy: false,
-      lastBuyCompetitorCount: 0,
+      buyCompetitorCacheByFiat: {},
     };
     binanceStates.set(tenantId, s);
   }
@@ -120,6 +117,15 @@ function getCompetitorCache(bs: BinanceState, fiat: string): CompetitorCacheEntr
   if (!c) {
     c = { lastFetch: 0, cached: [], isFetching: false, lastCount: 0 };
     bs.competitorCacheByFiat[fiat] = c;
+  }
+  return c;
+}
+
+function getBuyCompetitorCache(bs: BinanceState, fiat: string): CompetitorCacheEntry {
+  let c = bs.buyCompetitorCacheByFiat[fiat];
+  if (!c) {
+    c = { lastFetch: 0, cached: [], isFetching: false, lastCount: 0 };
+    bs.buyCompetitorCacheByFiat[fiat] = c;
   }
   return c;
 }
@@ -1889,8 +1895,13 @@ async function processBuyAds(
   log: (level: string, exchange: string | null, message: string, details?: any) => Promise<void>,
   actions: BotAction[]
 ): Promise<void> {
+  // Pedido explícito del usuario (dic 2026, soporte VES): este filtro exigía
+  // currencyId==="CLP", así que un anuncio de Compra en VES nunca entraba
+  // acá -- quedaba completamente sin gestionar. Ahora acepta cualquier
+  // moneda; el fetch de competidores de más abajo usa la moneda real de
+  // cada anuncio (cache por fiat, ver buyCompetitorCacheByFiat).
   const ourBuyAds = myAds.filter(
-    (a: any) => a.side === 0 && a.tokenId === "USDT" && a.currencyId === "CLP"
+    (a: any) => a.side === 0 && a.tokenId === "USDT"
   );
   let managedBuyAds = managedAds.filter(
     (ma: any) => ma.adId && ourBuyAds.some((a: any) => String(a.id) === String(ma.adId))
@@ -1945,34 +1956,43 @@ async function processBuyAds(
     }
   }
 
-  // ── Competidores de Compra (cache propia, separada de la de Venta) ──
-  // Mismo quirk de Binance ya documentado: tradeType invertido -- pedir
-  // "SELL" es lo que trae los anuncios de COMPRA reales de otros usuarios
-  // (confirmado en vivo antes de escribir este código).
+  // ── Competidores de Compra (cache propia POR MONEDA, separada de la de
+  // Venta) ── Mismo quirk de Binance ya documentado: tradeType invertido --
+  // pedir "SELL" es lo que trae los anuncios de COMPRA reales de otros
+  // usuarios (confirmado en vivo antes de escribir este código). Pedido
+  // explícito del usuario (dic 2026, soporte VES): antes este fetch era
+  // fijo en CLP -- ahora se pide un fetch por cada moneda que de verdad
+  // tenga al menos un anuncio de Compra gestionado este ciclo, igual que ya
+  // se hace para Venta.
   const now = Date.now();
-  if (now - bs.lastBuyCompetitorFetch > 300 && !bs.isFetchingBuy) {
-    bs.isFetchingBuy = true;
-    try {
-      const [page1, page2] = await Promise.all([
-        client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 1, payTypes: [] }),
-        client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 2, payTypes: [] }),
-      ]);
-      const allRaw = [...(page1?.data ?? []), ...(page2?.data ?? [])];
-      await log("debug", "binance", `Fetch Compra: ${allRaw.length} competidores`);
-      if (allRaw.length > 0 || bs.cachedBuyCompetitors.length === 0) {
-        bs.cachedBuyCompetitors = allRaw.map(normalizeBinanceAd);
-      } else {
-        await log("warn", "binance", `API Compra devolvió 0 competidores, preservando cache anterior (${bs.cachedBuyCompetitors.length} items)`);
+  const neededBuyFiats = new Set(
+    managedBuyAds.map((ma: any) => String(ma.fiat || "CLP").toUpperCase())
+  );
+  for (const fiat of neededBuyFiats) {
+    const cc = getBuyCompetitorCache(bs, fiat);
+    if (now - cc.lastFetch > 300 && !cc.isFetching) {
+      cc.isFetching = true;
+      try {
+        const [page1, page2] = await Promise.all([
+          client.getOnlineAds({ asset: "USDT", fiat, tradeType: "SELL", rows: 20, page: 1, payTypes: [] }),
+          client.getOnlineAds({ asset: "USDT", fiat, tradeType: "SELL", rows: 20, page: 2, payTypes: [] }),
+        ]);
+        const allRaw = [...(page1?.data ?? []), ...(page2?.data ?? [])];
+        await log("debug", "binance", `Fetch Compra (${fiat}): ${allRaw.length} competidores`);
+        if (allRaw.length > 0 || cc.cached.length === 0) {
+          cc.cached = allRaw.map(normalizeBinanceAd);
+        } else {
+          await log("warn", "binance", `API Compra (${fiat}) devolvió 0 competidores, preservando cache anterior (${cc.cached.length} items)`);
+        }
+        cc.lastFetch = Date.now();
+        cc.lastCount = cc.cached.length;
+      } catch (e: any) {
+        await log("warn", "binance", `Fetch competidores Compra (${fiat}): ${e.message}`);
+      } finally {
+        cc.isFetching = false;
       }
-      bs.lastBuyCompetitorFetch = Date.now();
-      bs.lastBuyCompetitorCount = bs.cachedBuyCompetitors.length;
-    } catch (e: any) {
-      await log("warn", "binance", `Fetch competidores Compra: ${e.message}`);
-    } finally {
-      bs.isFetchingBuy = false;
     }
   }
-  const rawBuyCompetitors = bs.cachedBuyCompetitors;
 
   const ownBuyAdPrices = new Map<string, number>();
   for (const ma of managedBuyAds) {
@@ -1989,6 +2009,8 @@ async function processBuyAds(
     }
     const currentPrice = Number(ourBuyAd.price);
     const as = getAdState(bs, adId);
+    const adFiat = String(managedAd.fiat || "CLP").toUpperCase();
+    const rawBuyCompetitors = getBuyCompetitorCache(bs, adFiat).cached;
 
     const adTop1Diff = managedAd.botTop1Diff != null ? Number(managedAd.botTop1Diff) : exchangeTop1Diff;
     const adCommissionPct = managedAd.botCommissionPct != null ? Number(managedAd.botCommissionPct) : exchangeCommissionPct;
@@ -2037,8 +2059,8 @@ async function processBuyAds(
         if (payTypes.length > 0) {
           try {
             const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
             ]);
             const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
             competitors = combined.map(normalizeBinanceAd);
@@ -2054,8 +2076,8 @@ async function processBuyAds(
       } else if (adTransAmount) {
         try {
           const [page1, page2] = await Promise.all([
-            client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 1, payTypes: [], transAmount: adTransAmount }),
-            client.getOnlineAds({ asset: "USDT", fiat: "CLP", tradeType: "SELL", rows: 20, page: 2, payTypes: [], transAmount: adTransAmount }),
+            client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 1, payTypes: [], transAmount: adTransAmount }),
+            client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 2, payTypes: [], transAmount: adTransAmount }),
           ]);
           const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
           competitors = combined.map(normalizeBinanceAd);
