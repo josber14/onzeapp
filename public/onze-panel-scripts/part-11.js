@@ -151,6 +151,20 @@
   window.__p2pManualPage = 1;
   const __p2pManualPageSize = 10;
 
+  // VES (dic 2026), pedido explícito del usuario: "Ventas Binance" para VES
+  // tiene que poder mostrar compra Y venta, cada una con su propio botón
+  // (CLP no tiene este selector -- solo vende, sigue igual que siempre).
+  window.__p2pVentasVesDirection = 'SELL'; // 'SELL' | 'BUY'
+  window.setP2PVentasVesDirection = function setP2PVentasVesDirection(direction){
+    window.__p2pVentasVesDirection = direction;
+    const sellBtn = document.getElementById('p2pVentasVesBtnSell');
+    const buyBtn = document.getElementById('p2pVentasVesBtnBuy');
+    if(sellBtn) sellBtn.classList.toggle('active', direction === 'SELL');
+    if(buyBtn) buyBtn.classList.toggle('active', direction === 'BUY');
+    window.__p2pBinancePage = 1;
+    if(typeof renderP2PDashboardFromBinance === 'function') renderP2PDashboardFromBinance();
+  };
+
   window.renderP2PDashboardFromBinance = function renderP2PDashboardFromBinance(){
     const orders = loadP2PBinanceOrders();
 
@@ -163,14 +177,21 @@
     // misma moneda activa que el resto del panel.
     const activeFiat = String(window.botActivePair || "CLP").toUpperCase();
 
-    // En la lógica real de ONZE P2P, Binance se usa SOLO para ventas.
-    // Las compras/capacity vienen de proveedor externo y se registrarán en otro módulo.
+    // VES (dic 2026): este selector solo existe para VES -- ONZE compra Y
+    // vende por el mismo Binance. CLP solo vende (En la lógica real de
+    // ONZE/ZINPLE en CLP, Binance se usa SOLO para ventas; las
+    // compras/capacity vienen de proveedor externo), así que siempre pide
+    // "SELL" ahí, exactamente como siempre.
+    const vesDirectionEl = document.getElementById('p2pVentasVesDirection');
+    if(vesDirectionEl) vesDirectionEl.style.display = activeFiat === "VES" ? "flex" : "none";
+    const wantedType = activeFiat === "VES" ? String(window.__p2pVentasVesDirection || "SELL") : "SELL";
+
     const completedSales = orders.filter(o => {
       const status = String(o.orderStatus || "").toUpperCase();
       const type = String(o.tradeType || "").toUpperCase();
       const fiat = String(o.fiat || "").toUpperCase();
       const isManual = o._manual || String(o.orderNumber || '').startsWith('manual_');
-      return status === "COMPLETED" && type === "SELL" && fiat === activeFiat && (showManual ? isManual : !isManual);
+      return status === "COMPLETED" && type === wantedType && fiat === activeFiat && (showManual ? isManual : !isManual);
     });
 
     const totalUsdtSold = completedSales.reduce((sum, o) => sum + Number(o.amount || 0), 0);
@@ -206,7 +227,9 @@
       if(!completedSales.length){
         historyEmpty.innerHTML = showManual
           ? '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="color:#8aa0ba;">Sin ventas manuales registradas.</span><button class="btn secondary" style="padding:6px 14px;font-size:13px;" onclick="window.__p2pSalesView=\'binance\';renderP2PDashboardFromBinance();">← Volver a Ventas Binance</button></div>'
-          : "Sin ventas Binance sincronizadas todavía.";
+          : (activeFiat === "VES"
+              ? `Sin ${wantedType === "BUY" ? "compras" : "ventas"} Binance sincronizadas todavía.`
+              : "Sin ventas Binance sincronizadas todavía.");
       }else{
         const pageSize = showManual ? __p2pManualPageSize : __p2pBinancePageSize;
         const pageKey = showManual ? '__p2pManualPage' : '__p2pBinancePage';

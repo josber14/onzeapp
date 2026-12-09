@@ -36,14 +36,23 @@ export async function GET(req: NextRequest) {
 
     const tenantId = session.tenantId;
     const label = req.nextUrl.searchParams.get("label") || "ONZE";
+    // Soporte Venezuela (dic 2026), pedido explícito del usuario ("solo
+    // VES, no tocar nada de CLP"): sin este parámetro (o con fiat=CLP, el
+    // comportamiento de siempre) esta ruta sigue devolviendo EXACTAMENTE lo
+    // mismo que antes -- CLP, solo ventas. Con fiat=VES, además de ventas
+    // devuelve las compras completadas (el anuncio BUY de ONZE recomprando
+    // USDT con los VES recibidos), para que el panel pueda mostrar ambas
+    // con su propio botón ("Compra"/"Venta") en vez de solo ventas.
+    const fiat = req.nextUrl.searchParams.get("fiat") || "CLP";
+    const tradeTypes = fiat === "VES" ? ["SELL", "BUY"] : ["SELL"];
 
     const rows = await prisma.p2PBotOrder.findMany({
       where: {
         tenantId,
         label,
         exchange: "binance",
-        tradeType: "SELL",
-        fiat: "CLP",
+        tradeType: { in: tradeTypes },
+        fiat,
         status: "COMPLETED",
       },
       orderBy: { executedAt: "desc" },

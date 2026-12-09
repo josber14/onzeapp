@@ -240,6 +240,14 @@
                 <button type="button" id="p2pVentasTabBybit" class="p2p-resumen-tab" onclick="window.setP2PVentasExchange('bybit')">Ventas Bybit</button>
                 <button type="button" id="p2pVentasTabOkx" class="p2p-resumen-tab" onclick="window.setP2PVentasExchange('okx')">Ventas OKX</button>
               </div>
+              <!-- VES (dic 2026): ONZE compra y vende por el mismo Binance -- este
+                   selector solo se muestra con VES activo (ver botSetActivePair en
+                   part-04.js, que alterna display:flex/none acá). Con CLP queda
+                   oculto, sin ningún cambio de comportamiento para esa moneda. -->
+              <div id="p2pVentasVesDirection" style="display:none;gap:6px;">
+                <button type="button" id="p2pVentasVesBtnSell" class="p2p-resumen-tab active" onclick="window.setP2PVentasVesDirection('SELL')">Venta</button>
+                <button type="button" id="p2pVentasVesBtnBuy" class="p2p-resumen-tab" onclick="window.setP2PVentasVesDirection('BUY')">Compra</button>
+              </div>
               <div id="p2pVentasBinanceControls" style="margin-left:auto;display:flex;gap:6px;align-items:center;">
                 <button id="btn-sync-binance-sales" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;" title="Sincronizar Binance P2P">🔄</button>
                 <button id="btn-manual-sale" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.25);color:#fbbf24;">✚ manual</button>

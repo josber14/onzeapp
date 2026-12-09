@@ -5608,8 +5608,17 @@
   }
 
   function syncAllLabelsBinanceSalesForCapacity(){
-    return Promise.all(["ONZE", "ZINPLE"].map(lbl =>
-      fetch('/api/binance/p2p-history?label=' + encodeURIComponent(lbl))
+    // VES (dic 2026): se agrega ONZE+VES como su propio pedido (ZINPLE
+    // nunca tiene VES real de este negocio) -- sin esto, "Ventas Binance"
+    // y el resto de la pestaña de Capacity nunca verían ni las ventas ni
+    // las compras VES, aunque ya estén guardadas en el servidor.
+    const requests = [
+      { label: "ONZE", fiat: "CLP" },
+      { label: "ONZE", fiat: "VES" },
+      { label: "ZINPLE", fiat: "CLP" },
+    ];
+    return Promise.all(requests.map(({ label: lbl, fiat }) =>
+      fetch('/api/binance/p2p-history?label=' + encodeURIComponent(lbl) + '&fiat=' + encodeURIComponent(fiat))
         .then(res => res.json())
         .then(data => {
           if(data.ok && data.orders && data.orders.length){
@@ -5799,7 +5808,11 @@
     if(btn){ btn.disabled = true; btn.textContent = 'Sincronizando...'; }
 
     var lblParam = (typeof botActiveLabel !== 'undefined' && botActiveLabel) ? '?label=' + encodeURIComponent(botActiveLabel) : '';
-    fetch('/api/binance/p2p-history' + lblParam)
+    // VES (dic 2026): manda la moneda activa para que el servidor también
+    // devuelva las compras (ver app/api/binance/p2p-history/route.ts) --
+    // sin esto, CLP sigue exactamente igual (default "CLP", solo ventas).
+    var fiatParam = (lblParam ? '&' : '?') + 'fiat=' + encodeURIComponent(window.botActivePair || 'CLP');
+    fetch('/api/binance/p2p-history' + lblParam + fiatParam)
       .then(res => res.json())
       .then(data => {
         if(data.ok && data.orders){
