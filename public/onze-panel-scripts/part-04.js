@@ -1943,7 +1943,7 @@ function addP2PBotStyles(){
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${buyCeilingStep}" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botBuyCeilingHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${buyCeilingStep}" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botBuyCeilingHint('${realId}');window.botSafeSave('${realId}',this);window.botUpdateMarginFromCeiling('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
@@ -2078,6 +2078,31 @@ function addP2PBotStyles(){
       botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
     }
     window.botBuyCeilingHint(realId);
+  };
+
+  // dic 2026, pedido explícito del usuario: "ambos deben estar conectados"
+  // -- si en vez de escribir el % directo el usuario ajusta el "Techo
+  // máximo" a mano (+/- buscando un punto más preciso), el "Margen de
+  // ganancia (%)" tiene que reflejar ese cambio, en el sentido que sea
+  // (subiendo o bajando). Va en sentido CONTRARIO a
+  // botUpdateBuyCeilingFromCapacity -- esta solo LEE el techo y escribe el
+  // % implícito, nunca vuelve a tocar el techo (si lo hiciera, se arma un
+  // loop infinito entre los dos campos).
+  window.botUpdateMarginFromCeiling = function(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source !== 'capacity') return; // el % solo tiene sentido relativo a un Capacity
+    var fiat = getAdFiat(realId);
+    var cache = window.__p2pCapacityCache;
+    var active = (cache && Array.isArray(cache)) ? findActiveCapacityFrom(cache, fiat) : null;
+    if(!active || !active.buyPrice) return;
+    var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+    var marginInp = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
+    if(!ceilingInp || !marginInp) return;
+    var ceiling = parseFloat(ceilingInp.value);
+    if(isNaN(ceiling)) return;
+    var marginPct = (1 - ceiling / Number(active.buyPrice)) * 100;
+    marginInp.value = marginPct.toFixed(priceDecimalsFor(fiat));
+    botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
   };
 
   // Hint del "Techo máximo" de un anuncio de Compra -- espejo simple del
@@ -2239,17 +2264,37 @@ function addP2PBotStyles(){
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
 
+  // dic 2026, reportado por el usuario: clickear +/- varias veces seguidas
+  // (buscando un punto más preciso en el Techo máximo) disparaba un PUT por
+  // cada click, sin ninguna espera -- varios requests en vuelo a la vez
+  // podían pisarse entre sí (uno viejo respondiendo DESPUÉS de uno nuevo) y
+  // dejar el borde en rojo aunque el último valor sí se hubiera guardado
+  // bien. Se agrega un debounce de 400ms por campo (solo se manda el PUT
+  // 400ms después del último click/tecla) para que una ráfaga de clicks
+  // termine en UN solo request con el valor final, no varios superpuestos.
   window.botSafeSave = function(realId, el){
-    var val = el.value;
-    var saveVal;
-    if(val === '' || isNaN(Number(val))) {
-      saveVal = null; // clear per-ad override → usa exchange config
-    } else {
-      saveVal = Number(val);
-    }
-    var container = document.querySelector('[data-ad-real-id="' + realId + '"]');
-    var adId = container ? container.getAttribute('data-ad-adid') : '';
-    fetch('/api/p2p/bot/ads',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({exchange:window.botSelectedExchange||'Binance',id:realId,adId:adId||'',botSafeMarginPct:saveVal,label:window.botActiveLabel||'ONZE'})}).then(function(r){el.style.outline=r.ok?'2px solid #22c55e':'2px solid #fb7185';setTimeout(function(){el.style.outline=''},800)}).catch(function(){el.style.outline='2px solid #fb7185';setTimeout(function(){el.style.outline=''},800)});
+    if(!window.__botSafeSaveTimers) window.__botSafeSaveTimers = {};
+    var timerKey = realId + "_" + el.id;
+    if(window.__botSafeSaveTimers[timerKey]) clearTimeout(window.__botSafeSaveTimers[timerKey]);
+    window.__botSafeSaveTimers[timerKey] = setTimeout(function(){
+      var val = el.value;
+      var saveVal;
+      if(val === '' || isNaN(Number(val))) {
+        saveVal = null; // clear per-ad override → usa exchange config
+      } else {
+        saveVal = Number(val);
+      }
+      var container = document.querySelector('[data-ad-real-id="' + realId + '"]');
+      var adId = container ? container.getAttribute('data-ad-adid') : '';
+      fetch('/api/p2p/bot/ads',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({exchange:window.botSelectedExchange||'Binance',id:realId,adId:adId||'',botSafeMarginPct:saveVal,label:window.botActiveLabel||'ONZE'})})
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok && d?.ok !== false, data: d }; }); })
+        .then(function(res){
+          el.style.outline = res.ok ? '2px solid #22c55e' : '2px solid #fb7185';
+          if(!res.ok) console.error('[botSafeSave] fallo al guardar', timerKey, res.data);
+          setTimeout(function(){ el.style.outline=''; }, 800);
+        })
+        .catch(function(e){ el.style.outline='2px solid #fb7185'; console.error('[botSafeSave] error de red', timerKey, e); setTimeout(function(){ el.style.outline=''; }, 800); });
+    }, 400);
   };
   window.botSafeFieldFlash = function(el){ el.style.outline='2px solid #22c55e'; setTimeout(function(){ el.style.outline=''; }, 800); };
   // Formato con puntos de miles mientras se escribe (ej. "100.000") -- pedido
