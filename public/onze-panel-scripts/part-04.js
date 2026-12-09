@@ -4940,7 +4940,6 @@ function addP2PBotStyles(){
       // cuenta deseas transferir?" sin poder listar ninguna opción. Para
       // Bybit se fuerza "ZINPLE" siempre, sin importar qué botón ONZE/ZINPLE
       // esté marcado en ese momento.
-      const acctLabel = botSelectedExchange === "bybit" ? "ZINPLE" : (botActiveLabel || "ONZE");
       // Separación CLP/VES (dic 2026, pedido explícito del usuario): antes
       // esta lista solo filtraba por exchange+label, así que una cuenta
       // venezolana (Mercantil, Banesco, etc.) se iba a mezclar en la misma
@@ -4948,6 +4947,15 @@ function addP2PBotStyles(){
       // respeta el mismo interruptor CLP/VES (window.botActivePair) que ya
       // usan Anuncios y Ciclo de Ventas.
       const acctFiat = window.botActivePair || "CLP";
+      // Bug real confirmado en vivo (dic 2026, mismo patrón que Bybit más
+      // arriba): VES SIEMPRE opera bajo label "ONZE" (ver ves-kyc-chat.ts,
+      // que directamente ignora cualquier label que no sea "ONZE") -- no es
+      // una elección real como sí lo es CLP entre ONZE/ZINPLE. La única
+      // cuenta VES guardada (Mercantil) había quedado como "ZINPLE" por
+      // error (se agregó con ese botón activo) y el chat automático de VES
+      // nunca la encontraba. Se fuerza "ONZE" para VES, igual que se fuerza
+      // "ZINPLE" para Bybit.
+      const acctLabel = botSelectedExchange === "bybit" ? "ZINPLE" : (acctFiat === "VES" ? "ONZE" : (botActiveLabel || "ONZE"));
       const hintEl = document.getElementById("botPanelAccountsLabelHint");
       if(hintEl) hintEl.textContent = acctLabel;
       const fiatHintEl = document.getElementById("botPanelAccountsFiatHint");
@@ -5005,18 +5013,19 @@ function addP2PBotStyles(){
       return;
     }
 
-    // label = ONZE/ZINPLE (misma cuenta activa que el resto del panel), no el
-    // nombre del banco — así el chatbot solo ofrece las cuentas de la cuenta
-    // que realmente está corriendo esa orden. Bybit es cuenta única y
-    // siempre corre como "ZINPLE" (ver mismo comentario en loadPanelAccounts
-    // más arriba) -- se fuerza acá también para que una cuenta nueva nunca
-    // se guarde bajo el label equivocado.
-    const label = botSelectedExchange === "bybit" ? "ZINPLE" : (botActiveLabel || "ONZE");
     // fiat: se guarda la moneda activa (CLP/VES) al crear -- igual que
     // P2PCapacity.fiat, no cambia después de creada (dic 2026, separación
     // de cuentas CLP/VES pedida por el usuario). Al editar una cuenta
     // existente, el id ya manda y el endpoint no toca este campo.
     const fiat = window.botActivePair || "CLP";
+    // label = ONZE/ZINPLE (misma cuenta activa que el resto del panel), no el
+    // nombre del banco — así el chatbot solo ofrece las cuentas de la cuenta
+    // que realmente está corriendo esa orden. Bybit es cuenta única y
+    // siempre corre como "ZINPLE", y VES siempre corre como "ONZE" (ver
+    // mismo comentario en loadPanelAccounts más arriba) -- se fuerza acá
+    // también para que una cuenta nueva nunca se guarde bajo el label
+    // equivocado.
+    const label = botSelectedExchange === "bybit" ? "ZINPLE" : (fiat === "VES" ? "ONZE" : (botActiveLabel || "ONZE"));
     const accountInfo = { bank, holder, rut, accountType, accountNumber, email };
 
     const body = {

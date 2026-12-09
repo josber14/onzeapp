@@ -829,6 +829,55 @@
 
     const enriched = capacities.map(item => {
       const price = Number(item.buyPrice || 0);
+
+      // VES (dic 2026, pedido explícito del usuario -- "no toque
+      // absolutamente nada de lo que capacity CLP, solo VES"): un capacity
+      // VES SIEMPRE se financia con su PROPIA venta (ver createVesAutoCapacity
+      // en engine.ts, selfFundedCapacity=true) -- nunca lo "consume" otra
+      // venta, así que usedUsdt/clpReceived calculados arriba (del reparto de
+      // VENTAS) van a dar SIEMPRE 0 para VES. Lo que sí lo consume son las
+      // COMPRAS (ONZE recomprando USDT con esos mismos VES) -- ese cálculo lo
+      // hace el servidor (ver /api/p2p/capacity, lib/p2p-ves-buy-fifo.ts) y
+      // llega pegado en el propio item como vesPaid/vesBoughtUsdt/etc. Si está
+      // presente, se usa ACÁ en vez del cálculo normal de abajo (que para VES
+      // no tendría ningún sentido, ya que no hay ventas que lo consuman).
+      if(fiat === "VES" && item.vesPaid !== undefined && item.status !== "finished"){
+        const capTotalClp = Number(item.totalCost || item.capacityClp || 0);
+        const capTotalUsdt = Number(item.usdtAmount || 0);
+        const vesPaid = Number(item.vesPaid || 0);
+        const vesBoughtUsdt = Number(item.vesBoughtUsdt || 0);
+        const vesCommissionUsdt = Number(item.vesBuyCommissionUsdt || 0);
+        const vesRemaining = Number(item.vesRemaining ?? Math.max(capTotalClp - vesPaid, 0));
+        const vesRemainingUsdtTarget = Number(item.vesRemainingUsdtTarget ?? Math.max(capTotalUsdt - vesBoughtUsdt, 0));
+        const vesProfit = Number(item.vesProfit ?? vesRemaining);
+
+        totalCapacityUsdt += capTotalUsdt;
+        totalCapacityCostClp += capTotalClp;
+        smartReceivedUsdt += vesBoughtUsdt;
+        smartRemainingUsdt += vesRemainingUsdtTarget;
+        smartCoveredClp += vesPaid;
+        usedCostClp += vesBoughtUsdt * price;
+        allocatedClpReceived += vesPaid;
+        allocatedCommissionUsdt += vesCommissionUsdt;
+        allocatedCommissionClp += vesCommissionUsdt * price;
+
+        return {
+          ...item,
+          usedCost: vesBoughtUsdt * price,
+          usedUsdt: vesBoughtUsdt,
+          clpReceived: vesPaid,
+          commissionUsdt: vesCommissionUsdt,
+          commissionClp: vesCommissionUsdt * price,
+          remainingUsdt: vesRemainingUsdtTarget,
+          pendingClp: vesRemaining,
+          profitClp: vesProfit,
+          profitUsdt: price > 0 ? vesProfit / price : 0,
+          avgSellPriceCap: price,
+          commissionPct: vesBoughtUsdt > 0 ? (vesCommissionUsdt / vesBoughtUsdt) * 100 : 0,
+          profitPct: vesPaid > 0 ? (vesProfit / vesPaid) * 100 : 0,
+        };
+      }
+
       // paidClp se registra al crear el capacity. manualPaymentsClp se
       // registra al completar saldo parcial (pago directo al proveedor,
       // fuera de Binance). Pedido explícito del usuario (ago 2026): ya NO
@@ -3201,7 +3250,7 @@
                     </div>
 
                     <div style="color:#a8b3c7;font-weight:900;font-size:15px;line-height:1.25;">
-                      USDT a recibir: <span style="color:#34d399;font-size:15px;font-weight:950;">${p2pCapMoney(Number(item.clpReceived || 0) / Number(item.buyPrice || 1), 2)}</span>
+                      ${fiat === "VES" ? "USDT comprado" : "USDT a recibir"}: <span style="color:#34d399;font-size:15px;font-weight:950;">${p2pCapMoney(Number(item.clpReceived || 0) / Number(item.buyPrice || 1), 2)}</span>
                     </div>
                   </div>
                 </div>
@@ -3209,7 +3258,7 @@
 
               <div class="p2p-capacity-mini-grid">
                 <div class="p2p-capacity-mini">
-                  <span>Usado ventas</span>
+                  <span>${fiat === "VES" ? "Usado compras" : "Usado ventas"}</span>
                   <strong>${p2pCapMoney(item.usedUsdt, 2)} USDT</strong>
                 </div>
                 <div class="p2p-capacity-mini">
@@ -3218,7 +3267,7 @@
                   <div class="p2p-capacity-meta" style="margin-top:4px;">${p2pCapMoney(item.pendingClp, 0)} ${fiat}</div>
                 </div>
                 <div class="p2p-capacity-mini">
-                  <span>${fiat} recibido</span>
+                  <span>${fiat} ${fiat === "VES" ? "pagado" : "recibido"}</span>
                   <strong>${p2pCapMoney(item.clpReceived, 0)} ${fiat}</strong>
                 </div>
                 <div class="p2p-capacity-mini">
@@ -3230,11 +3279,17 @@
                   <strong>${p2pCapMoney(item.commissionUsdt, 2)} USDT</strong>
                 </div>
                 <div class="p2p-capacity-mini">
-                  <span>Mín. venta</span>
+                  <span>${fiat === "VES" ? "Mín. compra" : "Mín. venta"}</span>
                   <strong style="color:#facc15;">${(()=>{
                     const bp = Number(item.buyPrice || 0);
                     const pct = 0.0014;
-                    return p2pCapMoney(1 - pct > 0 ? bp / (1 - pct) : bp, window.priceDecimalsFor ? window.priceDecimalsFor(fiat) : 2);
+                    // VES (dic 2026, pedido explícito del usuario): este
+                    // capacity es de COMPRA, no de venta -- el margen de
+                    // seguridad tiene que ir hacia ABAJO de la tasa (no pagar
+                    // más de cierto precio), no hacia arriba como en una venta
+                    // (no vender más barato de cierto precio).
+                    const safe = fiat === "VES" ? bp * (1 - pct) : (1 - pct > 0 ? bp / (1 - pct) : bp);
+                    return p2pCapMoney(safe, window.priceDecimalsFor ? window.priceDecimalsFor(fiat) : 2);
                   })()} ${fiat}</strong>
                 </div>
                 ${

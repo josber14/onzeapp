@@ -917,8 +917,19 @@ async function syncBinanceOrdersOnly(
   // cada ciclo de precio, que corre cada pocos segundos).
   let shouldTriggerCapacityEngine = false;
   try {
-    const ordersRes = await client.getOrders({ page: 1, rows: 30 });
-    const binanceOrders = ordersRes?.data ?? [];
+    // Soporte Venezuela (dic 2026), pedido explícito del usuario ("solo VES,
+    // no tocar nada de CLP"): este fetch SIEMPRE pidió únicamente ventas
+    // (tradeType default "SELL" en getOrders) -- cualquier orden de COMPRA
+    // (ej. el anuncio BUY de ONZE recomprando USDT con los VES recibidos)
+    // nunca se guardaba en P2PBotOrder, sin importar el label. Para no
+    // arriesgar el flujo de ZINPLE/CLP (que no usa este mecanismo), el
+    // pedido extra de compras se agrega SOLO para label="ONZE" -- ZINPLE
+    // sigue pidiendo exactamente lo mismo que antes, sin ningún cambio.
+    const [sellRes, buyRes] = await Promise.all([
+      client.getOrders({ page: 1, rows: 30 }),
+      label === "ONZE" ? client.getOrders({ page: 1, rows: 30, tradeType: "BUY" }) : Promise.resolve(null),
+    ]);
+    const binanceOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
     for (const o of binanceOrders) {
       const orderId = o.orderNumber ?? o.orderNo ?? o.id;
       const newStatus = String(o.orderStatus ?? o.status ?? "unknown");

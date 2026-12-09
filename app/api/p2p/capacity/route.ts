@@ -4,6 +4,7 @@ import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { computeFreshCapacityFifoResult, claimCapacityEngineLock, releaseCapacityEngineLock } from "@/lib/p2p-capacity-engine";
 import type { FifoCapacityResult } from "@/lib/p2p-capacity-fifo";
+import { computeVesBuyFifo } from "@/lib/p2p-ves-buy-fifo";
 
 export const dynamic = "force-dynamic";
 
@@ -177,6 +178,47 @@ export async function GET(req: NextRequest) {
       select: { p2pCapacityServerAuthority: true, p2pResetCutoff: true },
     }),
   ]);
+  // Consumo de capacity por COMPRAS, SOLO para VES (dic 2026, pedido
+  // explícito del usuario: "no toque absolutamente nada de lo que capacity
+  // CLP. solo vas a trabajar en lo que es VES"). Ver lib/p2p-ves-buy-fifo.ts
+  // -- motor completamente separado del de CLP (lib/p2p-capacity-engine.ts /
+  // p2p-capacity-fifo.ts), nunca se toca ni se reusa ese código. Si
+  // fiatFilter no es "VES" (el caso de CLP), este bloque ni siquiera corre.
+  let vesBuyConsumption: Map<string, ReturnType<typeof computeVesBuyFifo>["capacities"][number]> | null = null;
+  if (fiatFilter === "VES") {
+    const vesBuyOrders = await prisma.p2PBotOrder.findMany({
+      where: {
+        tenantId: session.tenantId,
+        exchange: "binance",
+        label: "ONZE",
+        fiat: "VES",
+        tradeType: "BUY",
+        status: "COMPLETED",
+      },
+      select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
+    });
+    const fifo = computeVesBuyFifo(
+      items.map((it) => ({
+        id: it.id,
+        capacityClp: Number(it.capacityClp),
+        buyPrice: Number(it.buyPrice),
+        usdtAmount: Number(it.usdtAmount),
+        date: it.date,
+        createdAt: it.createdAt,
+        status: it.status,
+      })),
+      vesBuyOrders.map((o) => ({
+        orderNumber: o.orderNumber,
+        amount: Number(o.amount),
+        totalPrice: Number(o.totalPrice),
+        unitPrice: Number(o.unitPrice),
+        commission: Number(o.commission),
+        executedAt: o.executedAt,
+      }))
+    );
+    vesBuyConsumption = new Map(fifo.capacities.map((c) => [c.id, c]));
+  }
+
   const currentMonthKey = chileMonthKey(new Date());
   const normalized = items.map((it: any) => {
     const rawParts: RawSalePart[] = Array.isArray(it.finalSaleParts) ? it.finalSaleParts : [];
@@ -221,6 +263,25 @@ export async function GET(req: NextRequest) {
       // volteado a "finished".
       livePendingClp: it.livePendingClp !== null ? Number(it.livePendingClp) : null,
       createdAt: it.createdAt.toISOString(),
+      // Solo presente cuando fiat === "VES" -- ver bloque vesBuyConsumption
+      // arriba. El panel lo usa para mostrar "VES pagado"/"Restante"/
+      // "Ganancia" reales en vez de los campos de venta (siempre en 0 para
+      // VES, ya que las ventas VES siempre financian su PROPIO capacity
+      // nuevo en vez de consumir uno existente -- ver AGENTS.md).
+      ...(vesBuyConsumption && it.status !== "finished"
+        ? (() => {
+            const c = vesBuyConsumption!.get(it.id);
+            if (!c) return {};
+            return {
+              vesPaid: c.paidVes,
+              vesBoughtUsdt: c.boughtUsdt,
+              vesBuyCommissionUsdt: c.commissionUsdt,
+              vesRemaining: c.remainingVes,
+              vesRemainingUsdtTarget: c.remainingUsdtTarget,
+              vesProfit: c.profitVes,
+            };
+          })()
+        : {}),
     };
   });
   return NextResponse.json({
