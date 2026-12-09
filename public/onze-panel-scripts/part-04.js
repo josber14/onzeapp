@@ -1927,7 +1927,7 @@ function addP2PBotStyles(){
           <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
@@ -2320,6 +2320,28 @@ function addP2PBotStyles(){
   window.botFormatAdTransAmountInput = function(el){
     const digits = el.value.replace(/[^\d]/g, '');
     el.value = digits ? Number(digits).toLocaleString('es-CL') : '';
+  };
+
+  // dic 2026, bug real confirmado en vivo con una consulta directa a Neon
+  // (pg_stat_activity): el "Margen de ganancia (%)" llamaba a
+  // botSaveAdCfgField DIRECTO en cada click de +/- (vía oninput, disparado
+  // por botMarginStep), sin ningún debounce -- a diferencia de botSafeSave
+  // y botUpdateMarginFromCeiling/botUpdateBuyCeilingFromCapacity que ya lo
+  // tenían. Con varios minutos de clicks "buscando un punto preciso", se
+  // acumularon más de una docena de UPDATE a LA MISMA fila de P2PBotAd
+  // esperando el mismo bloqueo de fila (confirmado: wait_event_type=Lock),
+  // y en cuanto una de esas transacciones quedaba colgada sin hacer COMMIT
+  // (idle in transaction), bloqueaba a todas las demás en cadena -- de ahí
+  // el "se queda en amarillo para siempre" que reportó el usuario. Esta
+  // versión debounced (500ms) asegura que una ráfaga de clicks termine en
+  // UN solo UPDATE real a esa fila, sin importar cuántos clicks hubo.
+  window.botSaveAdCfgFieldDebounced = function(realId, field, value){
+    if(!window.__botSaveFieldTimers) window.__botSaveFieldTimers = {};
+    var key = realId + "_" + field;
+    if(window.__botSaveFieldTimers[key]) clearTimeout(window.__botSaveFieldTimers[key]);
+    window.__botSaveFieldTimers[key] = setTimeout(function(){
+      botSaveAdCfgField(realId, field, value);
+    }, 500);
   };
 
   window.botSaveAdCfgField = function(realId, field, value){
