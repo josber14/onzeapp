@@ -1394,7 +1394,7 @@ function addP2PBotStyles(){
       b.classList.toggle("active", b.getAttribute("data-pair") === pair);
     });
     if(typeof renderP2PCapacityPanel === "function") renderP2PCapacityPanel();
-    if(typeof botLoadAds === "function") botLoadAds();
+    if(typeof botRenderAdsFiltered === "function") botRenderAdsFiltered();
     // Cuentas Bancarias (dic 2026): separadas por CLP/VES -- refrescar acá
     // para que la pestaña "Bancos" muestre las cuentas de la moneda recién
     // elegida al toque, sin esperar a que el usuario cambie de pestaña y
@@ -1575,7 +1575,7 @@ function addP2PBotStyles(){
       btn.style.background = active ? (isBuyBtn ? "rgba(251,113,133,.14)" : "rgba(52,211,153,.14)") : "transparent";
       btn.style.borderColor = active ? (isBuyBtn ? "rgba(251,113,133,.4)" : "rgba(52,211,153,.4)") : (isBuyBtn ? "rgba(251,113,133,.25)" : "rgba(52,211,153,.25)");
     });
-    window.botLoadAds();
+    window.botRenderAdsFiltered();
   };
 
   window.botSyncNow = async function(){
@@ -1602,6 +1602,64 @@ function addP2PBotStyles(){
   // pintarse.
   window.__botAdsLoadSeq = window.__botAdsLoadSeq || 0;
 
+  // dic 2026, pedido explícito del usuario: tocar "Venta"/"Compra" (o
+  // cambiar CLP/VES) solo cambia QUÉ anuncios de la lista YA CARGADA se
+  // muestran -- no hace falta pedirle de nuevo a Binance los mismos datos.
+  // Antes, cada click acá disparaba un fetch en vivo nuevo
+  // (/api/p2p/bot/ads, que llama a getMyAds de Binance) -- con el bot
+  // corriendo de verdad (muchas llamadas reales a Binance al mismo tiempo),
+  // ese fetch nuevo podía quedar haciendo fila detrás de esa actividad y
+  // tardar más de un minuto en volver, así que el botón "Compra" parecía no
+  // hacer nada (seguía mostrando el anuncio de Venta viejo mientras la
+  // respuesta nueva no llegaba). Este cache guarda la ÚLTIMA lista completa
+  // (Venta+Compra, CLP+VES, todo junto, tal cual la devuelve la API) por
+  // exchange+cuenta -- cambiar de pestaña ahora solo vuelve a filtrar esos
+  // mismos datos en memoria, al toque, sin ningún fetch nuevo.
+  window.__botAdsCache = window.__botAdsCache || { key: null, ads: null };
+
+  window.botRenderAdsList = function(ads){
+    const container = document.getElementById("botAdsList");
+    if(!container) return;
+    const sideFilter = window.botAdsSideFilter || "SELL";
+    const pairFilter = window.botActivePair || "CLP";
+    const sellAds = ads.filter(a => (a.tradeType||'').toUpperCase() === sideFilter && (a.asset||'').toUpperCase() === 'USDT' && (a.fiat||'CLP').toUpperCase() === pairFilter);
+    if(!sellAds.length){
+      const emptyMsg = sideFilter === "BUY" ? ("Sin anuncios de compra USDT/" + pairFilter) : ("Sin anuncios de venta USDT/" + pairFilter);
+      container.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;border:1px dashed rgba(148,163,184,.08);border-radius:10px;margin-top:4px;">' + emptyMsg + '</div>';
+      return;
+    }
+    container.innerHTML = sellAds.map(function(a, idx){
+      return botRenderAdPill(a, idx);
+    }).join('');
+    botRefreshAdPrices(); // genérico (precio/balance/límites), sirve para cualquier lado
+    if(sideFilter === "SELL"){
+      // botUpdateBuyPrice/safeMarginHint/realCost se basan en el costo real
+      // de capacity para VENDER -- no aplican todavía a un anuncio de Compra
+      // (ver Parte 2 del plan). Se saltean a propósito para no mostrar un
+      // número que no significa nada en ese lado.
+      botUpdateBuyPrice();
+      sellAds.forEach(function(a){
+        if(a.botSafeMarginPct > 0 && window.botAdUpdateSafeMarginHint) botAdUpdateSafeMarginHint(a.id);
+        if(window.botAdUpdateRealCost) botAdUpdateRealCost(a.id);
+      });
+    }
+  };
+
+  // Solo cambia el filtro de vista (Venta/Compra, CLP/VES) -- usa el cache
+  // de la última carga si ya existe para este exchange+cuenta; si todavía no
+  // hay nada cargado (primera vez, o se cambió de cuenta/exchange), pide los
+  // datos de verdad con botLoadAds().
+  window.botRenderAdsFiltered = function(){
+    if(botSelectedExchange === "bybit"){ window.botLoadAds(); return; }
+    const key = botSelectedExchange + "|" + (botActiveLabel || "ONZE");
+    const cache = window.__botAdsCache;
+    if(cache && cache.key === key && Array.isArray(cache.ads)){
+      window.botRenderAdsList(cache.ads);
+      return;
+    }
+    window.botLoadAds();
+  };
+
   window.botLoadAds = async function(){
     const mySeq = ++window.__botAdsLoadSeq;
     const container = document.getElementById("botAdsList");
@@ -1619,32 +1677,12 @@ function addP2PBotStyles(){
         console.log("[botLoadAds] ads:", d.ads.map(function(a){ return { id: a.id, adId: a.adId, botEnabled: a.botEnabled, price: a.price, status: a.status, priceSource: a.botPriceSource }; }));
       }
       if(!d?.ok || !d?.ads?.length){
+        window.__botAdsCache = { key: botSelectedExchange + "|" + (botActiveLabel || "ONZE"), ads: d?.ads || [] };
         container.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;border:1px dashed rgba(148,163,184,.08);border-radius:10px;margin-top:4px;">Sin anuncios disponibles</div>';
         return;
       }
-      const sideFilter = window.botAdsSideFilter || "SELL";
-      const pairFilter = window.botActivePair || "CLP";
-      const sellAds = d.ads.filter(a => (a.tradeType||'').toUpperCase() === sideFilter && (a.asset||'').toUpperCase() === 'USDT' && (a.fiat||'CLP').toUpperCase() === pairFilter);
-      if(!sellAds.length){
-        const emptyMsg = sideFilter === "BUY" ? ("Sin anuncios de compra USDT/" + pairFilter) : ("Sin anuncios de venta USDT/" + pairFilter);
-        container.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;border:1px dashed rgba(148,163,184,.08);border-radius:10px;margin-top:4px;">' + emptyMsg + '</div>';
-        return;
-      }
-      container.innerHTML = sellAds.map(function(a, idx){
-        return botRenderAdPill(a, idx);
-      }).join('');
-      botRefreshAdPrices(); // genérico (precio/balance/límites), sirve para cualquier lado
-      if(sideFilter === "SELL"){
-        // botUpdateBuyPrice/safeMarginHint/realCost se basan en el costo real
-        // de capacity para VENDER -- no aplican todavía a un anuncio de Compra
-        // (ver Parte 2 del plan). Se saltean a propósito para no mostrar un
-        // número que no significa nada en ese lado.
-        botUpdateBuyPrice();
-        sellAds.forEach(function(a){
-          if(a.botSafeMarginPct > 0 && window.botAdUpdateSafeMarginHint) botAdUpdateSafeMarginHint(a.id);
-          if(window.botAdUpdateRealCost) botAdUpdateRealCost(a.id);
-        });
-      }
+      window.__botAdsCache = { key: botSelectedExchange + "|" + (botActiveLabel || "ONZE"), ads: d.ads };
+      window.botRenderAdsList(d.ads);
     }catch(e){ console.warn("[P2P Bot] botLoadAds error:", e); }
   };
 
