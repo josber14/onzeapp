@@ -1309,8 +1309,21 @@ async function runBinanceCycle(
         // decimales. Es solo un problema de visualización (el motor de
         // precio de abajo sigue funcionando igual, lee el número completo sin
         // problema) pero redondear acá antes de guardar evita el susto visual.
+        //
+        // Bug real confirmado en vivo (dic 2026, reportado por el usuario:
+        // "Margen de ganancia" siempre volvía a 1102 -> clamp a 50 solo):
+        // este updateMany fue escrito para anuncios de VENTA, donde
+        // botPriceFloorPct es el precio piso crudo. En los anuncios de
+        // COMPRA (feature "Techo máximo" de dic 2026) el MISMO campo se
+        // reusa para guardar el "Margen de ganancia (%)" -- un número chico
+        // (0-50), no un precio. Sin el filtro `tradeType: "SELL"` de abajo,
+        // este ciclo (corre cada 10-30s en el servidor) sobreescribía SIN
+        // PARAR el margen del anuncio de Compra con el precio crudo del
+        // Capacity (ej. 1101.998 -> redondeado 1102), sin importar lo que el
+        // usuario configurara -- el panel solo mostraba el resultado ya
+        // recortado por el clamp de seguridad [0,50] a los pocos segundos.
         await prisma.p2PBotAd.updateMany({
-          where: { tenantId, exchange: "binance", botEnabled: true, botPriceSource: { not: "manual" }, fiat },
+          where: { tenantId, exchange: "binance", tradeType: "SELL", botEnabled: true, botPriceSource: { not: "manual" }, fiat },
           data: { botPriceFloorPct: Math.round(price * 100) / 100 },
         });
       }
@@ -2613,9 +2626,11 @@ async function runBybitCycle(
       const activeCap = await getActiveCapacity(prisma, tenantId);
       activeCapacityBuyPrice = activeCap?.buyPrice ? Number(activeCap.buyPrice) : null;
       if (activeCapacityBuyPrice && activeCapacityBuyPrice > 0) {
-        // Mismo redondeo que en runBinanceCycle -- ver ese comentario.
+        // Mismo redondeo que en runBinanceCycle -- ver ese comentario, y
+        // mismo filtro tradeType:"SELL" (mismo bug real de dic 2026: este
+        // campo significa otra cosa en anuncios de Compra).
         await prisma.p2PBotAd.updateMany({
-          where: { tenantId, exchange: "bybit", botEnabled: true, botPriceSource: { not: "manual" } },
+          where: { tenantId, exchange: "bybit", tradeType: "SELL", botEnabled: true, botPriceSource: { not: "manual" } },
           data: { botPriceFloorPct: Math.round(activeCapacityBuyPrice * 100) / 100 },
         });
       }
