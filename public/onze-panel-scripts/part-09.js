@@ -194,12 +194,17 @@
             <div class="p2p-dashboard-card main">
               <div class="p2p-dashboard-label" id="p2pDashCapitalLabel">USDT vendidos Binance</div>
               <div class="p2p-dashboard-value green" id="p2pDashCapital">0.00 USDT</div>
-
+              <!-- VES (dic 2026): segunda línea con el lado de COMPRA, solo se
+                   llena con contenido cuando la moneda activa es VES (ver
+                   updateP2PDashboardWithCapacity) -- en CLP queda vacía, sin
+                   ningún cambio visual para esa moneda. -->
+              <div class="p2p-dashboard-small" id="p2pDashCapitalSub"></div>
             </div>
 
             <div class="p2p-dashboard-card">
               <div class="p2p-dashboard-label" id="p2pDashProfitTodayLabel">CLP recibido Binance</div>
               <div class="p2p-dashboard-value green" id="p2pDashProfitToday">0 CLP</div>
+              <div class="p2p-dashboard-small" id="p2pDashProfitTodaySub"></div>
             </div>
 
             <div class="p2p-dashboard-card">
@@ -216,6 +221,7 @@
             <div class="p2p-dashboard-card">
               <div class="p2p-dashboard-label">Ventas completadas</div>
               <div class="p2p-dashboard-value" id="p2pDashCycles">0</div>
+              <div class="p2p-dashboard-small" id="p2pDashCyclesSub"></div>
             </div>
 
             <div class="p2p-dashboard-card">

@@ -4576,12 +4576,35 @@
           const commissionUsdt = Number(part.commissionUsdt || 0);
           const commissionClp = commissionUsdt * (Number(part.unitPrice) || 0);
           const costAtSellRate = assignedUsdt * buyPrice;
-          const profitClp = costAtSellRate - assignedVes - commissionClp;
+          // Bug real confirmado en vivo (dic 2026): assignedUsdt YA es neto
+          // (se descontó la comisión al prorratear en computeVesBuyFifo) --
+          // restar commissionClp OTRA VEZ acá duplicaba el descuento, dando
+          // una ganancia ~0,70 USDT más baja que la de la tarjeta de
+          // Capacity (que sí calcula bien, ver lib/p2p-ves-buy-fifo.ts).
+          const profitClp = costAtSellRate - assignedVes;
 
           result.commissionUsdt += commissionUsdt;
           result.commissionClp += commissionClp;
           result.profitClp += profitClp;
           result.costClp += costAtSellRate;
+          // profitUsdt (dic 2026): NO se puede dejar que la conversión final
+          // de abajo (profitClp / avgSellPrice) lo calcule sola, porque
+          // avgSellPrice sale de soldUsdt/clpReceived -- que para VES se
+          // cuentan por la fecha del CAPACITY (la venta), no la de la
+          // compra. Una compra de HOY contra un capacity de AYER cae fuera
+          // del rango "Hoy" para soldUsdt (correcto, no hubo venta hoy) pero
+          // sí debe sumar ganancia hoy -- si no se acumula acá directo (con
+          // la tasa de ESTE capacity), profitUsdt quedaría en 0 aunque
+          // profitClp no lo esté.
+          result.profitUsdt += buyPrice > 0 ? profitClp / buyPrice : 0;
+          result.__vesDirectProfitUsdt = true;
+          // Lado de COMPRA (dic 2026, pedido explícito del usuario): "USDT
+          // comprado", "VES pagado", "Compras completadas" y "Precio compra
+          // promedio" -- separado de soldUsdt/clpReceived (que son el lado
+          // de VENTA) para que la tarjeta pueda mostrar ambos a la vez.
+          result.vesBuyUsdt = (result.vesBuyUsdt || 0) + assignedUsdt;
+          result.vesPaidVes = (result.vesPaidVes || 0) + assignedVes;
+          result.vesBuyCount = (result.vesBuyCount || 0) + 1;
 
           // No se agrega a seenOrders a propósito: esa cuenta representa
           // VENTAS (para "Ventas completadas"), y esto es el detalle de
@@ -4713,8 +4736,14 @@
 
     result.ordersCount = seenOrders.size + bucketOrdersCount;
     result.avgSellPrice = result.soldUsdt > 0 ? result.clpReceived / result.soldUsdt : 0;
-    result.profitUsdt = result.avgSellPrice > 0 ? result.profitClp / result.avgSellPrice : 0;
+    // VES ya acumuló profitUsdt directo arriba (ver __vesDirectProfitUsdt) --
+    // no volver a calcularlo acá, porque avgSellPrice puede ser 0 en rangos
+    // donde hubo compra pero la venta que la originó cayó fuera del rango.
+    if(!result.__vesDirectProfitUsdt){
+      result.profitUsdt = result.avgSellPrice > 0 ? result.profitClp / result.avgSellPrice : 0;
+    }
     result.profitPct = result.costClp > 0 ? (result.profitClp / result.costClp) * 100 : 0;
+    result.avgBuyPrice = result.vesBuyUsdt > 0 ? (result.vesPaidVes || 0) / result.vesBuyUsdt : 0;
 
     result.parts.sort((a,b)=> new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
@@ -5548,12 +5577,15 @@
     if(profitTodayLabelEl) profitTodayLabelEl.textContent = fiat + " recibido " + exLabel;
 
     const soldEl = document.getElementById("p2pDashCapital");
+    const soldSubEl = document.getElementById("p2pDashCapitalSub");
     const clpEl = document.getElementById("p2pDashProfitToday");
+    const clpSubEl = document.getElementById("p2pDashProfitTodaySub");
     const realProfitEl = document.getElementById("p2pDashProfitMonth");
     const realProfitSubEl = document.getElementById("p2pDashProfitMonthSub");
     const capitalEl = document.getElementById("p2pDashVolume");
     const capitalSubEl = document.getElementById("p2pDashVolumeSub");
     const salesCountEl = document.getElementById("p2pDashCycles");
+    const salesCountSubEl = document.getElementById("p2pDashCyclesSub");
     const avgEl = document.getElementById("p2pDashAvgProfit");
     const avgSubEl = document.getElementById("p2pDashAvgProfitSub");
 
@@ -5564,13 +5596,27 @@
     const profitPct = Number(today.profitPct || 0);
     const salesCount = Number(today.salesCount || today.ordersCount || today.count || 0);
     const avgSellPrice = soldUsdt > 0 ? clpReceived / soldUsdt : 0;
+    // Lado de COMPRA (dic 2026, VES): "USDT comprado"/"VES pagado"/"Compras
+    // completadas"/"Precio compra promedio" -- pedido explícito del usuario
+    // para verlos junto al lado de venta, en la misma tarjeta.
+    const isVes = fiat === "VES";
+    const buyUsdt = Number(today.vesBuyUsdt || 0);
+    const paidVes = Number(today.vesPaidVes || 0);
+    const buyCount = Number(today.vesBuyCount || 0);
+    const avgBuyPrice = Number(today.avgBuyPrice || 0);
 
     if(soldEl){
       soldEl.textContent = `${p2pCapMoney(soldUsdt, 2)} USDT`;
     }
+    if(soldSubEl){
+      soldSubEl.textContent = isVes ? `Comprado: ${p2pCapMoney(buyUsdt, 2)} USDT` : "";
+    }
 
     if(clpEl){
       clpEl.textContent = `${p2pCapMoney(clpReceived, 0)} ${fiat}`;
+    }
+    if(clpSubEl){
+      clpSubEl.textContent = isVes ? `Pagado: ${p2pCapMoney(paidVes, 0)} VES` : "";
     }
 
     if(realProfitEl){
@@ -5604,13 +5650,18 @@
     if(salesCountEl){
       salesCountEl.textContent = String(salesCount);
     }
+    if(salesCountSubEl){
+      salesCountSubEl.textContent = isVes ? `Compras: ${buyCount}` : "";
+    }
 
     if(avgEl){
       avgEl.textContent = avgSellPrice > 0 ? `${p2pCapMoney(avgSellPrice, 2)} ${fiat}` : `0,00 ${fiat}`;
     }
 
     if(avgSubEl){
-      avgSubEl.textContent = `Rentabilidad: ${p2pCapMoney(profitPct, 2)}%`;
+      avgSubEl.textContent = isVes
+        ? `Compra: ${avgBuyPrice > 0 ? p2pCapMoney(avgBuyPrice, 2) : "0,00"} VES`
+        : `Rentabilidad: ${p2pCapMoney(profitPct, 2)}%`;
     }
 
     ensureP2PDetailButton();
