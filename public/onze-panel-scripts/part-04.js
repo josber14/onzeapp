@@ -1850,7 +1850,7 @@ function addP2PBotStyles(){
         </div>
       </div>
       <div class="bot-ad-card-body" style="cursor:pointer;" onclick="botToggleAdCfg('${realId}')">
-        <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price)}</span><span class="currency">${a.fiat||'CLP'}</span></div>
+        <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price, priceDecimalsFor(a.fiat))}</span><span class="currency">${a.fiat||'CLP'}</span></div>
         <div class="bot-ad-card-pair">${isBuy ? (a.fiat||'CLP') + ' → USDT' : 'USDT → ' + (a.fiat||'CLP')}</div>
         <div class="bot-ad-card-rows">
           <div class="row"><span class="label">Balance</span><span class="value" id="botAdAmount_${realId}">${fmtFlex(a.amount)} USDT</span><span class="sync-btn" onclick="event.stopPropagation();botSyncQuantity('${realId}')" title="Sincronizar saldo">⟳</span></div>
@@ -2812,7 +2812,7 @@ function addP2PBotStyles(){
     var realCost = refPrice > 0 ? refPrice * (1 + commPct / 100) : refPrice;
     var threshold = realCost > 0 ? realCost * (1 + pct / 100) : 0;
     hint.textContent = refPrice > 0
-      ? "→ ignora bajo $" + threshold.toFixed(2)
+      ? "→ ignora bajo $" + threshold.toFixed(priceDecimalsFor(window.botActivePair))
       : "→ " + pct + "% sobre tu costo real";
     hint.style.color = "#34d399";
   };
@@ -2858,7 +2858,7 @@ function addP2PBotStyles(){
     }
     var threshold = refPrice > 0 ? refPrice * (1 + (commPct + pct) / 100) : 0;
     hint.textContent = refPrice > 0
-      ? "→ ignora bajo $" + threshold.toFixed(2)
+      ? "→ ignora bajo $" + threshold.toFixed(priceDecimalsFor(fiat))
       : "→ " + pct + "% sobre tu costo real";
     hint.style.color = "#34d399";
   };
@@ -4030,7 +4030,7 @@ function addP2PBotStyles(){
             </div>
           </div>
           <div class="ad-body">
-            <span>Precio <span class="val">${fmt(a.price)} ${escHtml(a.fiat)}</span></span>
+            <span>Precio <span class="val">${fmt(a.price, priceDecimalsFor(a.fiat))} ${escHtml(a.fiat)}</span></span>
             <span>Monto <span class="val">${fmt(a.amount)} ${escHtml(a.asset)}</span></span>
             <span>Limites <span class="val">${fmtInt(a.minAmount)} - ${fmtInt(a.maxAmount)} ${escHtml(a.fiat)}</span></span>
             <span>Metodos <span class="val">${a.paymentMethods && a.paymentMethods.length ? a.paymentMethods.join(', ') : '-'}</span></span>
@@ -4119,12 +4119,18 @@ function addP2PBotStyles(){
     botPanelSimpleEditMode = false;
   };
 
-  function fmt(n){
+  function fmt(n, decimals){
     if(n === "" || n === null || n === undefined) return "";
     n = Number(n);
     if(isNaN(n)) return "";
-    return n.toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // decimals opcional (default 2, igual que siempre) -- dic 2026: VES
+    // opera con 3 decimales reales en Binance (priceScale:3, confirmado en
+    // vivo), así que el precio de un anuncio VES se muestra con 3 para que
+    // el panel no esconda el 3er decimal que el bot sí está mandando.
+    var d = decimals != null ? decimals : 2;
+    return n.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
+  function priceDecimalsFor(fiat){ return String(fiat||"CLP").toUpperCase() === "VES" ? 3 : 2; }
 
   function fmtInt(n){
     if(n === "" || n === null || n === undefined) return "";
@@ -4259,7 +4265,7 @@ function addP2PBotStyles(){
     const asset = editAd ? editAd.asset : "USDT";
     const fiat = editAd ? editAd.fiat : (window.botActivePair || "CLP");
     const priceType = editAd ? editAd.priceType : "fixed";
-    const price = editAd ? fmt(editAd.price) : "";
+    const price = editAd ? fmt(editAd.price, priceDecimalsFor(fiat)) : "";
     const amount = editAd ? fmt(editAd.amount) : "";
     const minAmount = editAd ? fmtInt(editAd.minAmount) : "";
     const maxAmount = editAd ? fmtInt(editAd.maxAmount) : "";
