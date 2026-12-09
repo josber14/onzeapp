@@ -1923,6 +1923,7 @@ function addP2PBotStyles(){
               <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
             </select>
             <span class="help-text">Capacity: el "Techo máximo" de abajo se llena solo con el precio de venta del Capacity activo (tu referencia de costo)</span>
+            <span id="adCfg_${realId}_CapacityPriceHint" style="display:block;font-size:11px;color:#60a5fa;font-weight:600;margin-top:2px;"></span>
           </label>
           <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
             <div style="display:flex;align-items:center;gap:4px;">
@@ -1950,7 +1951,7 @@ function addP2PBotStyles(){
             <span class="help-text">Nunca vas a pagar más que esto (ya con la comisión descontada)</span>
           </label></form>` : ''}
           <label id="adCfg_${realId}_CommissionPctLabel" class="ad-pill-comm-field" style="display:${botSelectedExchange==='bybit'?'none':''};">Comisión (%)
-            <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botBuyCeilingHint('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
+            <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botUpdateBuyCeilingFromCapacity('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
             ${isBuy ? '' : `<span id="adCfg_${realId}_RealCost" style="font-size:11px;color:#34d399;font-weight:600;"></span>`}
           </label>
           ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>Margen seguridad (%)
@@ -2048,9 +2049,28 @@ function addP2PBotStyles(){
   // Si no hay ningún capacity activo, se deja en "0" a propósito (igual que
   // Venta) para que se note de inmediato que falta configurar uno, en vez de
   // quedar con un techo manual viejo.
+  // dic 2026, pedido explícito del usuario: "no sale el precio de capacity
+  // por ningun lado" -- hasta ahora solo se veía el techo YA calculado
+  // (capacity - margen), sin mostrar nunca el precio crudo del Capacity ni
+  // el costo real (capacity - comisión) de los que sale ese techo. Esto
+  // muestra esos dos números tal cual, debajo de "Precio fuente".
+  window.botUpdateCapacityPriceHint = function(realId, buyPrice){
+    var hint = document.getElementById("adCfg_" + realId + "_CapacityPriceHint");
+    if(!hint) return;
+    if(buyPrice === null || buyPrice === undefined || isNaN(Number(buyPrice)) || Number(buyPrice) <= 0){
+      hint.textContent = "";
+      return;
+    }
+    var fiat = getAdFiat(realId);
+    var dec = priceDecimalsFor(fiat);
+    var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
+    var realCost = Number(buyPrice) * (1 - commPct / 100);
+    hint.textContent = "Capacity: " + Number(buyPrice).toFixed(dec) + " " + fiat + "  →  costo real (con comisión): " + realCost.toFixed(dec) + " " + fiat;
+  };
+
   window.botUpdateBuyCeilingFromCapacity = function(realId){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
-    if(source === 'manual'){ window.botBuyCeilingHint(realId); return; }
+    if(source === 'manual'){ window.botUpdateCapacityPriceHint(realId, null); window.botBuyCeilingHint(realId); return; }
     var fiat = getAdFiat(realId);
     var marginPct = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
     if(isNaN(marginPct) || marginPct < 0) marginPct = 0;
@@ -2068,6 +2088,7 @@ function addP2PBotStyles(){
           ci.value = fetched ? applyMargin(fetched.buyPrice).toFixed(priceDecimalsFor(fiat)) : "0";
           botSaveAdCfgField(realId, 'botSafeMarginPct', ci.value);
         }
+        window.botUpdateCapacityPriceHint(realId, fetched ? fetched.buyPrice : null);
         window.botBuyCeilingHint(realId);
       }).catch(function(){ window.botBuyCeilingHint(realId); });
       return;
@@ -2084,6 +2105,7 @@ function addP2PBotStyles(){
         botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
       }, 400);
     }
+    window.botUpdateCapacityPriceHint(realId, active.buyPrice);
     window.botBuyCeilingHint(realId);
   };
 
