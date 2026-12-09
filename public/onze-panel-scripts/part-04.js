@@ -2075,7 +2075,14 @@ function addP2PBotStyles(){
     var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
     if(ceilingInp){
       ceilingInp.value = applyMargin(active.buyPrice).toFixed(priceDecimalsFor(fiat));
-      botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
+      // Mismo debounce que botUpdateMarginFromCeiling (sentido contrario):
+      // una ráfaga de clicks en +/- de "Margen de ganancia" no debe disparar
+      // un guardado por click.
+      if(!window.__botCeilingFromMarginTimers) window.__botCeilingFromMarginTimers = {};
+      if(window.__botCeilingFromMarginTimers[realId]) clearTimeout(window.__botCeilingFromMarginTimers[realId]);
+      window.__botCeilingFromMarginTimers[realId] = setTimeout(function(){
+        botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
+      }, 400);
     }
     window.botBuyCeilingHint(realId);
   };
@@ -2102,7 +2109,16 @@ function addP2PBotStyles(){
     if(isNaN(ceiling)) return;
     var marginPct = (1 - ceiling / Number(active.buyPrice)) * 100;
     marginInp.value = marginPct.toFixed(priceDecimalsFor(fiat));
-    botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
+    // Mismo problema y mismo arreglo que botSafeSave: una ráfaga de clicks
+    // en el Techo máximo disparaba un guardado SIN debounce acá, amontonando
+    // requests que competían entre sí y dejaban el campo pegado en amarillo
+    // (reportado por el usuario). El valor en pantalla se actualiza al
+    // toque (arriba); solo el guardado real espera 400ms de silencio.
+    if(!window.__botMarginFromCeilingTimers) window.__botMarginFromCeilingTimers = {};
+    if(window.__botMarginFromCeilingTimers[realId]) clearTimeout(window.__botMarginFromCeilingTimers[realId]);
+    window.__botMarginFromCeilingTimers[realId] = setTimeout(function(){
+      botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
+    }, 400);
   };
 
   // Hint del "Techo máximo" de un anuncio de Compra -- espejo simple del
