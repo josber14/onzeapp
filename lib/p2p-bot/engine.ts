@@ -1526,9 +1526,17 @@ async function runBinanceCycle(
           await log("debug", "binance", `Ad ${adId}: excluidos ${beforeExclude - competitors.length} competidor(es) por lista de comerciantes bloqueados`);
         }
       }
+      // Bug real confirmado en vivo (dic 2026): este "continue" cortaba el
+      // ciclo ANTES de llegar a la lógica de "viable vacío -> piso de
+      // seguridad" de más abajo -- si el filtro de pago ("Mismos del
+      // anuncio") dejaba la lista en 0 competidores, el anuncio quedaba
+      // congelado para siempre en el último precio, violando la misma regla
+      // de negocio ya confirmada ("el anuncio NUNCA puede quedarse fijo").
+      // Se saca el "continue": al quedar `competitors` vacío, `viable`
+      // también queda vacío de forma natural, y el cálculo de más abajo cae
+      // solo en el default (safeFloor).
       if (competitors.length === 0) {
-        await log( "warn", "binance", `Ad ${adId}: sin competidores tras filtro`);
-        continue;
+        await log( "warn", "binance", `Ad ${adId}: sin competidores tras filtro — cayendo al piso de seguridad`);
       }
 
       // Viability filters
@@ -2122,9 +2130,15 @@ async function processBuyAds(
       if (adExcludedMerchants.size > 0) {
         competitors = competitors.filter((c: any) => !adExcludedMerchants.has(String(c.nickName || "").trim().toLowerCase()));
       }
+      // Mismo bug y mismo arreglo que el lado de Venta (dic 2026): este
+      // "continue" cortaba el ciclo antes de llegar a la lógica de "viable
+      // vacío -> cae al techo" de más abajo. Reportado en vivo por el
+      // usuario con este anuncio exacto (filtro de pago "Mercantil" dejaba
+      // 0 competidores) -- el techo subía (1096,879) pero el precio real
+      // quedaba congelado en 1096,001 para siempre, sin ningún "continue"
+      // más abajo que lo salvara.
       if (competitors.length === 0) {
-        await log("warn", "binance", `Ad Compra ${adId}: sin competidores tras filtro`);
-        continue;
+        await log("warn", "binance", `Ad Compra ${adId}: sin competidores tras filtro — cayendo al techo`);
       }
 
       // Viabilidad: nunca seguir a un competidor que YA pide más de nuestro
