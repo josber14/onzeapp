@@ -1895,7 +1895,7 @@ async function runBinanceCycle(
     // así funciona sin importar si la columna tradeType de un anuncio
     // guardado quedó desactualizada.
     try {
-      await processBuyAds(tenantId, config, client, myAds, managedAds, bs, rateLimitKey, label, log, actions);
+      await processBuyAds(tenantId, config, client, myAds, managedAds, bs, rateLimitKey, label, log, actions, activeCapacityBuyPriceByFiat);
     } catch (e: any) {
       await log("error", "binance", `Error en ciclo de Compra: ${e.message}`);
     }
@@ -1959,7 +1959,8 @@ async function processBuyAds(
   rateLimitKey: string,
   label: string,
   log: (level: string, exchange: string | null, message: string, details?: any) => Promise<void>,
-  actions: BotAction[]
+  actions: BotAction[],
+  activeCapacityBuyPriceByFiat: Record<string, number | null> = {}
 ): Promise<void> {
   // Pedido explícito del usuario (dic 2026, soporte VES): este filtro exigía
   // currencyId==="CLP", así que un anuncio de Compra en VES nunca entraba
@@ -2094,15 +2095,39 @@ async function processBuyAds(
     );
     const adMinAdPriceDiffPct = (managedAd as any).botMinAdPriceDiffPct != null ? Number((managedAd as any).botMinAdPriceDiffPct) : exchangeMinAdPriceDiffPct;
 
-    // Techo real -- reusa botSafeMarginPct como PRECIO ABSOLUTO (no %) para
-    // Compra, confirmado explícitamente con el usuario: "no existe capacity
-    // para Compra, el margen de seguridad sería directamente ese techo".
-    const rawCeilingInput = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : 0;
-    if (rawCeilingInput <= 0) {
-      await log("warn", "binance", `Ad Compra ${adId}: sin techo máximo configurado, saltando`);
+    // Techo real -- dic 2026, pedido explícito del usuario: "quiero que el
+    // bot de VES funcione como funciona el de CLP". Antes, este techo era un
+    // PRECIO ABSOLUTO guardado (botSafeMarginPct), calculado UNA SOLA VEZ por
+    // el panel (precio del Capacity × (1 − margen%)) cuando se abría/editaba
+    // el anuncio -- si el Capacity activo cambiaba después (nueva venta con
+    // otro precio) sin que nadie volviera a abrir esa tarjeta, el techo
+    // quedaba viejo, y al no haber competidor el anuncio caía a ese número
+    // desactualizado (podía quedar muy cerca del costo real, sin tu margen).
+    // Ahora, igual que Venta ya hace con activeCapacityBuyPriceByFiat, el
+    // SERVIDOR recalcula el techo en caliente cada ciclo a partir del precio
+    // real del Capacity activo y el "Margen de ganancia (%)" del anuncio
+    // (botPriceFloorPct) -- nunca depende de que el panel haya estado
+    // abierto. botSafeMarginPct queda como respaldo manual (Precio fuente:
+    // Manual, o si por algún motivo no hay Capacity activo en ese momento).
+    const adPriceSource = managedAd.botPriceSource || "capacity";
+    let techoBase = 0;
+    if (adPriceSource === "capacity") {
+      const liveCapacityPrice = activeCapacityBuyPriceByFiat[adFiat];
+      if (liveCapacityPrice && liveCapacityPrice > 0) {
+        const adMarginPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : 0;
+        techoBase = liveCapacityPrice * (1 - adMarginPct / 100);
+        await log("debug", "binance", `Ad Compra ${adId}: techo recalculado en caliente desde Capacity (${liveCapacityPrice}) con margen ${adMarginPct}% → ${techoBase.toFixed(4)}`);
+      }
+    }
+    if (techoBase <= 0) {
+      // Respaldo: modo Manual, o Capacity sin precio activo justo ahora.
+      techoBase = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : 0;
+    }
+    if (techoBase <= 0) {
+      await log("warn", "binance", `Ad Compra ${adId}: sin techo máximo configurado (ni Capacity activo ni valor manual), saltando`);
       continue;
     }
-    const ceiling = rawCeilingInput * (1 - adCommissionPct / 100);
+    const ceiling = techoBase * (1 - adCommissionPct / 100);
 
     const adStrategy = managedAd.botStrategy === "spread" ? "spread" : "top1";
     let targetPrice: number;
