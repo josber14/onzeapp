@@ -2090,7 +2090,13 @@ function addP2PBotStyles(){
       if(typeof syncP2PCapacityFromServer === 'function'){
         await syncP2PCapacityFromServer();
       }
-      window.botUpdateBuyCeilingFromCapacity(realId);
+      // dic 2026, pedido explícito del usuario: solo refresca el hint del
+      // costo real (ver botRefreshCapacityCostHint) -- NO pisa el "Techo
+      // máximo" que ya está guardado. El recálculo de verdad (techo <->
+      // margen) solo pasa cuando el usuario edita margen/techo/comisión/
+      // precio fuente a propósito (botUpdateBuyCeilingFromCapacity más
+      // abajo), nunca solo por abrir la tarjeta a mirarla.
+      window.botRefreshCapacityCostHint(realId);
       return;
     }
     // Sincronizar capacities del servidor antes de leer
@@ -2135,10 +2141,35 @@ function addP2PBotStyles(){
     hint.textContent = "Capacity: " + Number(buyPrice).toFixed(dec) + " " + fiat + "  →  costo real (con comisión): " + realCost.toFixed(dec) + " " + fiat;
   };
 
+  // dic 2026, pedido explícito del usuario: solo muestra el precio real del
+  // Capacity (el "costo real") en el hint -- nunca toca ni guarda el "Techo
+  // máximo". Se usa al abrir la tarjeta (botToggleAdCfg), para que el
+  // usuario SIEMPRE vea esa referencia (en modo Manual o Capacity) sin
+  // riesgo de que abrir la tarjeta le pise un techo que ya ajustó a mano.
+  window.botRefreshCapacityCostHint = function(realId){
+    var fiat = getAdFiat(realId);
+    var cache = window.__p2pCapacityCache;
+    var active = (cache && Array.isArray(cache) && cache.length > 0) ? findActiveCapacityFrom(cache, fiat) : null;
+    if(active){ window.botUpdateCapacityPriceHint(realId, active.buyPrice); window.botBuyCeilingHint(realId); return; }
+    fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
+      var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
+      window.botUpdateCapacityPriceHint(realId, fetched ? fetched.buyPrice : null);
+      window.botBuyCeilingHint(realId);
+    }).catch(function(){ window.botBuyCeilingHint(realId); });
+  };
+
   window.botUpdateBuyCeilingFromCapacity = function(realId){
     if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
-    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
-    if(source === 'manual'){ window.botUpdateCapacityPriceHint(realId, null); window.botBuyCeilingHint(realId); return; }
+    // dic 2026, pedido explícito del usuario: "lo ideal es que sepamos el
+    // precio costo real tanto en manual como en capacity... para poder jugar
+    // con los márgenes y que funcione tal cual lo del techo máximo y margen
+    // de ganancia" -- antes esto se cortaba acá en modo Manual (no tocaba el
+    // techo). Ahora el mismo cálculo (techo = precio Capacity x (1-margen%))
+    // corre en los dos modos cuando el usuario edita margen/comisión/precio
+    // fuente a propósito. "Precio fuente: Manual" sigue significando, para
+    // el BOT (servidor, engine.ts), que el techo guardado NO se recalcula
+    // solo cuando cambia el Capacity de fondo -- acá en el panel los dos
+    // campos se siguen calculando entre sí en vivo, sin importar el modo.
     var fiat = getAdFiat(realId);
     // dic 2026, bug real reportado por el usuario: escribió "1041" pensando
     // en un precio, pero este campo es un %, así que la fórmula de abajo dio
@@ -2198,8 +2229,9 @@ function addP2PBotStyles(){
   // loop infinito entre los dos campos).
   window.botUpdateMarginFromCeiling = function(realId){
     if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
-    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
-    if(source !== 'capacity') return; // el % solo tiene sentido relativo a un Capacity
+    // dic 2026: ya no se corta en modo Manual (ver comentario junto a
+    // botUpdateBuyCeilingFromCapacity) -- si hay un Capacity activo para la
+    // moneda del anuncio, el % se recalcula igual, sin importar el modo.
     var fiat = getAdFiat(realId);
     var cache = window.__p2pCapacityCache;
     var active = (cache && Array.isArray(cache)) ? findActiveCapacityFrom(cache, fiat) : null;
