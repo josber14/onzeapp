@@ -1449,17 +1449,22 @@ async function runBinanceCycle(
         const names = (ourSellAd?.paymentMethods || []).map((p: any) => String(p));
         const payTypes = [...new Set([...ids, ...names])];
         if (payTypes.length > 0) {
+          // Mismo arreglo y misma causa que el lado de Compra (ver ese
+          // comentario para el detalle completo): pedirle a la API el
+          // filtro por payTypes puede devolver 0 de forma consistente desde
+          // producción aunque haya competidores reales -- se pide la lista
+          // SIN filtrar (confiable) y se filtra localmente con el
+          // post-filtro de abajo (needsPaymentFilter queda en true).
           try {
             const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 1, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 2, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
             ]);
             const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
             competitors = combined.map(normalizeBinanceAd);
-            needsPaymentFilter = false;
-            await log( "debug", "binance", `Ad ${adId}: API filtrada devolvió ${competitors.length} competidores con payTypes=${JSON.stringify(payTypes)}${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
+            await log( "debug", "binance", `Ad ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
           } catch (e: any) {
-            await log( "warn", "binance", `Ad ${adId}: error API filtrada, usando cache: ${e.message}`);
+            await log( "warn", "binance", `Ad ${adId}: error en fetch, usando cache: ${e.message}`);
             competitors = [...rawCompetitors];
           }
         } else {
@@ -2065,17 +2070,32 @@ async function processBuyAds(
         const names = (ourBuyAd?.paymentMethods || []).map((p: any) => String(p));
         const payTypes = [...new Set([...ids, ...names])];
         if (payTypes.length > 0) {
+          // Bug real confirmado en vivo (dic 2026): pedirle a la API de
+          // Binance que filtre por payTypes acá devolvía 0 competidores de
+          // forma consistente desde el servidor de producción, SIEMPRE,
+          // mientras un script de prueba manual con los MISMOS parámetros
+          // exactos (mismo payType "Mercantil", misma cuenta) sí encontraba
+          // competidores reales (uno a 1097.45, bien por debajo del techo).
+          // El fetch SIN filtro de payType (el que ya usa el resto del
+          // código, "Fetch (VES): 40 competidores") nunca falló en el mismo
+          // período -- todo apunta a que Binance aplica algún límite/filtro
+          // propio específico al parámetro payTypes de este endpoint cuando
+          // se repite muy seguido desde la misma cuenta (no es un error, es
+          // una respuesta "válida" con 0 resultados). Arreglo: se deja de
+          // pedirle el filtro a la API (se pide la lista completa, igual que
+          // el resto del código, que sí es confiable) y se aplica el MISMO
+          // filtro de payType LOCALMENTE con el post-filtro de más abajo
+          // (needsPaymentFilter se deja en true a propósito).
           try {
             const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 1, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 2, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 1, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
+              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 2, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
             ]);
             const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
             competitors = combined.map(normalizeBinanceAd);
-            needsPaymentFilter = false;
-            await log("debug", "binance", `Ad Compra ${adId}: API filtrada devolvió ${competitors.length} competidores con payTypes=${JSON.stringify(payTypes)}${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
+            await log("debug", "binance", `Ad Compra ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
           } catch (e: any) {
-            await log("warn", "binance", `Ad Compra ${adId}: error API filtrada, usando cache: ${e.message}`);
+            await log("warn", "binance", `Ad Compra ${adId}: error en fetch, usando cache: ${e.message}`);
             competitors = [...rawBuyCompetitors];
           }
         } else {
