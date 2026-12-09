@@ -1607,6 +1607,12 @@ async function runBinanceCycle(
         await log( "debug", "binance", `Ad ${adId}: sortedCompetitors vacío — ${viable.length} viables, todos eran propios — cayendo al piso de seguridad`);
       }
 
+      // Safe margin floor (basado en costo real + margen de seguridad) --
+      // se calcula ANTES del filtro de abajo a propósito (antes se calculaba
+      // después, pero el diagnóstico nuevo de "safe-margin filter vacío"
+      // necesita mostrarlo).
+      safeFloor = minSellPrice * (1 + (adCommissionPct + adSafeMarginPct) / 100);
+
       // Safe margin filter
       const viableCompetitors: any[] = [];
       for (let i = 0; i < sortedCompetitors.length; i++) {
@@ -1614,9 +1620,20 @@ async function runBinanceCycle(
         const marginPct = priceFloor > 0 ? ((Number(comp.price) - priceFloor) / priceFloor) * 100 : 999;
         if (marginPct >= adSafeMarginPct) viableCompetitors.push(comp);
       }
-
-      // Safe margin floor (basado en costo real + margen de seguridad)
-      safeFloor = minSellPrice * (1 + (adCommissionPct + adSafeMarginPct) / 100);
+      // Diagnóstico pedido por el usuario (dic 2026, mismo patrón que se
+      // agregó para el anuncio de Compra VES): cuando este filtro deja la
+      // lista en 0 pero SÍ había competidores reales tras el filtro de pago,
+      // mostrar el precio y el % de margen real de cada uno contra lo que
+      // pedía adSafeMarginPct -- para confirmar si de verdad están todos por
+      // debajo de nuestro piso de seguridad (no hay margen para competir sin
+      // perder plata) o si el % pedido es más estricto de lo necesario.
+      if (viableCompetitors.length === 0 && sortedCompetitors.length > 0) {
+        const detail = sortedCompetitors.map((c: any) => {
+          const marginPct = priceFloor > 0 ? ((Number(c.price) - priceFloor) / priceFloor) * 100 : 999;
+          return `${c.nickName || c.id}: precio=${c.price} margen=${marginPct.toFixed(3)}% (pedido ${adSafeMarginPct}%)`;
+        }).join(" | ");
+        await log("debug", "binance", `Ad ${adId}: safe-margin filter vacío — priceFloor=${priceFloor.toFixed(4)} safeFloor=${safeFloor.toFixed(4)}. Detalle: ${detail}`);
+      }
       // Target calculation -- arranca en adRankOffset (0 para top1) para
       // que top2/top3 dejen a propósito 1 o 2 competidores más baratos.
       let targetCompetitor: any = null;
