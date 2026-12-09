@@ -2302,7 +2302,8 @@ function addP2PBotStyles(){
         var nick = c.nickName || "(sin nombre)";
         var checked = current.has(c.nickName) ? "checked" : "";
         var fmtNum = function(n, dec){ return Number(n).toLocaleString("es-CL", { minimumFractionDigits: dec, maximumFractionDigits: dec }); };
-        var meta = (c.price != null ? fmtNum(c.price, 2) + " CLP" : "") + (c.available != null ? " · " + fmtNum(c.available, 0) + " USDT disp." : "");
+        var metaFiat = getAdFiat(realId);
+        var meta = (c.price != null ? fmtNum(c.price, priceDecimalsFor(metaFiat)) + " " + metaFiat : "") + (c.available != null ? " · " + fmtNum(c.available, 0) + " USDT disp." : "");
         return '<label style="display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid rgba(148,163,184,.08);cursor:pointer;">'
           + '<input type="checkbox" value="' + escHtml(c.nickName || "") + '" ' + checked + ' style="flex:0 0 auto;width:16px;height:16px;">'
           + '<span style="flex:1;min-width:0;"><div style="color:#f8fafc;font-size:13px;font-weight:600;">' + escHtml(nick) + '</div>'
@@ -2483,7 +2484,7 @@ function addP2PBotStyles(){
         var amountSpan = document.getElementById("botAdAmount_" + a.id);
         if(amountSpan && a.amount != null) amountSpan.textContent = fmtFlex(a.amount) + " " + (a.asset||'USDT');
         var limitsSpan = document.getElementById("botAdLimits_" + a.id);
-        if(limitsSpan && a.minAmount != null) limitsSpan.textContent = "$" + fmtInt(a.minAmount) + " - $" + fmtInt(a.maxAmount) + " CLP";
+        if(limitsSpan && a.minAmount != null) limitsSpan.textContent = "$" + fmtInt(a.minAmount) + " - $" + fmtInt(a.maxAmount) + " " + (a.fiat || "CLP");
       });
     }catch(e){}
   };
@@ -3455,12 +3456,12 @@ function addP2PBotStyles(){
         <!-- Cantidad -->
         <div style="display:flex;align-items:center;padding:2px 0;font-size:12px;">
           <span style="color:#64748b;">Cantidad</span>
-          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${window.fmtInt(o.totalPrice)} CLP</span>
+          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${window.fmtInt(o.totalPrice)} ${o.fiat || "CLP"}</span>
         </div>
         <!-- Precio -->
         <div style="display:flex;align-items:center;padding:2px 0;font-size:12px;">
           <span style="color:#64748b;">Precio</span>
-          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${window.fmt(o.unitPrice)}</span>
+          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${window.fmt(o.unitPrice, priceDecimalsFor(o.fiat))}</span>
         </div>
         <!-- Cantidad total -->
         <div style="display:flex;align-items:center;padding:2px 0;font-size:12px;">
@@ -3818,7 +3819,7 @@ function addP2PBotStyles(){
       const isActive = o.orderNumber === botPanelChatActiveOrder;
       const name = o.counterparty || "Sin nombre";
       const meta = (o.tradeType === "SELL" ? "Venta" : "Compra") + " " + window.fmt(o.amount) + " USDT" +
-        (o.totalPrice ? ' = <span style="color:#fbbf24;font-weight:700;">$' + window.fmtInt(o.totalPrice) + ' CLP</span>' : "") +
+        (o.totalPrice ? ' = <span style="color:#fbbf24;font-weight:700;">$' + window.fmtInt(o.totalPrice) + ' ' + (o.fiat || 'CLP') + '</span>' : "") +
         " · #" + escHtml(o.orderNumber?.slice(-10) || "");
       // Punto azul de "mensaje sin leer" -- misma lógica y estilo que ya
       // usa la tarjeta de la lista de órdenes (ver orderCard/hasUnread).
@@ -4882,7 +4883,7 @@ function addP2PBotStyles(){
     document.getElementById("botOrderChatCounterparty").textContent = order?.counterparty || "—";
     document.getElementById("botOrderChatOrderInfo").innerHTML =
       (order?.tradeType === "SELL" ? "Venta" : "Compra") + " " +
-      (order ? window.fmt(order.amount) + " USDT x " + window.fmt(order.unitPrice) + ' = <span style="color:#fbbf24;font-weight:700;">$' + window.fmtInt(order.totalPrice) + ' CLP</span>' : "") +
+      (order ? window.fmt(order.amount) + " USDT x " + window.fmt(order.unitPrice, priceDecimalsFor(order.fiat)) + ' = <span style="color:#fbbf24;font-weight:700;">$' + window.fmtInt(order.totalPrice) + ' ' + (order.fiat || 'CLP') + '</span>' : "") +
       " · #" + (orderNumber?.slice(-10) || "");
     document.getElementById("botOrderChatInput").value = "";
 
