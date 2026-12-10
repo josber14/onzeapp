@@ -4392,7 +4392,17 @@ function addP2PBotStyles(){
             '</button>' +
           '</div>' +
           '<div style="font-size:11px;color:#c3cee0;" id="botOrderChatOrderInfo">#0000000000</div>' +
-          '<div style="font-size:12px;color:#5eead4;font-weight:600;margin-top:2px;display:none;" id="botOrderChatBuyerName"></div>' +
+          '<div style="display:flex;align-items:center;gap:6px;margin-top:2px;">' +
+            '<div style="font-size:12px;color:#5eead4;font-weight:600;display:none;" id="botOrderChatBuyerName"></div>' +
+            // Pedido explícito del usuario (dic 2026): acceso directo a
+            // "Detalles" (datos de pago del vendedor) desde el chat mismo,
+            // al lado del nombre -- solo ícono, sin texto, para no ocupar
+            // espacio. Solo tiene sentido en Compra VES ya verificada (ver
+            // botPanelOpenChat, que lo muestra/oculta).
+            '<button id="botOrderChatVesDetailsBtn" type="button" title="Ver datos de pago del vendedor" onclick="window.botPanelShowVesPaymentDetailsForCurrentChat()" style="display:none;background:none;border:none;color:#60a5fa;cursor:pointer;padding:0;width:16px;height:16px;align-items:center;justify-content:center;flex-shrink:0;">' +
+              '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>' +
+            '</button>' +
+          '</div>' +
         '</div>' +
         '<button id="botOrderChatReleaseBtn" type="button" onclick="window.botPanelReleaseCurrentChatOrder()" style="display:none;background:#fcd535;border:none;color:#1e2329;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;">Liberar</button>' +
         '<button id="botChatOrdersToggleBtn" type="button" onclick="window.botToggleOrdersPanel()" title="Ver órdenes" style="display:none;position:relative;background:none;border:none;color:#94a3b8;cursor:pointer;padding:4px;width:32px;height:32px;align-items:center;justify-content:center;">' +
@@ -5589,6 +5599,14 @@ function addP2PBotStyles(){
     window.botPanelReleaseOrder(botPanelChatActiveOrder);
   };
 
+  // Mismo motivo que botPanelReleaseCurrentChatOrder de arriba -- el botón
+  // "Detalles" del chat (ícono junto al nombre) necesita el orderNumber de
+  // la variable interna, no de window.
+  window.botPanelShowVesPaymentDetailsForCurrentChat = function(){
+    if(!botPanelChatActiveOrder) return;
+    window.botPanelShowVesPaymentDetails(botPanelChatActiveOrder);
+  };
+
   function renderChatMessageHtml(m){
     if(m.type === "system" || m.type === "auto_reply" && m.self === false){
       return '<div style="display:flex;justify-content:center;margin-bottom:8px;"><div style="background:rgba(148,163,184,.06);color:#94a3b8;padding:4px 12px;border-radius:12px;font-size:11px;text-align:center;">' + escHtml(m.content) + '</div></div>';
@@ -5656,6 +5674,14 @@ function addP2PBotStyles(){
     const releaseBtn = document.getElementById("botOrderChatReleaseBtn");
     if(releaseBtn) releaseBtn.style.display = order?.status === "paid" ? "" : "none";
 
+    // Ícono "Detalles" (datos de pago del vendedor) -- solo Compra VES ya
+    // verificada (ver botIsOrderVerified / botPanelVerifyOrder).
+    const vesDetailsBtn = document.getElementById("botOrderChatVesDetailsBtn");
+    if(vesDetailsBtn){
+      const showVesDetails = order?.tradeType === "BUY" && order?.fiat === "VES" && botIsOrderVerified(orderNumber, order?.verified);
+      vesDetailsBtn.style.display = showVesDetails ? "inline-flex" : "none";
+    }
+
     // Nombre real del comprador (ej. "MAMANI CHOQUE NOEMI") -- el mismo dato
     // que Binance/Bybit ya muestran en su propia app ("Nombre del
     // comprador"), para validar el pago sin depender del teléfono. Pedido
@@ -5711,6 +5737,11 @@ function addP2PBotStyles(){
         }
         const releaseBtn2 = document.getElementById("botOrderChatReleaseBtn");
         if(releaseBtn2) releaseBtn2.style.display = updatedOrder?.status === "paid" ? "" : "none";
+        const vesDetailsBtn2 = document.getElementById("botOrderChatVesDetailsBtn");
+        if(vesDetailsBtn2){
+          const showVesDetails2 = updatedOrder?.tradeType === "BUY" && updatedOrder?.fiat === "VES" && botIsOrderVerified(botPanelChatActiveOrder, updatedOrder?.verified);
+          vesDetailsBtn2.style.display = showVesDetails2 ? "inline-flex" : "none";
+        }
 
         // Fetch all messages and replace entire content (avoids filtering/sync issues)
         const r2 = await fetch("/api/p2p/bot/chat?orderNo=" + encodeURIComponent(botPanelChatActiveOrder) + "&exchange=" + botSelectedExchange, { credentials:"include" });

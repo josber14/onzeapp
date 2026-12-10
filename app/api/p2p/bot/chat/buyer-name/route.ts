@@ -50,7 +50,16 @@ export async function GET(req: NextRequest) {
       }
       const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
       const detail = await client.getUserOrderDetail(orderNo);
-      const name = detail?.data?.buyerName || null;
+      // Bug real confirmado en vivo (dic 2026, reportado por el usuario: en
+      // una orden de Compra VES, el panel mostraba el nombre del titular de
+      // la cuenta ONZE -- su propio nombre -- en vez del vendedor): esto
+      // SIEMPRE leía buyerName sin importar el lado de la orden. buyerName
+      // es el nombre real del COMPRADOR -- correcto cuando NOSOTROS vendemos
+      // (el comprador es la contraparte), pero cuando NOSOTROS compramos
+      // (tradeType BUY) el comprador somos nosotros mismos, y la contraparte
+      // real es el vendedor (sellerName).
+      const isBuyOrder = detail?.data?.tradeType === "BUY";
+      const name = (isBuyOrder ? detail?.data?.sellerName : detail?.data?.buyerName) || null;
       return Response.json({ ok: true, name });
     }
 
@@ -64,7 +73,10 @@ export async function GET(req: NextRequest) {
       }
       const client = new BybitP2PClient(creds.apiKey, creds.secretKey);
       const detail = await client.getOrderDetail(orderNo);
-      const name = detail?.result?.buyerRealName || null;
+      // Mismo criterio que Binance arriba -- side 0 es BUY (misma
+      // convención ya usada en chat-agent.ts/normalizeOrder).
+      const isBuyOrder = Number(detail?.result?.side) === 0;
+      const name = (isBuyOrder ? detail?.result?.sellerRealName : detail?.result?.buyerRealName) || null;
       return Response.json({ ok: true, name });
     }
 
