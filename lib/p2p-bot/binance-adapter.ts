@@ -759,11 +759,27 @@ export class BinanceP2PClient {
       headers: { "X-MBX-APIKEY": this.apiKey, "Content-Type": "application/json" },
     });
     const data = await res.json();
-    // Log temporal de diagnóstico (dic 2026) -- el intento anterior con
-    // console.log no apareció en los logs de Vercel (posible que se filtre
-    // o trunque distinto a console.error). Se prueba con console.error, un
-    // solo string, y una etiqueta bien distintiva para encontrarlo fácil.
-    console.error("CHATDEBUG_DUMP_START " + JSON.stringify({ orderNumber, page, rows, data }).slice(0, 3500) + " CHATDEBUG_DUMP_END");
+    // Log temporal de diagnóstico (dic 2026) -- el dump completo no aparecía
+    // para órdenes con mensajes reales (con URLs de imagen larguísimas),
+    // probablemente porque la línea de log superaba el límite de tamaño de
+    // Vercel y se descartaba entera. Ahora se loguea un resumen COMPACTO por
+    // mensaje (solo nombres de campo + un preview corto), nunca la URL
+    // completa, para que la línea sea chica y no se pierda.
+    try {
+      const list = Array.isArray(data?.data) ? data.data : [];
+      if (list.length) {
+        const summary = list.map((m: any, i: number) => ({
+          i,
+          keys: Object.keys(m || {}),
+          type: m?.type,
+          chatMessageType: m?.chatMessageType,
+          contentPreview: typeof m?.content === "string" ? m.content.slice(0, 60) : m?.content,
+        }));
+        console.error("CHATDEBUG orden=" + orderNumber + " total=" + list.length + " resumen=" + JSON.stringify(summary));
+      }
+    } catch (e: any) {
+      console.error("CHATDEBUG error al resumir mensajes: " + e.message);
+    }
     return data;
   }
 }
