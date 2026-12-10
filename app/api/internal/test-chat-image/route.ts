@@ -14,11 +14,19 @@ export const maxDuration = 30;
 // quede confirmado y arreglado.
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
+  if (!secret) {
+    console.error("AUTHDEBUG sin CRON_SECRET en el entorno de esta función");
+    return false;
+  }
   const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(req.headers.get("authorization") || "");
-  if (received.length !== expected.length) return false;
-  return timingSafeEqual(received, expected);
+  if (received.length !== expected.length) {
+    console.error(`AUTHDEBUG largo distinto expected=${expected.length} received=${received.length}`);
+    return false;
+  }
+  const ok = timingSafeEqual(received, expected);
+  if (!ok) console.error("AUTHDEBUG mismo largo pero no coincide");
+  return ok;
 }
 
 const CRC_TABLE = (() => {
