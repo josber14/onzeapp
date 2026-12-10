@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer());
     let imageUrl: string;
     try {
-      imageUrl = await client.uploadChatImage(buffer);
+      imageUrl = await client.uploadChatImage(buffer, file.name || `image.${file.type.split("/")[1] || "jpg"}`, file.type);
     } catch (e: any) {
       return Response.json({ ok: false, error: e.message || "No se pudo subir la imagen" }, { status: 502 });
     }

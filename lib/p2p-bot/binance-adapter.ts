@@ -705,14 +705,28 @@ export class BinanceP2PClient {
   }
 
   // POST /sapi/v1/c2c/chat/image/pre-signed-url (confirmado por soporte de
-  // Binance, dic 2026) -- límite de 36 veces por minuto por usuario.
-  async getChatImagePreSignedUrl(): Promise<{ preSignedUrl: string; imageUrl: string }> {
-    // bodyPayload tiene que ser un objeto (aunque esté vacío), NO undefined:
-    // privateRequest siempre manda Content-Type: application/json, y sin
-    // body Binance no puede parsearlo -- devuelve HTTP 500 con
-    // {"code":"-1000","msg":"An unknown error occurred..."} (confirmado en
-    // producción, dic 2026).
-    const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, {}, false, "POST");
+  // Binance, dic 2026) -- límite de 36 veces por minuto por usuario. El
+  // documento que mandó soporte solo muestra la RESPUESTA de este endpoint
+  // (preSignedUrl + imageUrl), nunca el body del request. Primer intento sin
+  // body -> HTTP 500 "-1000 unknown error" (Binance no podía parsear un body
+  // vacío con Content-Type JSON). Segundo intento con body "{}" -> HTTP 400
+  // "-1102 Mandatory parameter was not sent" -- confirma que SÍ exige algún
+  // parámetro, pero el documento no dice el nombre exacto. Se manda el
+  // nombre y tipo del archivo bajo varios nombres de campo comunes a la vez
+  // (fileName/imageName/fileType/extension/contentType) -- mandar campos de
+  // más no debería romper nada, mandar de menos es lo que ya falló dos veces.
+  // Si esto sigue fallando, el siguiente candidato a probar es mandar el
+  // orderNumber (quizás el pre-signed-url esté scopeado por orden de chat).
+  async getChatImagePreSignedUrl(fileName: string, mimeType: string): Promise<{ preSignedUrl: string; imageUrl: string }> {
+    const ext = (mimeType.split("/")[1] || "jpg").toLowerCase();
+    const body = {
+      fileName,
+      imageName: fileName,
+      fileType: ext,
+      extension: ext,
+      contentType: mimeType,
+    };
+    const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, body, false, "POST");
     if (!data?.data?.preSignedUrl || !data?.data?.imageUrl) {
       throw new Error(`pre-signed-url: respuesta sin preSignedUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
     }
@@ -726,8 +740,8 @@ export class BinanceP2PClient {
   // a diferencia de las llamadas autenticadas con API key. Tampoco se manda
   // Content-Type: el ejemplo de soporte (requests.put(url, data=file)) no
   // pone ningún header, y la URL viene firmada para eso.
-  async uploadChatImage(buffer: Buffer): Promise<string> {
-    const { preSignedUrl, imageUrl } = await this.getChatImagePreSignedUrl();
+  async uploadChatImage(buffer: Buffer, fileName: string, mimeType: string): Promise<string> {
+    const { preSignedUrl, imageUrl } = await this.getChatImagePreSignedUrl(fileName, mimeType);
     const res = await fetch(preSignedUrl, { method: "PUT", body: new Uint8Array(buffer) });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
