@@ -4422,15 +4422,15 @@ function addP2PBotStyles(){
         '<div style="color:#64748b;font-size:12px;text-align:center;padding:20px 0;">No hay mensajes previos. El chat se habilitará al conectarse con el exchange.</div>' +
       '</div>' +
       '<div style="display:flex;align-items:flex-end;gap:10px;padding:12px 20px;background:linear-gradient(0deg,rgba(20,28,48,.97),rgba(13,19,35,.97));border-top:1px solid rgba(148,163,184,.1);">' +
-        // Adjuntar/enviar imagen (ej. captura de un pago ya guardado) --
-        // pedido explícito del usuario (dic 2026). Input de archivo oculto,
-        // el botón visible solo dispara el click -- patrón estándar para
-        // no depender del estilo feo del <input type=file> nativo.
         '<input type="file" id="botOrderChatImageInput" accept="image/*" style="display:none;" onchange="window.botPanelSendChatImage(this)">' +
+        '<textarea id="botOrderChatInput" rows="1" placeholder="Escribe un mensaje..." onkeydown="if(event.key===\'Enter\' && !event.shiftKey){event.preventDefault();window.botPanelSendChatMessage();}" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\';" style="flex:1;padding:10px 14px;border-radius:20px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;font-family:inherit;outline:none;resize:none;overflow-y:auto;min-height:0;max-height:120px;height:42px;line-height:1.4;"></textarea>' +
+        // Adjuntar/enviar imagen (ej. captura de un pago ya guardado) --
+        // pedido explícito del usuario (dic 2026), ubicado justo al lado de
+        // "Enviar" (no al lado del campo de texto) para que ambos botones
+        // de acción queden juntos a la derecha.
         '<button type="button" onclick="document.getElementById(\'botOrderChatImageInput\').click()" title="Enviar imagen" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:8px;width:40px;height:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
           '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' +
         '</button>' +
-        '<textarea id="botOrderChatInput" rows="1" placeholder="Escribe un mensaje..." onkeydown="if(event.key===\'Enter\' && !event.shiftKey){event.preventDefault();window.botPanelSendChatMessage();}" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\';" style="flex:1;padding:10px 14px;border-radius:20px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;font-family:inherit;outline:none;resize:none;overflow-y:auto;min-height:0;max-height:120px;height:42px;line-height:1.4;"></textarea>' +
         '<button class="btn" type="button" onclick="window.botPanelSendChatMessage()" style="border-radius:20px;padding:10px 18px;box-shadow:0 2px 10px rgba(37,99,235,.35);">Enviar</button>' +
       '</div>' +
     '</div>';
