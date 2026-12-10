@@ -1108,6 +1108,11 @@ function addP2PBotStyles(){
           <div class="modal-content">
             <!-- Tab: Ordenes activas -->
             <div id="botPanelOrders" class="bot-panel-tab-content" style="position:relative;">
+              <!-- Venta / Compra -->
+              <div style="display:flex;gap:6px;margin-bottom:10px;">
+                <button class="btn small ghost bot-orders-side-btn active" type="button" data-side="SELL" onclick="window.botSetOrdersSideFilter('SELL')" style="font-size:11px;padding:5px 12px;border-radius:6px;background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.4);color:#34d399;">Venta</button>
+                <button class="btn small ghost bot-orders-side-btn" type="button" data-side="BUY" onclick="window.botSetOrdersSideFilter('BUY')" style="font-size:11px;padding:5px 12px;border-radius:6px;color:#fb7185;border-color:rgba(251,113,133,.25);">Compra</button>
+              </div>
               <!-- Main tabs: En curso / Procesadas -->
               <div style="display:flex;align-items:center;border-bottom:1px solid rgba(148,163,184,.08);margin-bottom:10px;">
                 <div style="display:flex;flex:1;">
@@ -3963,6 +3968,26 @@ function addP2PBotStyles(){
   let botOrdersFilter = "unpaid";
   let botOrdersSearchQuery = "";
 
+  // Botones Venta/Compra de "Panel P2P" (pedido explícito del usuario, dic
+  // 2026: no le aparecían las órdenes de Compra VES -- resultó ser que
+  // fetchLiveOrders() en live.ts solo pedía el lado SELL a Binance, ver
+  // engine.ts/live.ts para ese arreglo de raíz). Default "SELL" a propósito,
+  // mismo criterio que botAdsSideFilter/botCycleSideFilter: si nadie toca el
+  // botón nuevo, el panel se ve EXACTO como antes.
+  window.botOrdersSideFilter = window.botOrdersSideFilter || "SELL";
+  window.botSetOrdersSideFilter = function(side){
+    window.botOrdersSideFilter = (side === "BUY") ? "BUY" : "SELL";
+    document.querySelectorAll(".bot-orders-side-btn").forEach(function(btn){
+      const active = btn.getAttribute("data-side") === window.botOrdersSideFilter;
+      const isBuyBtn = btn.getAttribute("data-side") === "BUY";
+      btn.classList.toggle("active", active);
+      btn.style.color = isBuyBtn ? "#fb7185" : "#34d399";
+      btn.style.background = active ? (isBuyBtn ? "rgba(251,113,133,.14)" : "rgba(52,211,153,.14)") : "transparent";
+      btn.style.borderColor = active ? (isBuyBtn ? "rgba(251,113,133,.4)" : "rgba(52,211,153,.4)") : (isBuyBtn ? "rgba(251,113,133,.25)" : "rgba(52,211,153,.25)");
+    });
+    applyOrdersDisplay();
+  };
+
   window.botSwitchOrdersTab = function(tab){
     botOrdersMainTab = tab;
     botOrdersFilter = tab === "active" ? "unpaid" : "all";
@@ -4049,7 +4074,12 @@ function addP2PBotStyles(){
   function applyOrdersDisplay(){
     const container = document.getElementById("botPanelOrdersList");
     if(!container) return;
-    const allOrders = window.botPanelOrdersData || [];
+    // Pedido explícito del usuario (dic 2026): botones Venta/Compra arriba de
+    // "En curso" -- a diferencia del <select> "Tipo" de los filtros
+    // avanzados (que solo existía dentro de "Procesadas"), este filtro aplica
+    // en las DOS pestañas (En curso y Procesadas) por igual.
+    const sideFilter = window.botOrdersSideFilter || "SELL";
+    const allOrders = (window.botPanelOrdersData || []).filter(o => o.tradeType === sideFilter);
     let filtered;
 
     if(botOrdersMainTab === "active"){
@@ -4108,10 +4138,9 @@ function addP2PBotStyles(){
     // única pagada), la función cortaba antes de recontar y el número viejo
     // (ej. "1") quedaba pegado en el chip hasta recargar todo el panel.
     // Ahora se recalcula SIEMPRE, esté vacía o no la lista visible.
-    const all = window.botPanelOrdersData || [];
-    const pendingCount = all.filter(o => o.status === "pending").length;
-    const paidCount = all.filter(o => o.status === "paid").length;
-    const appealedCount = all.filter(o => o.status === "appealed").length;
+    const pendingCount = allOrders.filter(o => o.status === "pending").length;
+    const paidCount = allOrders.filter(o => o.status === "paid").length;
+    const appealedCount = allOrders.filter(o => o.status === "appealed").length;
     document.querySelectorAll('.bot-filter-count[data-filter="unpaid"]').forEach(el => el.textContent = pendingCount);
     document.querySelectorAll('.bot-filter-count[data-filter="paid"]').forEach(el => el.textContent = paidCount);
     document.querySelectorAll('.bot-filter-count[data-filter="appealed"]').forEach(el => el.textContent = appealedCount);

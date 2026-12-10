@@ -169,11 +169,25 @@ export async function fetchLiveOrders(exchange: BotExchange, tenantId: number, l
 
   let orders: any[] = [];
   if (exchange === "binance") {
-    const res = await client.getOrders({ page: 1, rows: limit });
-    if (res?.data && Array.isArray(res.data)) {
-      orders = res.data;
-    } else if (res?.code || res?.error) {
-      throw new Error(`Binance API: ${res.error || res.message || 'error desconocido'}`);
+    // Bug real confirmado en vivo (dic 2026, reportado por el usuario: "no
+    // me sale las compras solo las ventas" en Panel P2P): esta llamada no
+    // pasaba tradeType, y getOrders() en binance-adapter.ts por defecto usa
+    // "SELL" cuando no se lo pasan -- así que esta función SIEMPRE devolvía
+    // solo el lado Venta, sin importar la cuenta/fiat (afecta también al
+    // dashboard principal, que reusa este mismo fetch). Se pide Venta y
+    // Compra en paralelo y se combinan, igual que ya hacen otros puntos del
+    // código (ver app/api/p2p/bot/orders/route.ts, acción "verify").
+    const [sellRes, buyRes] = await Promise.all([
+      client.getOrders({ page: 1, rows: limit, tradeType: "SELL" }),
+      client.getOrders({ page: 1, rows: limit, tradeType: "BUY" }),
+    ]);
+    const sellOk = Array.isArray(sellRes?.data);
+    const buyOk = Array.isArray(buyRes?.data);
+    if (sellOk || buyOk) {
+      orders = [...(sellOk ? sellRes.data : []), ...(buyOk ? buyRes.data : [])];
+    } else {
+      const err = sellRes?.error || sellRes?.message || buyRes?.error || buyRes?.message || "error desconocido";
+      throw new Error(`Binance API: ${err}`);
     }
   } else {
     const res = await client.getOrders({ page: 1, size: limit });
