@@ -706,17 +706,14 @@ export class BinanceP2PClient {
 
   // POST /sapi/v1/c2c/chat/image/pre-signed-url (confirmado por soporte de
   // Binance, dic 2026) -- límite de 36 veces por minuto por usuario. El
-  // documento que mandó soporte solo muestra la RESPUESTA de este endpoint
-  // (preSignedUrl + imageUrl), nunca el body del request. Primer intento sin
-  // body -> HTTP 500 "-1000 unknown error" (Binance no podía parsear un body
-  // vacío con Content-Type JSON). Segundo intento con body "{}" -> HTTP 400
-  // "-1102 Mandatory parameter was not sent" -- confirma que SÍ exige algún
-  // parámetro, pero el documento no dice el nombre exacto. Se manda el
-  // nombre y tipo del archivo bajo varios nombres de campo comunes a la vez
-  // (fileName/imageName/fileType/extension/contentType) -- mandar campos de
-  // más no debería romper nada, mandar de menos es lo que ya falló dos veces.
-  // Si esto sigue fallando, el siguiente candidato a probar es mandar el
-  // orderNumber (quizás el pre-signed-url esté scopeado por orden de chat).
+  // documento que mandó soporte muestra el campo de la URL pre-firmada como
+  // "preSignedUrl", pero la respuesta REAL en producción (confirmado en
+  // vivo, dic 2026) lo devuelve como "uploadUrl" -- el documento estaba
+  // desactualizado en el nombre de ese campo específico. Se acepta
+  // cualquiera de los dos por si Binance lo cambia de nuevo o varía por
+  // cuenta/región. El body (fileName/imageName/fileType/extension/
+  // contentType a la vez) sí era necesario -- sin eso Binance respondía
+  // -1102 "Mandatory parameter was not sent".
   async getChatImagePreSignedUrl(fileName: string, mimeType: string): Promise<{ preSignedUrl: string; imageUrl: string }> {
     const ext = (mimeType.split("/")[1] || "jpg").toLowerCase();
     const body = {
@@ -727,15 +724,12 @@ export class BinanceP2PClient {
       contentType: mimeType,
     };
     const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, body, false, "POST");
-    // Log temporal de diagnóstico (dic 2026) -- el documento de soporte no
-    // muestra el body del request, así que hay que ver la respuesta REAL
-    // completa en los logs de Vercel para saber qué forma tiene de verdad.
-    // Quitar este console.log en cuanto el flujo quede confirmado y estable.
-    console.log("[uploadChatImage] respuesta completa pre-signed-url:", JSON.stringify(data));
-    if (!data?.data?.preSignedUrl || !data?.data?.imageUrl) {
-      throw new Error(`pre-signed-url: respuesta sin preSignedUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
+    const preSignedUrl = data?.data?.preSignedUrl || data?.data?.uploadUrl;
+    const imageUrl = data?.data?.imageUrl;
+    if (!preSignedUrl || !imageUrl) {
+      throw new Error(`pre-signed-url: respuesta sin preSignedUrl/uploadUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
     }
-    return data.data;
+    return { preSignedUrl, imageUrl };
   }
 
   // Sube los bytes de la imagen directo a la URL pre-firmada (S3, no es
