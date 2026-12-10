@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "crypto";
+import { cookies } from "next/headers";
 import { deflateSync } from "zlib";
 import { prisma } from "@/lib/prisma";
+import { verifySessionToken } from "@/lib/session";
 import { BinanceP2PClient } from "@/lib/p2p-bot/binance-adapter";
 
 export const runtime = "nodejs";
@@ -12,21 +13,14 @@ export const maxDuration = 30;
 // imágenes por chat sin depender de que el usuario repita la prueba manual
 // cada vez. Borrar una vez que el bug de "la imagen no llega al comprador"
 // quede confirmado y arreglado.
-function isAuthorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    console.error("AUTHDEBUG sin CRON_SECRET en el entorno de esta función");
-    return false;
-  }
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const received = Buffer.from(req.headers.get("authorization") || "");
-  if (received.length !== expected.length) {
-    console.error(`AUTHDEBUG largo distinto expected=${expected.length} received=${received.length}`);
-    return false;
-  }
-  const ok = timingSafeEqual(received, expected);
-  if (!ok) console.error("AUTHDEBUG mismo largo pero no coincide");
-  return ok;
+//
+// Autenticación: la misma cookie de sesión del panel (igual que el resto de
+// /api/p2p/bot/*) -- así el operador solo tiene que abrir la URL ya logueado
+// en el navegador, sin manejar ningún secreto aparte.
+async function getSession() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("onze_session")?.value;
+  return verifySessionToken(token);
 }
 
 const CRC_TABLE = (() => {
@@ -72,7 +66,8 @@ function buildWhitePng(size = 32): Buffer {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthorized(req)) {
+  const session = await getSession();
+  if (!session?.tenantId) {
     return NextResponse.json({ ok: false, error: "No autorizado" }, { status: 401 });
   }
   const { searchParams } = new URL(req.url);
@@ -85,7 +80,7 @@ export async function GET(req: NextRequest) {
   const steps: Record<string, any> = {};
   try {
     const creds = await prisma.binanceCredentials.findFirst({
-      where: { label, isActive: true },
+      where: { tenantId: session.tenantId, label, isActive: true },
     });
     if (!creds) {
       return NextResponse.json({ ok: false, error: `Sin credenciales Binance para label=${label}`, steps });
