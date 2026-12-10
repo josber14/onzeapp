@@ -1604,11 +1604,39 @@ async function runBinanceCycle(
       let targetDiff = adTop1Diff;
 
       if (isCompetitorPriceSource) {
-        // Sin costo de referencia (ver comentario junto a isCompetitorPriceSource
-        // más arriba) -- cualquier competidor que pase los filtros normales
-        // (tipo de cuenta, capital mínimo) es válido, no hay piso de costo
-        // que filtrar todavía. El piso se calcula DESPUÉS, a partir del
-        // competidor elegido (no antes, como en el modo Capacity/Manual).
+        // Ancla "ratchet" (dic 2026, pedido explícito del usuario, versión
+        // final tras varias vueltas): el usuario escribe UNA VEZ el precio
+        // de arranque (guardado en botPriceFloorPct, mismo campo que
+        // "Precio fuente: Manual" usa para otra cosa). Desde ahí, la ancla
+        // SOLO PUEDE SUBIR -- cada ciclo se compara contra el precio actual
+        // real del anuncio (currentPrice) y se queda con el que sea MÁS
+        // ALTO de los dos, nunca vuelve a bajar aunque currentPrice baje
+        // después (ej. porque apareció un competidor más barato, real o
+        // trampa). Así "el margen de seguridad camina con el precio nuevo
+        // si sube, pero no se derrumba si el precio baja" -- exactamente
+        // la regla de negocio confirmada.
+        const storedAnchor = adPriceFloorPct != null && adPriceFloorPct > 0 ? Number(adPriceFloorPct) : 0;
+        const anchorPrice = Math.max(storedAnchor, currentPrice);
+        if (anchorPrice <= 0) {
+          await log("warn", "binance", `Ad ${adId} (fuente=competidor): sin precio de arranque -- escribí un precio inicial en "Precio fuente"`);
+          continue;
+        }
+        if (anchorPrice > storedAnchor) {
+          // Sin guardar esto, la ancla "olvida" el nuevo máximo en el
+          // próximo ciclo y vuelve a comparar contra el viejo -- el ratchet
+          // necesita persistir en Neon, no solo en memoria.
+          await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { botPriceFloorPct: anchorPrice } }).catch(() => {});
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla subió de ${storedAnchor} a ${anchorPrice.toFixed(4)} (siguiendo el precio real del anuncio)`);
+        }
+        // El piso (fórmula confirmada por el usuario): ancla menos comisión
+        // menos "Margen seguridad (%)" (acá reusado como % de riesgo).
+        safeFloor = anchorPrice * (1 - (adCommissionPct + adSafeMarginPct) / 100);
+
+        // Selección del competidor a perseguir para el precio REAL del
+        // anuncio -- sin filtro de costo (no aplica acá), mismo mecanismo
+        // top1/top2/top3 de siempre. Esto es independiente del piso de
+        // arriba: perseguir al mercado sigue funcionando igual, el piso
+        // solo lo frena si se pasa de la raya.
         const viable = competitors.filter((c: any) => {
           if (c.userType && c.userType !== "merchant") return false;
           if (adMinCapital > 0) {
@@ -1620,26 +1648,21 @@ async function runBinanceCycle(
         viable.sort((a: any, b: any) => Number(a.price) - Number(b.price));
         const sortedCompetitors = viable.filter((c: any) => !myAdIds.has(c.id));
         if (sortedCompetitors.length === 0) {
-          // Sin ningún competidor no hay precio de referencia posible en este
-          // modo (a diferencia de Capacity/Manual, acá no existe un piso de
-          // costo al que caer) -- se salta este anuncio este ciclo, el precio
-          // actual queda igual hasta el próximo intento.
-          await log("warn", "binance", `Ad ${adId} (fuente=competidor): sin ningún competidor real tras filtros — se salta este ciclo (sin precio de referencia)`);
+          // Sin ningún competidor no hay a quién seguir -- a diferencia de
+          // Capacity/Manual, acá NO se cae al piso (el piso es relativo al
+          // propio precio actual -- caer ahí sin que nadie compita haría
+          // que el anuncio se fuera bajando solo, ciclo tras ciclo, sin
+          // ningún motivo real). Se deja el precio como está.
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): sin competidores tras filtros -- se mantiene el precio actual`);
           continue;
         }
-        // Selección simple por rango (top1/top2/top3) -- sin filtro de
-        // margen de costo (no aplica, no hay costo en este modo).
         const idx = Math.min(adRankOffset, sortedCompetitors.length - 1);
         targetCompetitor = sortedCompetitors[idx];
         targetIndex = idx;
         targetDiff = matchDiff(targetCompetitor);
-        // El piso (fórmula confirmada por el usuario, dic 2026): precio del
-        // competidor elegido menos comisión menos "Margen seguridad (%)"
-        // (acá reusado como % de riesgo).
-        safeFloor = Number(targetCompetitor.price) * (1 - (adCommissionPct + adSafeMarginPct) / 100);
         targetPrice = Number(targetCompetitor.price) - targetDiff;
         if (targetPrice < safeFloor) targetPrice = safeFloor;
-        await log("debug", "binance", `Ad ${adId} (fuente=competidor): elegido ${targetCompetitor.nickName || targetCompetitor.id} a ${targetCompetitor.price} → piso=${safeFloor.toFixed(4)} (comisión ${adCommissionPct}% + riesgo ${adSafeMarginPct}%) targetPrice=${targetPrice.toFixed(4)}`);
+        await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (comisión ${adCommissionPct}% + riesgo ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
       } else {
       const viable = competitors.filter((c: any) => {
         if (Number(c.price) < minSellPrice) return false;

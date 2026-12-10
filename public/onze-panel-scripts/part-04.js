@@ -2033,12 +2033,12 @@ function addP2PBotStyles(){
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
           </label></form>` : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}');window.botTogglePriceFloorVisibility('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
                 <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
               </select>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" title="Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos. No se usa en modo Competidor)" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;${priceSource==='competitor'?'display:none;':''}">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="${priceSource==='competitor'?'Precio de arranque':'895.83'}" title="${priceSource==='competitor'?'Precio de arranque (dic 2026): lo escribís UNA vez. Después el bot lo va subiendo solo (nunca lo baja) a medida que el precio real del anuncio sube.':'Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos.)'}" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
             </div>
           </label>`}
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
@@ -2062,6 +2062,10 @@ function addP2PBotStyles(){
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
           </label></form>`}
+          ${(!isBuy && priceSource === 'competitor') ? `<form autocomplete="off" style="display:contents"><label>o bajar hasta (${a.fiat||'VES'})
+            <input id="adCfg_${realId}_SafeMarginAmount" type="number" step="${safeMarginStep}" placeholder="2" autocomplete="off" oninput="window.botUpdateMarginFromAmount('${realId}', ${Number(a.price)||0}, ${safeMarginDecimals})" style="width:100%;">
+            <span style="font-size:10px;color:#64748b;">Monto por debajo del precio actual del anuncio -- se convierte solo a % y queda guardado en Margen seguridad</span>
+          </label></form>` : ''}
           <label>Capital min competidor (USDT)
             <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
           </label>
@@ -2532,6 +2536,29 @@ function addP2PBotStyles(){
     window.__botMarginFromCeilingTimers[realId] = setTimeout(function(){
       botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
     }, 400);
+  };
+
+  // "o bajar hasta (VES)" de Venta en modo Competidor (dic 2026, pedido
+  // explícito del usuario): convierte un monto en la MISMA moneda del
+  // anuncio (ej. "2" VES por debajo del precio actual) al % equivalente de
+  // "Margen seguridad (%)" -- que es el campo que el motor realmente usa
+  // (engine.ts, isCompetitorPriceSource). refPrice es el precio ACTUAL del
+  // anuncio (el mismo número que se ve arriba de la tarjeta) en el momento
+  // de escribir -- una conversión de conveniencia, no un precio fijo que
+  // el motor vuelva a leer; una vez convertido, el bot sigue trabajando
+  // 100% en % como siempre (el piso real lo calcula sobre el competidor
+  // que le toque en cada ciclo, no sobre este precio de referencia).
+  window.botUpdateMarginFromAmount = function(realId, refPrice, decimals){
+    if(!refPrice) return;
+    var amountInp = document.getElementById("adCfg_" + realId + "_SafeMarginAmount");
+    var marginInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+    if(!amountInp || !marginInp) return;
+    var amount = parseFloat(amountInp.value);
+    if(isNaN(amount)) return;
+    var marginPct = (amount / refPrice) * 100;
+    marginInp.value = marginPct.toFixed(decimals || 2);
+    botAdUpdateSafeMarginHint(realId);
+    window.botSafeSave(realId, marginInp);
   };
 
   // Hint del "Techo máximo" de un anuncio de Compra -- espejo simple del
@@ -3039,17 +3066,6 @@ function addP2PBotStyles(){
     botAdUpdateRealCost(realId);
   };
 
-  // El campo de precio de referencia (al lado de "Precio fuente") no
-  // significa nada en modo Competidor -- el piso sale del competidor
-  // elegido en cada ciclo, no de un número guardado acá (dic 2026, pedido
-  // explícito del usuario tras confundirse con un número viejo que quedó
-  // ahí de cuando el anuncio estaba en modo Capacity).
-  window.botTogglePriceFloorVisibility = function(realId){
-    var el = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
-    var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
-    if(el) el.style.display = src === 'competitor' ? 'none' : '';
-  };
-
   window.botAdUpdateRealCost = function(realId){
     var costEl = document.getElementById("adCfg_" + realId + "_RealCost");
     if(!costEl) return;
@@ -3449,11 +3465,21 @@ function addP2PBotStyles(){
     var fiat = getAdFiat(realId);
     var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
     if(src === 'competitor'){
-      // Sin costo fijo de referencia (dic 2026, ver engine.ts) -- el piso
-      // sale del precio del competidor elegido en cada ciclo, no de un
-      // número guardado. Mostrar la fórmula en vez de un $ fijo que no
-      // existe todavía.
-      hint.textContent = "→ piso = precio del competidor elegido − comisión − " + pct + "%";
+      // Ancla "ratchet" (dic 2026, ver engine.ts): el piso sale de
+      // botPriceFloorPct (acá reusado como precio de arranque, nunca baja
+      // solo sube) menos comisión menos este %. El valor que se ve acá es
+      // solo una foto del momento -- el bot puede haber subido la ancla
+      // desde la última vez que se cargó esta pantalla.
+      var anchor = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+      if(!anchor || isNaN(anchor)){
+        hint.textContent = "→ escribí un precio de arranque arriba para activar el piso";
+        hint.style.color = "#fbbf24";
+        return;
+      }
+      var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value);
+      if(!commPct || isNaN(commPct)) commPct = parseFloat(document.getElementById("botExCommissionPct").value) || 0;
+      var floorPrice = anchor * (1 - (commPct + pct) / 100);
+      hint.textContent = "→ piso actual: $" + floorPrice.toFixed(priceDecimalsFor(fiat)) + " (ancla " + anchor.toFixed(priceDecimalsFor(fiat)) + " − comisión " + commPct + "% − " + pct + "%)";
       hint.style.color = "#34d399";
       return;
     }
