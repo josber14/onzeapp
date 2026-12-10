@@ -6884,6 +6884,18 @@ function addP2PBotStyles(){
     });
 
     if(confirmBtn){ confirmBtn.disabled = false; confirmBtn.textContent = "Iniciar"; }
+    // Bug real confirmado en vivo (dic 2026, reportado por el usuario: "hace
+    // toda su función bien pero se queda así... tengo que actualizar la
+    // página"): el ciclo SÍ queda creado en el servidor, pero este
+    // botCycleRefresh() puede perder la carrera contra el refresco
+    // automático del bot (scheduleBotCycle, corre cada ~300ms mientras el
+    // BOT está prendido en esa cuenta) -- si ese otro refresco pisa
+    // window.__botCycleRefreshSeq justo entre que esta llamada arranca y
+    // responde, botCycleRefresh descarta la respuesta por "vieja" (ver el
+    // chequeo de mySeq) aunque en los datos reales el ciclo ya esté activo.
+    // Un segundo intento corto (800ms después) autocorrige sin que el
+    // usuario tenga que recargar la página.
+    setTimeout(botCycleRefresh, 800);
     if(failed.length){
       if(errEl){ errEl.textContent = failed.join(" · "); errEl.style.display = "block"; }
       if(startedCount) botCycleRefresh();
