@@ -683,6 +683,7 @@ export class BinanceP2PClient {
       self: true,
       clientType: "web",
       createTime: Date.now(),
+      sendStatus: 0,
     });
   }
 
@@ -709,6 +710,7 @@ export class BinanceP2PClient {
       self: true,
       clientType: "web",
       createTime: Date.now(),
+      sendStatus: 0,
     });
   }
 
