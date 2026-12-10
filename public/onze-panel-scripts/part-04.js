@@ -2074,9 +2074,79 @@ function addP2PBotStyles(){
             <span class="help-text">Distancia mínima con tus otros anuncios (Binance exige ≥0.1%)</span>
           </label></form>
         </div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.12);">
+          <button type="button" class="btn small ghost" onclick="window.botToggleMarketExplore('${realId}')" style="font-size:12px;">🔍 Explorador de mercado</button>
+          <div id="adExplore_${realId}" style="display:none;margin-top:10px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Monto (${a.fiat||'CLP'})
+                <input id="adExplore_${realId}_Amount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Capital mínimo (USDT)
+                <input id="adExplore_${realId}_MinCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Margen mínimo deseado (%)
+                <input id="adExplore_${realId}_MinMargin" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreMinMargin') || '0.3')}" onchange="localStorage.setItem('botExploreMinMargin', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Alertar si diferencia supera (%)
+                <input id="adExplore_${realId}_AlertAt" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreAlertAt') || '0.5')}" onchange="localStorage.setItem('botExploreAlertAt', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+              </label>
+            </div>
+            <button type="button" class="btn small" onclick="window.botRunMarketExplore('${realId}')" style="margin-top:10px;font-size:12px;">Consultar</button>
+            <div id="adExplore_${realId}_Result" style="margin-top:10px;font-size:12px;color:#94a3b8;"></div>
+          </div>
+        </div>
       </div>
     </div>`;
   }
+
+  // dic 2026, pedido explícito del usuario: "explorador de mercado" -- antes
+  // de tocar los parámetros reales de un anuncio, poder simular con un monto
+  // y un capital mínimo dados a cuánto está comprando y vendiendo el mercado
+  // AHORA (mismos filtros que usa el bot real), para decidir la estrategia
+  // (margen mínimo deseado, alerta de oportunidad) sin arriesgar nada --
+  // es de solo lectura, no guarda ni cambia ningún anuncio.
+  window.botToggleMarketExplore = function(realId){
+    var el = document.getElementById("adExplore_" + realId);
+    if(el) el.style.display = el.style.display === 'none' ? '' : 'none';
+  };
+
+  window.botRunMarketExplore = async function(realId){
+    var resultEl = document.getElementById("adExplore_" + realId + "_Result");
+    if(!resultEl) return;
+    resultEl.textContent = "Consultando...";
+    var amountRaw = document.getElementById("adExplore_" + realId + "_Amount")?.value || "";
+    var amount = amountRaw.replace(/[^\d]/g, "");
+    var minCapital = document.getElementById("adExplore_" + realId + "_MinCapital")?.value || "";
+    var minMargin = parseFloat(document.getElementById("adExplore_" + realId + "_MinMargin")?.value) || 0;
+    var alertAt = parseFloat(document.getElementById("adExplore_" + realId + "_AlertAt")?.value) || 0;
+    var label = window.botActiveLabel || "ONZE";
+    try {
+      var url = '/api/p2p/bot/market-explore?id=' + encodeURIComponent(realId) + '&label=' + encodeURIComponent(label)
+        + (amount ? '&amount=' + amount : '') + (minCapital ? '&minCapital=' + minCapital : '');
+      var res = await fetch(url, { credentials: 'include' });
+      var data = await res.json();
+      if(!data.ok){ resultEl.textContent = "Error: " + (data.error || "desconocido"); return; }
+      var fiat = data.fiat || 'CLP';
+      var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
+      var compraTxt = data.compra ? (Number(data.compra.price).toFixed(dec) + " " + fiat + " (" + data.compra.nickName + ")") : "sin competidores elegibles";
+      var ventaTxt = data.venta ? (Number(data.venta.price).toFixed(dec) + " " + fiat + " (" + data.venta.nickName + ")") : "sin competidores elegibles";
+      var diffTxt = "—";
+      var diffColor = "#94a3b8";
+      var oportunidad = "";
+      if(data.diffPct != null){
+        diffTxt = data.diffPct.toFixed(3) + "%";
+        if(data.diffPct >= alertAt){ diffColor = "#34d399"; oportunidad = " 🎯 Oportunidad (supera tu alerta de " + alertAt + "%)"; }
+        else if(data.diffPct >= minMargin){ diffColor = "#60a5fa"; oportunidad = " (cubre tu margen mínimo de " + minMargin + "%)"; }
+        else { diffColor = "#f87171"; oportunidad = " (por debajo de tu margen mínimo de " + minMargin + "%)"; }
+      }
+      resultEl.innerHTML =
+        "<div><b>Compra</b> (lo que pagarías): " + compraTxt + "</div>" +
+        "<div style='margin-top:4px;'><b>Venta</b> (lo que recibirías): " + ventaTxt + "</div>" +
+        "<div style='margin-top:6px;color:" + diffColor + ";font-weight:700;'>Diferencia: " + diffTxt + oportunidad + "</div>";
+    } catch(e) {
+      resultEl.textContent = "Error consultando: " + e.message;
+    }
+  };
 
   window.botToggleAdCfg = async function(realId){
     var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');

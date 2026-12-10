@@ -763,7 +763,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
   return { ok: true, actions, state: cycleState, running: anyEnabled };
 }
 
-function normalizeBinanceAd(ad: any): any {
+export function normalizeBinanceAd(ad: any): any {
   const adv = ad.adv ?? ad;
   const advertiser = ad.advertiser ?? {};
   const rawTradeType = adv.tradeType;
