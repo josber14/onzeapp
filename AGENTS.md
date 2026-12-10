@@ -886,3 +886,76 @@ cambio de schema sin reiniciar el servidor local produce EXACTAMENTE este sínto
 en cualquier ruta que toque el campo/modelo nuevo). Producción nunca sufre esto porque cada
 deploy es un build limpio. Si en el futuro el panel muestra datos "vacíos" o muy distintos a
 producción justo después de un cambio de schema, sospechar de esto ANTES que de un bug de datos.
+
+---
+
+# CÓMO FUNCIONA REALMENTE "Margen de seguridad" (confirmado y defendido por el
+usuario, dic 2026) -- LEER ANTES DE TOCAR `runBinanceCycle`/`processBuyAds`
+
+Esta es la regla de negocio del precio del bot, explicada con números reales por el usuario
+(no una suposición del agente). Dos reglas, las DOS ciertas al mismo tiempo, sin contradicción
+real una vez que se entienden juntas:
+
+1. **El margen de seguridad es un PISO que nunca se cruza.** Si el usuario configuró 1,46% de
+   margen sobre el costo real, el anuncio JAMÁS vende a un precio que dé menos de 1,46% -- sin
+   importar lo barato que esté vendiendo cualquier competidor.
+2. **Si existe un competidor viable (uno que SÍ da el margen pedido) el bot debe seguirlo**, no
+   quedarse plantado en el número exacto del margen. Solo cuando NO hay ningún competidor que
+   cumpla el margen, el anuncio cae directo al piso de seguridad (regla ya confirmada en julio
+   2026, más arriba en este documento: "el anuncio NUNCA puede quedarse fijo").
+
+Ejemplo real que el usuario dio para el anuncio "Banco Estado" (10 dic 2026): costo real
+$1.028,48, margen pedido 1,46% → piso de seguridad $1.043,47. Si "ZproCoin" vende a $1.040,96
+(por DEBAJO del piso, solo da 1,214% de margen), ZproCoin NO es viable -- el bot no lo sigue.
+Pero si "cambiosk" vende a $1.049 (por ENCIMA del piso, da ~1,99% de margen), cambiosk SÍ es
+viable -- el bot debe ponerse en $1.048,99 (cambiosk - diferencia top1), NO quedarse en
+$1.043,47. El código YA implementa esto correctamente (busca el competidor viable más barato
+que deje precio por encima del piso; solo cae al piso si NINGUNO califica) -- el bug real nunca
+estuvo en esta lógica de selección, sino en que el competidor viable a veces ni siquiera entraba
+en la lista de candidatos (ver más abajo).
+
+## El bug real (10 dic 2026): un arreglo de VES rompió el modo "Mismos del anuncio" para CLP
+
+El 9 de diciembre 2026, una sesión arreglando el anuncio de Compra VES encontró que pedirle a
+la API de Binance que filtrara por `payTypes` directamente devolvía 0 resultados de forma
+consistente (una respuesta "válida" pero vacía, no un error) incluso cuando sí había
+competidores reales. El arreglo (commit `b93d959`, "igual en Compra y en Venta") cambió el modo
+`__match_ad__` ("Filtrar pago: Mismos del anuncio") para dejar de pedirle el filtro a la API:
+en vez de eso, pide los **2 páginas (40) vendedores más baratos de TODO el mercado** (sin
+filtrar por banco) y aplica el filtro de método de pago LOCALMENTE sobre esos 40.
+
+Esto funciona bien para un método de pago común, pero rompe uno poco común (como "Banco
+Estado"): si existen 40+ vendedores de OTROS bancos más baratos que el competidor real de
+Banco Estado, ese competidor (ej. "cambiosk" a $1.049) queda fuera de los 40 antes de que el
+filtro local lo vea -- el bot nunca se entera de que existe, y cae al piso de seguridad
+pensando que no hay nadie viable, cuando en realidad sí lo había.
+
+**Síntoma en vivo que delató el bug**: el anuncio de Banco Estado (ZINPLE) se quedó pegado
+exactamente en el precio del margen de seguridad durante horas mientras "Todos los bancos"
+competía con total normalidad -- la pista fue justamente que el precio coincidía EXACTO con el
+cálculo del margen, ciclo tras ciclo, sin moverse, aunque el mercado sí se movía.
+
+**Arreglo aplicado (commit `c18c2ee`, 10 dic 2026)**: subir de 2 a 5 páginas (100 competidores)
+en el fetch de `__match_ad__`, tanto en `runBinanceCycle` (Venta) como en `processBuyAds`
+(Compra) en `lib/p2p-bot/engine.ts`. Confirmado en vivo por el usuario ("ahi ya esta compitiendo
+nuevamente como corresponde") el mismo día.
+
+## Qué revisar si esto vuelve a pasar (en cualquier anuncio con "Filtrar pago: Mismos del
+anuncio" o cualquier método de pago poco común)
+
+1. Mirar los logs del ciclo para ese `adId`: si dice repetidamente `"safe-margin filter vacío"`
+   o `"viable vacío"` con el precio pegado EXACTO en `safeFloor` ciclo tras ciclo, sospechar
+   primero de esto, no de un bug en la lógica de selección de competidor (esa parte ya está bien
+   probada).
+2. Revisar si el log `"Detalle: ..."` de ese momento lista TODOS los competidores reales
+   conocidos de ese método de pago, o si falta alguno que el usuario puede ver a simple vista en
+   Binance/el Explorador de mercado del panel. Si falta uno, es casi seguro este mismo problema:
+   el competidor real quedó fuera de las páginas pedidas.
+3. Si el problema persiste incluso con 100 competidores (mercado muy profundo, método de pago
+   MUY poco común), subir más páginas es la solución directa -- no hay que tocar la lógica de
+   selección de competidor viable, que ya es correcta.
+4. **Nunca volver a cambiar este fetch (`__match_ad__`, Venta o Compra) por una sesión de
+   arreglos de VES sin revisar el impacto en CLP primero** -- es código 100% compartido entre
+   ambas monedas (`runBinanceCycle`/`processBuyAds` no distinguen VES de CLP en este bloque), y
+   ya pasó una vez que un arreglo legítimo para VES rompió un anuncio CLP real sin que nadie se
+   diera cuenta hasta que el usuario lo reportó en vivo.
