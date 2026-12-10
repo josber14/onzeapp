@@ -123,6 +123,30 @@ function addP2PBotStyles(){
     .bot-config-grid input:focus,.bot-config-grid select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.1);}
     .bot-config-grid input::placeholder{color:#475569;}
     .bot-config-grid .help-text{font-size:9px;color:#475569;margin-top:1px;}
+    .bot-explore-panel{margin-top:12px;padding:14px;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.12);}
+    .bot-explore-sides{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    .bot-explore-side{border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
+    .bot-explore-side.venta{background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.18);}
+    .bot-explore-side.compra{background:rgba(251,113,133,.06);border:1px solid rgba(251,113,133,.18);}
+    .bot-explore-side-title{font-size:11px;font-weight:800;letter-spacing:.2px;}
+    .bot-explore-side.venta .bot-explore-side-title{color:#34d399;}
+    .bot-explore-side.compra .bot-explore-side-title{color:#fb7185;}
+    .bot-explore-side-title span{font-weight:500;color:#64748b;font-size:10px;margin-left:4px;}
+    .bot-explore-side label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;}
+    .bot-explore-side input{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;}
+    .bot-explore-result{margin-top:12px;padding:12px;border-radius:10px;background:rgba(15,23,42,.6);border:1px solid rgba(148,163,184,.12);}
+    .bot-explore-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .bot-explore-result-box{border-radius:8px;padding:8px 10px;}
+    .bot-explore-result-box.venta{background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.18);}
+    .bot-explore-result-box.compra{background:rgba(251,113,133,.07);border:1px solid rgba(251,113,133,.18);}
+    .bot-explore-result-box .label{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#64748b;}
+    .bot-explore-result-box.venta .label{color:#34d399;}
+    .bot-explore-result-box.compra .label{color:#fb7185;}
+    .bot-explore-result-box .price{font-size:18px;font-weight:800;color:#f8fafc;margin-top:2px;}
+    .bot-explore-result-box .nick{font-size:10px;color:#64748b;margin-top:1px;}
+    .bot-explore-diff{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:700;text-align:center;}
+    .bot-explore-apply-row{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    .bot-explore-apply-preview{margin-top:8px;padding:10px;border-radius:8px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;color:#cbd5e1;line-height:1.6;}
 
     /* Credentials */
     .bot-cred-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;}
@@ -2074,25 +2098,39 @@ function addP2PBotStyles(){
             <span class="help-text">Distancia mínima con tus otros anuncios (Binance exige ≥0.1%)</span>
           </label></form>
         </div>
-        <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.12);">
+        <div class="bot-explore" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.12);">
           <button type="button" class="btn small ghost" onclick="window.botToggleMarketExplore('${realId}')" style="font-size:12px;">🔍 Explorador de mercado</button>
-          <div id="adExplore_${realId}" style="display:none;margin-top:10px;">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Monto (${a.fiat||'CLP'})
-                <input id="adExplore_${realId}_Amount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
-              </label>
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Capital mínimo (USDT)
-                <input id="adExplore_${realId}_MinCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
-              </label>
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Margen mínimo deseado (%)
+          <div id="adExplore_${realId}" class="bot-explore-panel" style="display:none;">
+            <div class="bot-explore-sides">
+              <div class="bot-explore-side venta">
+                <div class="bot-explore-side-title">🟢 Venta <span>(precio más bajo gana)</span></div>
+                <label>Monto (${a.fiat||'CLP'})
+                  <input id="adExplore_${realId}_VentaAmount" type="text" inputmode="numeric" value="${isBuy ? '' : (competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : '')}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)">
+                </label>
+                <label>Capital mínimo (USDT)
+                  <input id="adExplore_${realId}_VentaMinCapital" type="number" step="1" value="${isBuy ? '' : minCapital}" placeholder="Sin filtro">
+                </label>
+              </div>
+              <div class="bot-explore-side compra">
+                <div class="bot-explore-side-title">🔴 Compra <span>(precio más alto gana)</span></div>
+                <label>Monto (${a.fiat||'CLP'})
+                  <input id="adExplore_${realId}_CompraAmount" type="text" inputmode="numeric" value="${isBuy ? (competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : '') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)">
+                </label>
+                <label>Capital mínimo (USDT)
+                  <input id="adExplore_${realId}_CompraMinCapital" type="number" step="1" value="${isBuy ? minCapital : ''}" placeholder="Sin filtro">
+                </label>
+              </div>
+            </div>
+            <div class="bot-explore-sides" style="margin-top:8px;">
+              <label style="flex:1;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Margen mínimo deseado (%)
                 <input id="adExplore_${realId}_MinMargin" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreMinMargin') || '0.3')}" onchange="localStorage.setItem('botExploreMinMargin', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
               </label>
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Alertar si diferencia supera (%)
+              <label style="flex:1;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Alertar si diferencia supera (%)
                 <input id="adExplore_${realId}_AlertAt" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreAlertAt') || '0.5')}" onchange="localStorage.setItem('botExploreAlertAt', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
               </label>
             </div>
-            <button type="button" class="btn small" onclick="window.botRunMarketExplore('${realId}')" style="margin-top:10px;font-size:12px;">Consultar</button>
-            <div id="adExplore_${realId}_Result" style="margin-top:10px;font-size:12px;color:#94a3b8;"></div>
+            <button type="button" class="btn small" onclick="window.botRunMarketExplore('${realId}', ${isBuy})" style="margin-top:10px;font-size:12px;">🔎 Consultar</button>
+            <div id="adExplore_${realId}_Result"></div>
           </div>
         </div>
       </div>
@@ -2110,42 +2148,171 @@ function addP2PBotStyles(){
     if(el) el.style.display = el.style.display === 'none' ? '' : 'none';
   };
 
-  window.botRunMarketExplore = async function(realId){
+  // dic 2026: precio de referencia (costo) de un anuncio de VENTA -- espejo
+  // de botGetBuyRefPriceSync (Compra), usado acá solo para el cálculo de
+  // "Aplicar" del explorador. Capacity: precio del Capacity activo. Manual:
+  // el precio que el usuario escribió (reusa el campo PriceFloorPct, que en
+  // el modo Manual de Venta es el precio crudo, no un %).
+  function botGetSellRefPriceSync(realId){
+    var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    if(source === 'capacity'){
+      var cache = window.__p2pCapacityCache;
+      var active = (cache && Array.isArray(cache)) ? findActiveCapacityFrom(cache, getAdFiat(realId)) : null;
+      return (active && active.buyPrice) ? Number(active.buyPrice) : null;
+    }
+    var v = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+    return (!isNaN(v) && v > 0) ? v : null;
+  }
+
+  window.__marketExploreLast = window.__marketExploreLast || {};
+
+  window.botRunMarketExplore = async function(realId, isBuy){
     var resultEl = document.getElementById("adExplore_" + realId + "_Result");
     if(!resultEl) return;
-    resultEl.textContent = "Consultando...";
-    var amountRaw = document.getElementById("adExplore_" + realId + "_Amount")?.value || "";
-    var amount = amountRaw.replace(/[^\d]/g, "");
-    var minCapital = document.getElementById("adExplore_" + realId + "_MinCapital")?.value || "";
+    resultEl.className = '';
+    resultEl.innerHTML = '<div style="margin-top:10px;color:#94a3b8;font-size:12px;">Consultando...</div>';
+    var compraAmount = (document.getElementById("adExplore_" + realId + "_CompraAmount")?.value || "").replace(/[^\d]/g, "");
+    var compraMinCapital = document.getElementById("adExplore_" + realId + "_CompraMinCapital")?.value || "";
+    var ventaAmount = (document.getElementById("adExplore_" + realId + "_VentaAmount")?.value || "").replace(/[^\d]/g, "");
+    var ventaMinCapital = document.getElementById("adExplore_" + realId + "_VentaMinCapital")?.value || "";
     var minMargin = parseFloat(document.getElementById("adExplore_" + realId + "_MinMargin")?.value) || 0;
     var alertAt = parseFloat(document.getElementById("adExplore_" + realId + "_AlertAt")?.value) || 0;
     var label = window.botActiveLabel || "ONZE";
     try {
       var url = '/api/p2p/bot/market-explore?id=' + encodeURIComponent(realId) + '&label=' + encodeURIComponent(label)
-        + (amount ? '&amount=' + amount : '') + (minCapital ? '&minCapital=' + minCapital : '');
+        + (compraAmount ? '&compraAmount=' + compraAmount : '') + (compraMinCapital ? '&compraMinCapital=' + compraMinCapital : '')
+        + (ventaAmount ? '&ventaAmount=' + ventaAmount : '') + (ventaMinCapital ? '&ventaMinCapital=' + ventaMinCapital : '');
       var res = await fetch(url, { credentials: 'include' });
       var data = await res.json();
-      if(!data.ok){ resultEl.textContent = "Error: " + (data.error || "desconocido"); return; }
+      if(!data.ok){ resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Error: ' + escHtml(data.error || "desconocido") + '</div>'; return; }
+      window.__marketExploreLast[realId] = { data: data, minMargin: minMargin };
       var fiat = data.fiat || 'CLP';
       var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
-      var compraTxt = data.compra ? (Number(data.compra.price).toFixed(dec) + " " + fiat + " (" + data.compra.nickName + ")") : "sin competidores elegibles";
-      var ventaTxt = data.venta ? (Number(data.venta.price).toFixed(dec) + " " + fiat + " (" + data.venta.nickName + ")") : "sin competidores elegibles";
-      var diffTxt = "—";
-      var diffColor = "#94a3b8";
-      var oportunidad = "";
+      var compraBox = data.compra && data.compra.price != null
+        ? '<div class="price">' + Number(data.compra.price).toFixed(dec) + ' ' + fiat + '</div><div class="nick">' + escHtml(data.compra.nickName || '') + '</div>'
+        : '<div class="price" style="font-size:13px;color:#64748b;">sin competidores elegibles</div>';
+      var ventaBox = data.venta && data.venta.price != null
+        ? '<div class="price">' + Number(data.venta.price).toFixed(dec) + ' ' + fiat + '</div><div class="nick">' + escHtml(data.venta.nickName || '') + '</div>'
+        : '<div class="price" style="font-size:13px;color:#64748b;">sin competidores elegibles</div>';
+      var diffHtml = '<div class="bot-explore-diff" style="background:rgba(148,163,184,.08);color:#94a3b8;">Diferencia: —</div>';
       if(data.diffPct != null){
-        diffTxt = data.diffPct.toFixed(3) + "%";
-        if(data.diffPct >= alertAt){ diffColor = "#34d399"; oportunidad = " 🎯 Oportunidad (supera tu alerta de " + alertAt + "%)"; }
-        else if(data.diffPct >= minMargin){ diffColor = "#60a5fa"; oportunidad = " (cubre tu margen mínimo de " + minMargin + "%)"; }
-        else { diffColor = "#f87171"; oportunidad = " (por debajo de tu margen mínimo de " + minMargin + "%)"; }
+        var diffTxt = data.diffPct.toFixed(3) + '%';
+        if(data.diffPct >= alertAt){
+          diffHtml = '<div class="bot-explore-diff" style="background:rgba(52,211,153,.12);color:#34d399;">🎯 Oportunidad: ' + diffTxt + ' (supera tu alerta de ' + alertAt + '%)</div>';
+        } else if(data.diffPct >= minMargin){
+          diffHtml = '<div class="bot-explore-diff" style="background:rgba(96,165,250,.12);color:#60a5fa;">Diferencia: ' + diffTxt + ' (cubre tu margen mínimo de ' + minMargin + '%)</div>';
+        } else {
+          diffHtml = '<div class="bot-explore-diff" style="background:rgba(248,113,113,.12);color:#f87171;">Diferencia: ' + diffTxt + ' (por debajo de tu margen mínimo de ' + minMargin + '%)</div>';
+        }
       }
+      var canApply = data.compra && data.compra.price != null && data.venta && data.venta.price != null;
       resultEl.innerHTML =
-        "<div><b>Compra</b> (lo que pagarías): " + compraTxt + "</div>" +
-        "<div style='margin-top:4px;'><b>Venta</b> (lo que recibirías): " + ventaTxt + "</div>" +
-        "<div style='margin-top:6px;color:" + diffColor + ";font-weight:700;'>Diferencia: " + diffTxt + oportunidad + "</div>";
+        '<div class="bot-explore-result">' +
+          '<div class="bot-explore-result-grid">' +
+            '<div class="bot-explore-result-box venta"><div class="label">Venta (recibirías)</div>' + ventaBox + '</div>' +
+            '<div class="bot-explore-result-box compra"><div class="label">Compra (pagarías)</div>' + compraBox + '</div>' +
+          '</div>' +
+          diffHtml +
+          '<div class="bot-explore-apply-row">' +
+            '<button type="button" class="btn small" ' + (canApply ? '' : 'disabled title="Necesitás un resultado en ambos lados"') + ' onclick="window.botPreviewApplyMarketExplore(\'' + realId + '\', ' + isBuy + ')">✅ Aplicar esta estrategia</button>' +
+          '</div>' +
+          '<div id="adExplore_' + realId + '_ApplyPreview"></div>' +
+        '</div>';
     } catch(e) {
-      resultEl.textContent = "Error consultando: " + e.message;
+      resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Error consultando: ' + escHtml(e.message) + '</div>';
     }
+  };
+
+  // dic 2026, pedido explícito del usuario: "Aplicar" debe guardar Monto +
+  // Capital mínimo del lado correspondiente Y ajustar el margen para que el
+  // bot efectivamente trabaje con la oportunidad detectada -- nunca lo hace
+  // a ciegas: primero muestra ANTES/DESPUÉS y pide un segundo click para
+  // confirmar (regla de la casa: no tocar parámetros de precio sin que el
+  // usuario vea y confirme el cambio).
+  window.botPreviewApplyMarketExplore = function(realId, isBuy){
+    var entry = window.__marketExploreLast[realId];
+    var previewEl = document.getElementById("adExplore_" + realId + "_ApplyPreview");
+    if(!entry || !previewEl) return;
+    var data = entry.data, minMargin = entry.minMargin;
+    var fiat = data.fiat || 'CLP';
+    var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
+    var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
+
+    var newAmount, newMinCapital, newMarginLabel, newMarginField, newMarginValue, oldMarginValue, priceBase, note;
+    if(isBuy){
+      newAmount = (document.getElementById("adExplore_" + realId + "_CompraAmount")?.value || "").replace(/[^\d]/g, "");
+      newMinCapital = document.getElementById("adExplore_" + realId + "_CompraMinCapital")?.value || "";
+      priceBase = botGetBuyRefPriceSync(realId);
+      oldMarginValue = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value) || 0;
+      newMarginField = 'PriceFloorPct';
+      newMarginLabel = 'Margen de ganancia (%)';
+      if(priceBase > 0 && data.venta && data.venta.price != null){
+        var desiredCeiling = Number(data.venta.price) * (1 - minMargin / 100);
+        newMarginValue = (1 - desiredCeiling / (priceBase * (1 - commPct / 100))) * 100;
+        newMarginValue = Math.max(0, Math.min(50, newMarginValue));
+        note = 'Con esto, el techo máximo queda listo para pagar hasta cerca de ' + Number(data.compra.price).toFixed(dec) + ' ' + fiat + ', reservando al menos ' + minMargin + '% de margen contra lo que recibirías vendiendo (' + Number(data.venta.price).toFixed(dec) + ' ' + fiat + ').';
+      } else {
+        note = 'No se pudo calcular el margen (falta precio de referencia o resultado de Venta) -- solo se va a actualizar Monto y Capital mínimo.';
+      }
+    } else {
+      newAmount = (document.getElementById("adExplore_" + realId + "_VentaAmount")?.value || "").replace(/[^\d]/g, "");
+      newMinCapital = document.getElementById("adExplore_" + realId + "_VentaMinCapital")?.value || "";
+      priceBase = botGetSellRefPriceSync(realId);
+      oldMarginValue = parseFloat(document.getElementById("adCfg_" + realId + "_SafeMarginPct")?.value) || 0;
+      newMarginField = 'SafeMarginPct';
+      newMarginLabel = 'Margen seguridad (%)';
+      if(priceBase > 0 && data.compra && data.compra.price != null){
+        var desiredFloor = Number(data.compra.price) * (1 + minMargin / 100);
+        newMarginValue = (desiredFloor / priceBase - 1) * 100 - commPct;
+        newMarginValue = Math.max(0, Math.min(50, newMarginValue));
+        note = 'Con esto, el piso de venta queda listo para competir hasta cerca de ' + Number(data.venta.price).toFixed(dec) + ' ' + fiat + ', reservando al menos ' + minMargin + '% de margen sobre lo que pagarías comprando (' + Number(data.compra.price).toFixed(dec) + ' ' + fiat + ').';
+      } else {
+        note = 'No se pudo calcular el margen (falta precio de referencia o resultado de Compra) -- solo se va a actualizar Monto y Capital mínimo.';
+      }
+    }
+
+    var marginRow = newMarginValue != null
+      ? ('<div>' + newMarginLabel + ': <b>' + oldMarginValue.toFixed(3) + '%</b> → <b style="color:#34d399;">' + newMarginValue.toFixed(3) + '%</b></div>')
+      : '';
+    previewEl.innerHTML =
+      '<div class="bot-explore-apply-preview">' +
+        '<div><b>Vas a aplicar:</b></div>' +
+        '<div>Monto: <b>' + (newAmount ? Number(newAmount).toLocaleString('es-CL') : 'Todos los montos') + ' ' + fiat + '</b></div>' +
+        '<div>Capital mínimo: <b>' + (newMinCapital || 'Sin filtro') + ' USDT</b></div>' +
+        marginRow +
+        '<div style="margin-top:6px;color:#94a3b8;">' + note + '</div>' +
+        '<div style="margin-top:8px;display:flex;gap:8px;">' +
+          '<button type="button" class="btn small" onclick="window.botConfirmApplyMarketExplore(\'' + realId + '\', ' + isBuy + ', \'' + newAmount + '\', \'' + newMinCapital + '\', ' + (newMarginValue != null ? newMarginValue : 'null') + ', \'' + newMarginField + '\')">Confirmar</button>' +
+          '<button type="button" class="btn small ghost" onclick="document.getElementById(\'adExplore_' + realId + '_ApplyPreview\').innerHTML=\'\'">Cancelar</button>' +
+        '</div>' +
+      '</div>';
+  };
+
+  window.botConfirmApplyMarketExplore = function(realId, isBuy, newAmount, newMinCapital, newMarginValue, newMarginField){
+    botSaveAdCfgField(realId, 'botCompeteTransAmount', newAmount || '');
+    var amountInp = document.getElementById("adCfg_" + realId + "_CompeteTransAmount");
+    if(amountInp) amountInp.value = newAmount ? Number(newAmount).toLocaleString('es-CL') : '';
+
+    botSaveAdCfgField(realId, 'botMinCompetitorCapital', newMinCapital || '');
+    var capInp = document.getElementById("adCfg_" + realId + "_MinCompetitorCapital");
+    if(capInp) capInp.value = newMinCapital || '';
+
+    if(newMarginValue != null){
+      var marginField = 'bot' + newMarginField;
+      var marginInp = document.getElementById("adCfg_" + realId + "_" + newMarginField);
+      if(marginInp){
+        marginInp.value = Number(newMarginValue).toFixed(3);
+        botSaveAdCfgField(realId, marginField, marginInp.value);
+      }
+    }
+    if(isBuy){
+      window.botUpdateBuyCeilingFromCapacity(realId);
+    } else {
+      if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(realId);
+      if(typeof botAdUpdateRealCost === 'function') botAdUpdateRealCost(realId);
+    }
+    var previewEl = document.getElementById("adExplore_" + realId + "_ApplyPreview");
+    if(previewEl) previewEl.innerHTML = '<div style="margin-top:8px;color:#34d399;font-weight:700;font-size:12px;">✅ Aplicado.</div>';
   };
 
   window.botToggleAdCfg = async function(realId){

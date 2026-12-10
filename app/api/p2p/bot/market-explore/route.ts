@@ -16,11 +16,13 @@ async function getSession() {
 
 // dic 2026, pedido explícito del usuario: antes de tocar los parámetros
 // reales de un anuncio, quiere poder "simular" -- con un monto y un capital
-// mínimo dados, ver a cuánto está comprando y vendiendo el mercado AHORA
-// (mismos filtros que usa el bot: comerciante verificado, mismo método de
-// pago del anuncio, capital mínimo) -- y de ahí calcular la diferencia % para
-// decidir la estrategia antes de guardar nada. Es de SOLO LECTURA: no
-// modifica ningún anuncio ni guarda nada en la DB.
+// mínimo DISTINTOS para el lado Compra y el lado Venta, ver a cuánto está
+// comprando y vendiendo el mercado AHORA (mismos filtros que usa el bot:
+// comerciante verificado, mismo método de pago del anuncio) -- y de ahí
+// calcular la diferencia % para decidir la estrategia antes de guardar nada.
+// Es de SOLO LECTURA: no modifica ningún anuncio ni guarda nada en la DB
+// (el guardado real pasa por /api/p2p/bot/ads, ya existente, cuando el
+// usuario aprieta "Aplicar" en el panel).
 export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
@@ -31,10 +33,10 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const localId = searchParams.get("id");
     const label = searchParams.get("label") || "ONZE";
-    const amountRaw = searchParams.get("amount");
-    const minCapitalRaw = searchParams.get("minCapital");
-    const amount = amountRaw ? Number(amountRaw) : null;
-    const minCapital = minCapitalRaw ? Number(minCapitalRaw) : 0;
+    const compraAmount = searchParams.get("compraAmount") ? Number(searchParams.get("compraAmount")) : null;
+    const compraMinCapital = searchParams.get("compraMinCapital") ? Number(searchParams.get("compraMinCapital")) : 0;
+    const ventaAmount = searchParams.get("ventaAmount") ? Number(searchParams.get("ventaAmount")) : null;
+    const ventaMinCapital = searchParams.get("ventaMinCapital") ? Number(searchParams.get("ventaMinCapital")) : 0;
 
     if (!localId) {
       return Response.json({ ok: false, error: "Falta el anuncio de referencia" }, { status: 400 });
@@ -71,7 +73,7 @@ export async function GET(req: NextRequest) {
       return Response.json({ ok: false, error: `No se pudo leer el anuncio en Binance: ${e.message}` });
     }
 
-    async function fetchSide(tradeTypeForApi: "SELL" | "BUY") {
+    async function fetchSide(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number) {
       const [page1, page2] = await Promise.all([
         client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page: 1, payTypes: [], ...(amount ? { transAmount: amount } : {}) }),
         client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page: 2, payTypes: [], ...(amount ? { transAmount: amount } : {}) }),
@@ -107,8 +109,8 @@ export async function GET(req: NextRequest) {
     // VENTA reales. El precio relevante es el MÁS BAJO (a ese hay que
     // ganarle cobrando menos).
     const [compraList, ventaList] = await Promise.all([
-      fetchSide("SELL"),
-      fetchSide("BUY"),
+      fetchSide("SELL", compraAmount, compraMinCapital),
+      fetchSide("BUY", ventaAmount, ventaMinCapital),
     ]);
     compraList.sort((a: any, b: any) => Number(b.price) - Number(a.price));
     ventaList.sort((a: any, b: any) => Number(a.price) - Number(b.price));
@@ -122,13 +124,9 @@ export async function GET(req: NextRequest) {
     return Response.json({
       ok: true,
       fiat,
-      amount,
-      minCapital,
-      compra: compraTop ? { price: compraPrice, nickName: compraTop.nickName, capital: Number(compraTop.lastQuantity || 0) } : null,
-      venta: ventaTop ? { price: ventaPrice, nickName: ventaTop.nickName, capital: Number(ventaTop.lastQuantity || 0) } : null,
+      compra: compraTop ? { price: compraPrice, nickName: compraTop.nickName, capital: Number(compraTop.lastQuantity || 0), count: compraList.length } : { price: null, count: 0 },
+      venta: ventaTop ? { price: ventaPrice, nickName: ventaTop.nickName, capital: Number(ventaTop.lastQuantity || 0), count: ventaList.length } : { price: null, count: 0 },
       diffPct,
-      compraCount: compraList.length,
-      ventaCount: ventaList.length,
     });
   } catch (error: any) {
     return Response.json({ ok: false, error: error.message }, { status: 500 });
