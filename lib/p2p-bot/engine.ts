@@ -1670,13 +1670,30 @@ async function runBinanceCycle(
           await log("debug", "binance", `Ad ${adId} (fuente=competidor): sin competidores tras filtros -- se mantiene el precio actual`);
           continue;
         }
-        const idx = Math.min(adRankOffset, sortedCompetitors.length - 1);
-        targetCompetitor = sortedCompetitors[idx];
-        targetIndex = idx;
-        targetDiff = matchDiff(targetCompetitor);
-        targetPrice = Number(targetCompetitor.price) - targetDiff;
-        if (targetPrice < safeFloor) targetPrice = safeFloor;
-        await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (margen seguridad ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
+        // Pedido explícito del usuario (dic 2026): si el competidor que le
+        // toca por rango (top1/top2/top3) queda por debajo del piso, el
+        // bot NO se queda clavado ahí sin hacer nada más -- sigue probando,
+        // uno por uno hacia arriba en la lista (los más caros), hasta
+        // encontrar el PRIMERO que sí deje precio por encima del piso. Solo
+        // si NINGUNO de toda la lista alcanza, recién ahí cae al piso (ver
+        // "ningún competidor..." más abajo) -- igual que ya hacía el modo
+        // Capacity/Manual para este mismo caso.
+        const startIdx = Math.min(adRankOffset, sortedCompetitors.length - 1);
+        for (let i = startIdx; i < sortedCompetitors.length; i++) {
+          const comp = sortedCompetitors[i];
+          const diff = matchDiff(comp);
+          const testPrice = Number(comp.price) - diff;
+          if (testPrice > safeFloor) { targetCompetitor = comp; targetIndex = i; targetDiff = diff; break; }
+        }
+        if (!targetCompetitor) {
+          const detail = sortedCompetitors.map((c: any) => `${c.nickName || c.id}@${c.price}`).join(" | ");
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): ningún competidor deja margen sobre el piso (${safeFloor.toFixed(4)}) -- cayendo al piso. Detalle: ${detail}`);
+          targetPrice = safeFloor;
+        } else {
+          targetPrice = Number(targetCompetitor.price) - targetDiff;
+          if (targetPrice < safeFloor) targetPrice = safeFloor;
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (margen seguridad ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
+        }
       } else {
       const viable = competitors.filter((c: any) => {
         if (Number(c.price) < minSellPrice) return false;
