@@ -2005,12 +2005,14 @@ function addP2PBotStyles(){
           <label>Comisión compra (%)
             <input id="adCalc_${realId}_ComisionCompra" type="number" step="0.01" value="0.14" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
+          <label>Precio aprox. venta <span id="adCalc_${realId}_PrecioVentaLive" style="color:#60a5fa;font-weight:600;"></span>
+            <input id="adCalc_${realId}_PrecioVentaInput" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
+          </label>
           <label>Comisión venta (%)
             <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : 0.14}" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
         </div>
         <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
-          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Precio de venta (en vivo)</span><span id="adCalc_${realId}_PrecioVenta" style="font-weight:700;color:#60a5fa;">-</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">USDT comprados (netos)</span><span id="adCalc_${realId}_UsdtNeto" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Recibido al vender</span><span id="adCalc_${realId}_Recibido" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.12);padding-top:5px;margin-top:1px;"><span style="color:#94a3b8;">Ganancia</span><span id="adCalc_${realId}_Ganancia" style="font-weight:700;">-</span></div>
@@ -2219,8 +2221,19 @@ function addP2PBotStyles(){
   window.botAdCalcRecompute = function(realId){
     var panel = document.getElementById("adCalc_" + realId);
     if(!panel) return;
+    var fiat = getAdFiat(realId);
+    var dec = priceDecimalsFor(fiat);
+
+    // Precio real del anuncio en este instante -- solo de REFERENCIA (al
+    // lado de la etiqueta del campo), nunca se le pisa el valor al usuario:
+    // pedido explícito (dic 2026) es que el precio de venta lo escriba él
+    // mismo, no que se lo imponga el anuncio en vivo.
     var priceSpan = document.getElementById("botAdPrice_" + realId);
-    var precioVenta = parseFloat(priceSpan?.textContent) || 0;
+    var livePrice = parseFloat(priceSpan?.textContent) || 0;
+    var liveHintEl = document.getElementById("adCalc_" + realId + "_PrecioVentaLive");
+    if(liveHintEl) liveHintEl.textContent = livePrice > 0 ? "(actual: " + livePrice.toFixed(dec) + ")" : "";
+
+    var precioVenta = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioVentaInput")?.value) || 0;
     // botFormatAdTransAmountInput deja el campo con "." como separador de
     // miles (es-CL, ej. "500.000"), nunca como decimal -- hay que sacarlos
     // todos antes de parsear, si no "500.000" se leería como 500.
@@ -2228,11 +2241,6 @@ function addP2PBotStyles(){
     var precioCompra = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioCompra")?.value) || 0;
     var comisionCompra = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionCompra")?.value) || 0;
     var comisionVenta = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionVenta")?.value) || 0;
-    var fiat = getAdFiat(realId);
-    var dec = priceDecimalsFor(fiat);
-
-    var ventaEl = document.getElementById("adCalc_" + realId + "_PrecioVenta");
-    if(ventaEl) ventaEl.textContent = precioVenta > 0 ? precioVenta.toFixed(dec) + " " + fiat : "-";
 
     var usdtEl = document.getElementById("adCalc_" + realId + "_UsdtNeto");
     var recibidoEl = document.getElementById("adCalc_" + realId + "_Recibido");
