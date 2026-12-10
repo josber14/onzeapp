@@ -2059,7 +2059,11 @@ function addP2PBotStyles(){
             <span class="help-text">Nunca vas a pagar más que esto (ya con la comisión descontada)</span>
           </label></form>` : ''}
           ${(!isBuy && priceSource === 'competitor') ? `<label>Precio ancla
-            <input id="adCfg_${realId}_CompetitorFloorDisplay" type="text" value="${competitorFloorDisplay}" readonly disabled title="Piso ya calculado: precio de arranque − Margen de seguridad (%). Solo informativo, no se edita acá." style="opacity:.8;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_CompetitorFloorDisplay',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
+              <input id="adCfg_${realId}_CompetitorFloorDisplay" type="number" step="${safeMarginStep}" value="${competitorFloorDisplay}" autocomplete="off" title="Precio hasta donde puede bajar. Escribilo directo -- el % de Margen de seguridad se calcula solo." oninput="window.botUpdateMarginFromAnchorPrice('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_CompetitorFloorDisplay',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
+            </div>
           </label>` : `<label id="adCfg_${realId}_CommissionPctLabel" class="ad-pill-comm-field" style="display:${botSelectedExchange==='bybit'?'none':''};">Comisión (%)
             <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botUpdateBuyCeilingFromCapacity('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
             ${isBuy ? '' : `<span id="adCfg_${realId}_RealCost" style="font-size:11px;color:#34d399;font-weight:600;"></span>`}
@@ -2541,6 +2545,38 @@ function addP2PBotStyles(){
     if(window.__botMarginFromCeilingTimers[realId]) clearTimeout(window.__botMarginFromCeilingTimers[realId]);
     window.__botMarginFromCeilingTimers[realId] = setTimeout(function(){
       botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
+    }, 400);
+  };
+
+  // "Precio ancla" editable (dic 2026, pedido explícito del usuario, Venta
+  // en modo Competidor): en vez de pensar en %, el usuario escribe
+  // DIRECTAMENTE el precio hasta donde quiere que pueda bajar -- acá se
+  // convierte a su % equivalente de "Margen de seguridad (%)" (que es el
+  // campo que el motor de verdad usa, engine.ts) usando como referencia
+  // "Precio fuente" (la ancla guardada, la misma que el motor va subiendo
+  // solo con el tiempo). Mismo patrón que botUpdateMarginFromCeiling del
+  // lado Compra, pero acá "el precio" es el QUE SE ESCRIBE (el piso), no
+  // el de arranque -- por eso la resta va al revés (1 - piso/ancla, no
+  // 1 - ancla/techo).
+  window.botUpdateMarginFromAnchorPrice = function(realId){
+    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
+    var refPrice = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+    if(!refPrice || isNaN(refPrice)) return;
+    var floorInp = document.getElementById("adCfg_" + realId + "_CompetitorFloorDisplay");
+    var marginInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+    if(!floorInp || !marginInp) return;
+    var floorPrice = parseFloat(floorInp.value);
+    if(isNaN(floorPrice)) return;
+    var marginPct = (1 - floorPrice / refPrice) * 100;
+    marginInp.value = marginPct.toFixed(priceDecimalsFor(getAdFiat(realId)));
+    // Mismo problema y mismo arreglo que botSafeSave: sin debounce, escribir
+    // rápido (o el +/- a repetición) amontona guardados que compiten entre
+    // sí. El valor en pantalla ya se actualizó arriba; solo el guardado
+    // real espera 400ms de silencio.
+    if(!window.__botMarginFromAnchorTimers) window.__botMarginFromAnchorTimers = {};
+    if(window.__botMarginFromAnchorTimers[realId]) clearTimeout(window.__botMarginFromAnchorTimers[realId]);
+    window.__botMarginFromAnchorTimers[realId] = setTimeout(function(){
+      botSaveAdCfgField(realId, 'botSafeMarginPct', marginInp.value);
     }, 400);
   };
 
@@ -3111,7 +3147,10 @@ function addP2PBotStyles(){
         // escribiendo a mano en este instante).
         if(a.botPriceSource === 'competitor'){
           var anchorInp = document.getElementById("adCfg_" + a.id + "_PriceFloorPct");
-          if(anchorInp && document.activeElement !== anchorInp && a.botPriceFloorPct != null){
+          var floorInp = document.getElementById("adCfg_" + a.id + "_CompetitorFloorDisplay");
+          // "Precio ancla" ahora es editable (dic 2026) -- no pisar ninguno
+          // de los 2 campos si el usuario tiene el foco puesto ahí mismo.
+          if(anchorInp && document.activeElement !== anchorInp && document.activeElement !== floorInp && a.botPriceFloorPct != null){
             anchorInp.value = Number(a.botPriceFloorPct).toFixed(2);
             if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(a.id);
           }
