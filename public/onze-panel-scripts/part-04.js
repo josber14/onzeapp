@@ -2033,12 +2033,12 @@ function addP2PBotStyles(){
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
           </label></form>` : `<label>Precio fuente
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}');window.botTogglePriceFloorVisibility('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
                 <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
               </select>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" title="Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos. No se usa en modo Competidor)" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;${priceSource==='competitor'?'display:none;':''}">
             </div>
           </label>`}
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
@@ -3037,6 +3037,17 @@ function addP2PBotStyles(){
     }
     botRefreshAdPrices();
     botAdUpdateRealCost(realId);
+  };
+
+  // El campo de precio de referencia (al lado de "Precio fuente") no
+  // significa nada en modo Competidor -- el piso sale del competidor
+  // elegido en cada ciclo, no de un número guardado acá (dic 2026, pedido
+  // explícito del usuario tras confundirse con un número viejo que quedó
+  // ahí de cuando el anuncio estaba en modo Capacity).
+  window.botTogglePriceFloorVisibility = function(realId){
+    var el = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
+    var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
+    if(el) el.style.display = src === 'competitor' ? 'none' : '';
   };
 
   window.botAdUpdateRealCost = function(realId){
