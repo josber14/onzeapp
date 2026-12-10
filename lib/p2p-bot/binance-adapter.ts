@@ -759,11 +759,11 @@ export class BinanceP2PClient {
       headers: { "X-MBX-APIKEY": this.apiKey, "Content-Type": "application/json" },
     });
     const data = await res.json();
-    // Log temporal de diagnóstico (dic 2026) -- el filtro por
-    // chatMessageType/type no encontró nada en el primer intento, así que
-    // ahora se vuelca TODO para ver los nombres de campo reales sin seguir
-    // adivinando. Quitar una vez confirmado el payload de imagen.
-    console.log(`[getChatMessages] orden ${orderNumber} (${page}/${rows}):`, JSON.stringify(data).slice(0, 4000));
+    // Log temporal de diagnóstico (dic 2026) -- el intento anterior con
+    // console.log no apareció en los logs de Vercel (posible que se filtre
+    // o trunque distinto a console.error). Se prueba con console.error, un
+    // solo string, y una etiqueta bien distintiva para encontrarlo fácil.
+    console.error("CHATDEBUG_DUMP_START " + JSON.stringify({ orderNumber, page, rows, data }).slice(0, 3500) + " CHATDEBUG_DUMP_END");
     return data;
   }
 }
