@@ -7748,35 +7748,217 @@ function addP2PBotStyles(){
           <div class="bot-cycle-tile"><div class="bot-cycle-tile-label">Salidas VES</div><div class="bot-cycle-tile-value" style="color:#fb7185;">${Math.round(Number(t.salidaVes || 0)).toLocaleString("es-CL")}</div></div>
           <div class="bot-cycle-tile" style="border-color:rgba(0,212,255,.25);"><div class="bot-cycle-tile-label">Neto VES</div><div class="bot-cycle-tile-value" style="color:#00d4ff;">${Math.round(Number(t.netoVes || 0)).toLocaleString("es-CL")}</div></div>
         </div>
-        <button onclick="window.botCycleVesAccountingDownloadCsv()" class="btn small" style="width:100%;font-weight:700;background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">⬇ Descargar CSV</button>
+        <div style="display:flex;gap:8px;">
+          <button onclick="window.botCycleVesAccountingDownloadXlsx()" class="btn small" style="flex:1;font-weight:700;background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">⬇ Excel</button>
+          <button onclick="window.botCycleVesAccountingDownloadCsv()" class="btn small" style="flex:1;font-weight:700;background:#1e3a52;border:1px solid rgba(148,163,184,.25);color:#fff;">⬇ CSV</button>
+        </div>
       `;
     }catch(e){
       resEl.innerHTML = "<p style='color:#fca5a5;font-size:12px;'>Error al buscar.</p>";
     }
   };
 
-  window.botCycleVesAccountingDownloadCsv = function(){
+  // Generador de .xlsx real, sin librerías externas (pedido explícito del
+  // usuario, dic 2026: "es posible que esto se convierta en un excel?").
+  // Un .xlsx es un .zip con unos XML adentro -- se arma el zip a mano con
+  // compresión "stored" (sin comprimir, válido igual por spec de ZIP) y los
+  // 5 archivos mínimos que Excel/Numbers necesitan para abrirlo. Mismo
+  // criterio que getImageDimensions en binance-adapter.ts: escribir el
+  // formato a mano en vez de sumar una dependencia nueva para esto.
+  function onzeCrc32(bytes){
+    if(!onzeCrc32._table){
+      const t = new Uint32Array(256);
+      for(let n = 0; n < 256; n++){
+        let c = n;
+        for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c >>> 0;
+      }
+      onzeCrc32._table = t;
+    }
+    let crc = 0xFFFFFFFF;
+    for(let i = 0; i < bytes.length; i++) crc = onzeCrc32._table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function onzeDosDateTime(d){
+    d = d || new Date();
+    const dosTime = ((d.getHours() & 0x1F) << 11) | ((d.getMinutes() & 0x3F) << 5) | (Math.floor(d.getSeconds() / 2) & 0x1F);
+    const dosDate = (((d.getFullYear() - 1980) & 0x7F) << 9) | (((d.getMonth() + 1) & 0xF) << 5) | (d.getDate() & 0x1F);
+    return { dosTime, dosDate };
+  }
+  function buildZipStored(files){
+    const encoder = new TextEncoder();
+    const { dosTime, dosDate } = onzeDosDateTime();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    for(const f of files){
+      const nameBytes = encoder.encode(f.name);
+      const data = f.data;
+      const crc = onzeCrc32(data);
+      const size = data.length;
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      localParts.push(local, data);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centralParts.push(central);
+
+      offset += local.length + data.length;
+    }
+    const centralOffset = offset;
+    const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, centralOffset, true);
+    ev.setUint16(20, 0, true);
+    return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+  }
+  function onzeXmlEsc(s){
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+  function onzeColLetter(n){
+    let s = "", num = n + 1;
+    while(num > 0){
+      const rem = (num - 1) % 26;
+      s = String.fromCharCode(65 + rem) + s;
+      num = Math.floor((num - 1) / 26);
+    }
+    return s;
+  }
+  function buildXlsxBlobFromRows(rows){
+    let rowsXml = "";
+    rows.forEach((row, rIdx) => {
+      const r = rIdx + 1;
+      let cellsXml = "";
+      row.forEach((val, cIdx) => {
+        if(val === null || val === undefined || val === "") return;
+        const ref = onzeColLetter(cIdx) + r;
+        if(typeof val === "number" && isFinite(val)){
+          cellsXml += `<c r="${ref}"><v>${val}</v></c>`;
+        }else{
+          cellsXml += `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${onzeXmlEsc(val)}</t></is></c>`;
+        }
+      });
+      if(cellsXml) rowsXml += `<row r="${r}">${cellsXml}</row>`;
+    });
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`;
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+    const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+    const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Contabilidad VES" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+    const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+    const encoder = new TextEncoder();
+    return buildZipStored([
+      { name: "[Content_Types].xml", data: encoder.encode(contentTypes) },
+      { name: "_rels/.rels", data: encoder.encode(rootRels) },
+      { name: "xl/workbook.xml", data: encoder.encode(workbook) },
+      { name: "xl/_rels/workbook.xml.rels", data: encoder.encode(workbookRels) },
+      { name: "xl/worksheets/sheet1.xml", data: encoder.encode(sheet) },
+    ]);
+  }
+
+  // Pedido explícito del usuario (10 dic 2026): Entradas y Salidas separadas
+  // en secciones propias (no mezcladas por fecha) con un resumen entre las
+  // dos, un título legible con el nombre real del negocio ("AKI Transfer",
+  // no un slug técnico), y poder elegir el formato de descarga (Excel o
+  // CSV) en vez de quedar casado a uno solo -- se arman las mismas filas
+  // una sola vez y cada botón las vuelca en su propio formato.
+  function buildVesAccountingSheetRows(){
     const data = window.__botCycleVesAcctData;
-    if(!data || !data.rows || !data.rows.length) return;
+    if(!data || !data.rows || !data.rows.length) return null;
     const fromStr = document.getElementById("botCycleVesAcctFrom")?.value || "";
     const toStr = document.getElementById("botCycleVesAcctTo")?.value || "";
-    const esc = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-    const lines = [["Fecha", "Tipo", "Referencia", "USDT", "VES"].map(esc).join(",")];
-    data.rows.forEach(row => {
-      const d = row.date ? new Date(row.date).toLocaleString("es-CL") : "";
-      lines.push([d, row.tipo, row.referencia || "", Number(row.usdt || 0).toFixed(2), Math.round(Number(row.ves || 0))].map(esc).join(","));
-    });
+    const prettyDate = (isoYmd) => {
+      const parts = String(isoYmd).split("-");
+      return parts.length === 3 ? parts[2] + "/" + parts[1] + "/" + parts[0] : isoYmd;
+    };
+    const entradas = data.rows.filter(r => r.tipo === "Entrada");
+    const salidas = data.rows.filter(r => r.tipo === "Salida");
     const t = data.totals || {};
-    lines.push([]);
-    lines.push(["", "", "Total Entradas VES", "", Math.round(Number(t.entradaVes || 0))].map(esc).join(","));
-    lines.push(["", "", "Total Salidas VES", "", Math.round(Number(t.salidaVes || 0))].map(esc).join(","));
-    lines.push(["", "", "Neto VES", "", Math.round(Number(t.netoVes || 0))].map(esc).join(","));
+    const fmtDate = (iso) => iso ? new Date(iso).toLocaleString("es-VE") : "";
+
+    const sheetRows = [];
+    sheetRows.push(["Contabilidad AKI Transfer — Desde " + prettyDate(fromStr) + " Hasta " + prettyDate(toStr)]);
+    sheetRows.push([]);
+    sheetRows.push(["ENTRADAS (vendo USDT, recibo Bs)"]);
+    sheetRows.push(["Fecha", "Referencia", "USDT", "VES"]);
+    entradas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", Number(row.usdt || 0), Math.round(Number(row.ves || 0))]));
+    sheetRows.push(["", "Total Entradas", "", Math.round(Number(t.entradaVes || 0))]);
+    sheetRows.push([]);
+    sheetRows.push(["SALIDAS (compro USDT, pago Bs)"]);
+    sheetRows.push(["Fecha", "Referencia", "USDT", "VES"]);
+    salidas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", Number(row.usdt || 0), Math.round(Number(row.ves || 0))]));
+    sheetRows.push(["", "Total Salidas", "", Math.round(Number(t.salidaVes || 0))]);
+    sheetRows.push([]);
+    sheetRows.push(["RESUMEN"]);
+    sheetRows.push(["Entradas VES", "", "", Math.round(Number(t.entradaVes || 0))]);
+    sheetRows.push(["Salidas VES", "", "", Math.round(Number(t.salidaVes || 0))]);
+    sheetRows.push(["Neto VES", "", "", Math.round(Number(t.netoVes || 0))]);
+
+    return { sheetRows, fromStr, toStr };
+  }
+
+  window.botCycleVesAccountingDownloadXlsx = function(){
+    const built = buildVesAccountingSheetRows();
+    if(!built) return;
+    const blob = buildXlsxBlobFromRows(built.sheetRows);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "AKI_Transfer_contabilidad_ves_" + built.fromStr + "_a_" + built.toStr + ".xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  window.botCycleVesAccountingDownloadCsv = function(){
+    const built = buildVesAccountingSheetRows();
+    if(!built) return;
+    const esc = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    const lines = built.sheetRows.map(row => row.map(esc).join(","));
     const csvContent = "﻿" + lines.join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "contabilidad_ves_" + fromStr + "_a_" + toStr + ".csv";
+    a.download = "AKI_Transfer_contabilidad_ves_" + built.fromStr + "_a_" + built.toStr + ".csv";
     document.body.appendChild(a);
     a.click();
     a.remove();
