@@ -2,38 +2,62 @@ import { prisma } from "@/lib/prisma";
 import { createHmac, publicEncrypt, constants, randomUUID } from "crypto";
 import { binanceApiBase, binanceFetch } from "@/lib/p2p-bot/binance-proxy";
 
-// Lee ancho/alto de PNG y JPEG directo de los bytes, sin librerías externas
-// (dic 2026, parte del fix de imágenes de chat -- ver más abajo). Si no se
-// reconoce el formato devuelve 0x0 en vez de fallar: Binance igual acepta el
-// mensaje, solo no sabremos el tamaño real.
-function getImageDimensions(buf: Buffer, mimeType: string): { width: number; height: number } {
+// Lee ancho/alto de PNG, JPEG y WEBP directo de los bytes, sin librerías
+// externas (dic 2026, parte del fix de imágenes de chat -- ver más abajo).
+// Si no se reconoce el formato (o falla el parseo) devuelve null -- el
+// caller debe usar un tamaño por defecto razonable en vez de 0x0: mandarle a
+// Binance 0x0 hace que el mensaje se renderice como una miniatura casi
+// invisible que tampoco se puede agrandar al tocarla (bug real encontrado
+// dic 2026 con una foto real de celular que este parser no reconoció bien).
+function getImageDimensions(buf: Buffer, mimeType: string): { width: number; height: number } | null {
   try {
     if (mimeType.includes("png") && buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50) {
       return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
     }
+    if (mimeType.includes("webp") && buf.length > 30 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+      const format = buf.toString("ascii", 12, 16);
+      if (format === "VP8 ") {
+        return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+      }
+      if (format === "VP8L") {
+        const b = buf.readUInt32LE(21);
+        return { width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+      }
+      if (format === "VP8X") {
+        return {
+          width: (buf[24] | (buf[25] << 8) | (buf[26] << 16)) + 1,
+          height: (buf[27] | (buf[28] << 8) | (buf[29] << 16)) + 1,
+        };
+      }
+    }
     if (mimeType.includes("jpeg") || mimeType.includes("jpg")) {
       let offset = 2;
-      while (offset + 9 < buf.length) {
+      while (offset + 1 < buf.length) {
         if (buf[offset] !== 0xff) {
           offset++;
           continue;
         }
-        const marker = buf[offset + 1];
+        // Los encoders a veces rellenan con varios 0xFF seguidos antes del
+        // código real del marcador -- hay que saltarlos para no leer un
+        // marcador falso.
+        let codeOffset = offset + 1;
+        while (buf[codeOffset] === 0xff) codeOffset++;
+        const marker = buf[codeOffset];
+        offset = codeOffset + 1;
         if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-          offset += 2;
           continue;
         }
-        if (marker === 0xd9) break;
-        const segmentLength = buf.readUInt16BE(offset + 2);
+        if (marker === 0xd9 || offset + 7 >= buf.length) break;
+        const segmentLength = buf.readUInt16BE(offset);
         const isSOF = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
         if (isSOF) {
-          return { height: buf.readUInt16BE(offset + 5), width: buf.readUInt16BE(offset + 7) };
+          return { height: buf.readUInt16BE(offset + 3), width: buf.readUInt16BE(offset + 5) };
         }
-        offset += 2 + segmentLength;
+        offset += segmentLength;
       }
     }
   } catch {}
-  return { width: 0, height: 0 };
+  return null;
 }
 
 // RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING (fórmula Java que dio soporte de
@@ -814,9 +838,13 @@ export class BinanceP2PClient {
     const thumb = await this.getChatImagePreSignedUrl(`thumb_${fileName}`, mimeType);
     await this.putToPreSignedUrl(thumb.preSignedUrl, buffer);
 
-    const { width, height } = getImageDimensions(buffer, mimeType);
+    // Si no se pudo leer el tamaño real (formato no reconocido, HEIC, etc.),
+    // NO mandar 0x0 -- Binance renderiza eso como una miniatura casi
+    // invisible que tampoco se puede agrandar. Se usa un tamaño razonable de
+    // foto de celular en vertical como respaldo.
+    const dims = getImageDimensions(buffer, mimeType) || { width: 1080, height: 1920 };
     const imageType = (mimeType.split("/")[1] || "jpeg").toLowerCase();
-    return { imageUrl: main.imageUrl, thumbnailUrl: thumb.imageUrl, width, height, imageType };
+    return { imageUrl: main.imageUrl, thumbnailUrl: thumb.imageUrl, width: dims.width, height: dims.height, imageType };
   }
 
   async getChatMessages(orderNumber: string, page = 1, rows = 50) {

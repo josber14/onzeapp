@@ -5638,7 +5638,7 @@ function addP2PBotStyles(){
       const proxyUrl = "/api/p2p/bot/chat/image?url=" + encodeURIComponent(imgUrl);
       return '<div style="display:flex;flex-direction:column;align-items:' + (isSelf ? 'flex-end' : 'flex-start') + ';margin-bottom:8px;">' +
         '<div style="font-size:10px;color:#64748b;margin-bottom:3px;padding:0 4px;">' + escHtml(sender) + ' subió un comprobante</div>' +
-        '<div onclick="window.botOpenImagePreview(\'' + encodeURIComponent(imgUrl) + '\')" style="max-width:200px;border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,.12);cursor:pointer;">' +
+        '<div onclick="window.botOpenImagePreview(\'' + encodeURIComponent(imgUrl) + '\')" style="width:200px;border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,.12);cursor:pointer;">' +
         '<img src="' + proxyUrl + '" alt="Comprobante de pago" style="width:100%;display:block;" loading="lazy">' +
         '</div>' +
         '<div style="font-size:9px;color:#64748b;margin-top:2px;">' + time + '</div></div>';
@@ -5662,7 +5662,7 @@ function addP2PBotStyles(){
     overlay.onclick = () => overlay.remove();
     const img = document.createElement("img");
     img.src = proxyUrl;
-    img.style.cssText = "max-width:90vw;max-height:90vh;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.5);";
+    img.style.cssText = "max-width:90vw;max-height:90vh;min-width:min(320px,90vw);border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.5);";
     overlay.appendChild(img);
     document.body.appendChild(overlay);
   };
