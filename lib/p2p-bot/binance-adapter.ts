@@ -707,7 +707,12 @@ export class BinanceP2PClient {
   // POST /sapi/v1/c2c/chat/image/pre-signed-url (confirmado por soporte de
   // Binance, dic 2026) -- límite de 36 veces por minuto por usuario.
   async getChatImagePreSignedUrl(): Promise<{ preSignedUrl: string; imageUrl: string }> {
-    const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, undefined, false, "POST");
+    // bodyPayload tiene que ser un objeto (aunque esté vacío), NO undefined:
+    // privateRequest siempre manda Content-Type: application/json, y sin
+    // body Binance no puede parsearlo -- devuelve HTTP 500 con
+    // {"code":"-1000","msg":"An unknown error occurred..."} (confirmado en
+    // producción, dic 2026).
+    const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, {}, false, "POST");
     if (!data?.data?.preSignedUrl || !data?.data?.imageUrl) {
       throw new Error(`pre-signed-url: respuesta sin preSignedUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
     }
