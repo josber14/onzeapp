@@ -1608,6 +1608,14 @@ model P2PVesOrderState {
   // completarse la orden -- ver P2PVesBuyerCount para la lógica de
   // primera-vez vs cliente recurrente.
   closingSentAt DateTime?
+  // Datos de pago del VENDEDOR para órdenes de COMPRA (nosotros pagamos
+  // Bs) -- se llenan al verificar, leyendo el método de pago seleccionado
+  // (selectedPayId) directo de getUserOrderDetail de Binance. Se guarda tal
+  // cual lo devuelve Binance (array de {label, value}), sin que nada los
+  // reescriba, para que el botón "Detalles" del panel los muestre listos
+  // para copiar sin riesgo de que se transcriba mal un número de cuenta.
+  buyPaymentDetails   Json?
+  buyPaymentDetailsAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

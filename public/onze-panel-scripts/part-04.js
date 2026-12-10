@@ -4194,6 +4194,8 @@ function addP2PBotStyles(){
           </button>` : ""}
           ${o.status === "pending" && botSelectedExchange === "binance" && !botIsOrderVerified(o.orderNumber, o.verified) ? `
           <button id="btn-verify-${escHtml(o.orderNumber)}" class="btn small" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelVerifyOrder('${escHtml(o.orderNumber)}')">✓ Verificar</button>` : ""}
+          ${!isSell && o.fiat === "VES" && botSelectedExchange === "binance" && botIsOrderVerified(o.orderNumber, o.verified) ? `
+          <button class="btn small ghost" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelShowVesPaymentDetails('${escHtml(o.orderNumber)}')">📋 Detalles</button>` : ""}
           ${o.status === "paid" ? `
           <button class="btn small danger" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelReleaseOrder('${escHtml(o.orderNumber)}')">Liberar</button>` : ""}
         </div>
@@ -5864,6 +5866,12 @@ function addP2PBotStyles(){
           btn.style.borderColor = "rgba(52,211,153,.3)";
         }
         setTimeout(() => applyOrdersDisplay(), 800);
+        // Pedido explícito del usuario (dic 2026): en Compra VES, al verificar
+        // quiere ver YA los datos de pago del vendedor, sin tener que tocar
+        // "Detalles" aparte.
+        if(Array.isArray(d.paymentDetails) && d.paymentDetails.length){
+          window.botRenderVesPaymentModal(d.paymentDetails);
+        }
       } else {
         if(btn){
           btn.textContent = "✓ Verificar";
@@ -5878,8 +5886,54 @@ function addP2PBotStyles(){
         btn.disabled = false;
         btn.style.opacity = "1";
       }
-      onzeAlert("❌ Error de red"); 
+      onzeAlert("❌ Error de red");
     }
+  };
+
+  // Botón "Detalles" (Compra VES) -- los datos ya quedaron guardados al
+  // verificar (ver getCounterpartyPaymentDetails en ves-kyc-chat.ts), así
+  // que acá solo se leen de la base, sin volver a llamar a Binance.
+  window.botPanelShowVesPaymentDetails = async function(orderNumber){
+    try{
+      const r = await fetch("/api/p2p/bot/orders?action=ves-payment-details&orderNumber=" + encodeURIComponent(orderNumber), { credentials:"include" });
+      const d = await r.json();
+      if(d?.ok && Array.isArray(d.paymentDetails)){
+        window.botRenderVesPaymentModal(d.paymentDetails);
+      } else {
+        onzeAlert("❌ " + (d.error || "No se pudieron cargar los datos de pago"));
+      }
+    }catch(e){ onzeAlert("❌ Error de red"); }
+  };
+
+  // Datos tal cual los devolvió Binance (ver getCounterpartyPaymentDetails) --
+  // nunca se reformatean acá, solo se muestran con un botón de copiar por
+  // campo para minimizar el riesgo de transcribir mal un número de cuenta.
+  window.botRenderVesPaymentModal = function(details){
+    const rows = details.map((d, i) => `
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;">${escHtml(d.label)}</div>
+          <div style="font-size:13px;color:#e2e8f0;font-family:monospace;word-break:break-all;">${escHtml(d.value)}</div>
+        </div>
+        <button class="btn small ghost" type="button" data-copy-val="${escHtml(d.value)}" style="font-size:10px;padding:3px 8px;flex-shrink:0;" onclick="window.botCopyVesDetail(this)">Copiar</button>
+      </div>`).join("");
+    const allText = details.map(d => `${d.label}: ${d.value}`).join("\n");
+    botCycleModalShell("botVesPaymentModal", "📋 Datos de pago del vendedor", `
+      <div style="max-height:60vh;overflow-y:auto;margin-bottom:12px;">${rows}</div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn small" type="button" data-copy-val="${escHtml(allText)}" style="flex:1;" onclick="window.botCopyVesDetail(this)">Copiar todo</button>
+        <button class="btn small ghost" type="button" onclick="document.getElementById('botVesPaymentModal').remove()">Cerrar</button>
+      </div>
+    `);
+  };
+
+  window.botCopyVesDetail = function(btn){
+    const val = btn.getAttribute("data-copy-val") || "";
+    navigator.clipboard.writeText(val).then(() => {
+      const original = btn.textContent;
+      btn.textContent = "✓ Copiado";
+      setTimeout(() => { btn.textContent = original; }, 1200);
+    }).catch(() => onzeAlert("❌ No se pudo copiar"));
   };
 
   window.botPanelReleaseOrder = function(orderNumber){

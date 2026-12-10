@@ -36,6 +36,21 @@ export async function GET(req: NextRequest) {
       return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
     }
     const { searchParams } = new URL(req.url);
+
+    // Lectura del botón "Detalles" (Compra VES) -- ya se guardaron al
+    // verificar (ver getCounterpartyPaymentDetails), así que acá solo se
+    // lee de la base, sin volver a llamar a Binance.
+    if (searchParams.get("action") === "ves-payment-details") {
+      const orderNumber = searchParams.get("orderNumber") || "";
+      const state = await prisma.p2PVesOrderState.findUnique({
+        where: { tenantId_exchange_orderNumber: { tenantId: session.tenantId, exchange: "binance", orderNumber } },
+      });
+      if (!state?.buyPaymentDetails) {
+        return Response.json({ ok: false, error: "Todavía no hay datos de pago guardados para esta orden — verificala primero" }, { status: 404 });
+      }
+      return Response.json({ ok: true, paymentDetails: state.buyPaymentDetails });
+    }
+
     const limit = Number(searchParams.get("limit") || 50);
     const exchange = (searchParams.get("exchange") || "binance") as "binance" | "bybit" | "okx";
     const label = searchParams.get("label") || "ONZE";
@@ -197,7 +212,7 @@ export async function POST(req: NextRequest) {
           if (vesCreds) {
             const { BinanceP2PClient } = await import("@/lib/p2p-bot/binance-adapter");
             const { normalizeOrder } = await import("@/lib/p2p-bot/chat-agent");
-            const { sendVesAccountOnVerify } = await import("@/lib/p2p-bot/ves-kyc-chat");
+            const { sendVesAccountOnVerify, getCounterpartyPaymentDetails } = await import("@/lib/p2p-bot/ves-kyc-chat");
             const vesClient = new BinanceP2PClient(vesCreds.apiKey, vesCreds.secretKey);
             const [sellRes, buyRes] = await Promise.all([
               vesClient.getOrders({ page: 1, rows: 50, tradeType: "SELL" }),
@@ -206,7 +221,7 @@ export async function POST(req: NextRequest) {
             const allOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
             const rawOrder = allOrders.find((o: any) => (o.orderNumber ?? o.orderNo ?? o.id) === orderNumber);
             const order = rawOrder ? normalizeOrder(rawOrder, "binance") : null;
-            if (order?.fiat === "VES") {
+            if (order?.fiat === "VES" && order.tradeType === "SELL") {
               try {
                 await vesClient.verifyOrder(orderNumber);
               } catch (e: any) {
@@ -217,6 +232,21 @@ export async function POST(req: NextRequest) {
                 return Response.json({ ok: false, error: result.error || "Error al enviar la cuenta VES" }, { status: 400 });
               }
               return Response.json({ ok: true, action, result: "Comprador verificado — cuenta VES enviada" });
+            }
+            // Compra VES (nosotros pagamos Bs): no se manda nuestra cuenta --
+            // se leen los datos de pago que EL VENDEDOR dejó cargados para
+            // esta orden, directo de Binance (ver getCounterpartyPaymentDetails).
+            if (order?.fiat === "VES" && order.tradeType === "BUY") {
+              try {
+                await vesClient.verifyOrder(orderNumber);
+              } catch (e: any) {
+                console.warn("[Verify VES Compra] verifyOrder error (ignored):", e.message);
+              }
+              const result = await getCounterpartyPaymentDetails(tenantId, vesClient, orderNumber);
+              if (!result.ok) {
+                return Response.json({ ok: false, error: result.error || "No se pudieron obtener los datos de pago" }, { status: 400 });
+              }
+              return Response.json({ ok: true, action, result: "Comprador verificado — datos de pago listos", paymentDetails: result.details });
             }
           }
         } catch (e: any) {

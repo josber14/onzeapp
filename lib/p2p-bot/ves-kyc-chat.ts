@@ -300,3 +300,92 @@ export async function sendVesAccountOnVerify(
   await logBot(tenantId, "info", "binance", `[VES chat] ${orderNumber}: cuenta enviada (${bank})`, undefined, label);
   return { ok: true };
 }
+
+// Pedido explícito del usuario (dic 2026): en órdenes de COMPRA (nosotros
+// pagamos Bs), al verificar quiere ver de una el método de pago que el
+// VENDEDOR dejó cargado en Binance para esa orden -- NO su propia cuenta
+// (eso es sendVesAccountOnVerify, de arriba, que es solo para Venta). Los
+// datos salen directo de getUserOrderDetail (mismo endpoint que ya usa
+// releaseAssets en binance-adapter.ts para leer selectedPayId), nunca se
+// reescriben ni se interpretan con IA -- se devuelven tal cual los mandó
+// Binance, para que un número de cuenta nunca corra riesgo de transcribirse
+// mal. Extracción deliberadamente genérica (no se asumen nombres fijos de
+// campo) porque un vendedor puede tener pago móvil, transferencia bancaria,
+// u otro método -- cada uno trae campos distintos.
+export async function getCounterpartyPaymentDetails(
+  tenantId: number,
+  client: any,
+  orderNumber: string
+): Promise<{ ok: boolean; details?: { label: string; value: string }[]; error?: string }> {
+  const existing = await prisma.p2PVesOrderState.findUnique({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+  });
+  if (existing?.buyPaymentDetails) {
+    return { ok: true, details: existing.buyPaymentDetails as any };
+  }
+
+  const res = await client.getUserOrderDetail(orderNumber);
+  const data = res?.data;
+  if (!data) {
+    return { ok: false, error: "Binance no devolvió el detalle de la orden" };
+  }
+
+  await logBot(
+    tenantId,
+    "debug",
+    "binance",
+    `[VES Compra] ${orderNumber}: getUserOrderDetail crudo = ${JSON.stringify(data).slice(0, 2000)}`
+  );
+
+  const payMethods: any[] = Array.isArray(data.payMethods) ? data.payMethods : [];
+  const selectedPayId = data.selectedPayId;
+  const selected =
+    payMethods.find((m: any) => String(m.id ?? m.identifier ?? "") === String(selectedPayId)) ??
+    payMethods[0];
+
+  if (!selected) {
+    return { ok: false, error: "La orden no tiene ningún método de pago asociado todavía" };
+  }
+
+  const details: { label: string; value: string }[] = [];
+  const skipKeys = new Set(["id", "identifier", "payId", "icon", "tradeMethodBgColor", "color"]);
+  const knownLabels: Record<string, string> = {
+    payType: "Tipo de pago",
+    payBank: "Banco",
+    paySubBank: "Sub-banco",
+    payAccount: "Cuenta / identificador",
+    accountNo: "Número de cuenta",
+    mobile: "Teléfono",
+    phone: "Teléfono",
+  };
+
+  for (const [key, rawValue] of Object.entries(selected)) {
+    if (skipKeys.has(key)) continue;
+    if (key === "fields" || key === "tradeMethodShortName") continue;
+    if (rawValue == null || rawValue === "") continue;
+    if (typeof rawValue === "object") continue;
+    details.push({ label: knownLabels[key] ?? key, value: String(rawValue) });
+  }
+
+  if (Array.isArray(selected.fields)) {
+    for (const f of selected.fields) {
+      const label = f.fieldName ?? f.name ?? f.label;
+      const value = f.fieldValue ?? f.value;
+      if (label && value != null && value !== "") {
+        details.push({ label: String(label), value: String(value) });
+      }
+    }
+  }
+
+  if (details.length === 0) {
+    return { ok: false, error: "No se encontraron datos de pago en el método seleccionado" };
+  }
+
+  await prisma.p2PVesOrderState.upsert({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+    update: { buyPaymentDetails: details, buyPaymentDetailsAt: new Date() },
+    create: { tenantId, exchange: "binance", orderNumber, buyPaymentDetails: details, buyPaymentDetailsAt: new Date() },
+  });
+
+  return { ok: true, details };
+}
