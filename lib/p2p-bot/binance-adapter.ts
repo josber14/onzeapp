@@ -681,23 +681,25 @@ export class BinanceP2PClient {
   }
 
   // Imagen en el chat (dic 2026) -- confirmado directo por soporte de
-  // Binance (el único documento que mandaron fue sobre esto, nada de
-  // "marcar pagado"): primero subir el archivo a S3 vía una URL
-  // pre-firmada (getChatImagePreSignedUrl/uploadChatImage, abajo), y recién
-  // con la "imageUrl" que eso devuelve, mandarla por el mismo WS del chat.
-  // El payload exacto para el WS no vino en el documento de soporte (solo
-  // dijeron "send the corresponding imageUrl in p2p chat") -- este type:
-  // "image" es una inferencia razonable por simetría con el envío de texto
-  // y porque retrieveChatMessagesWithPagination ya filtra mensajes por
-  // "chatMessageType: text/image", pero no está 100% confirmado como el
-  // payload de texto. Si en producción no llega la imagen al comprador,
-  // revisar esto primero.
+  // Binance: primero subir el archivo a S3 vía una URL pre-firmada
+  // (getChatImagePreSignedUrl/uploadChatImage, abajo), y recién con la
+  // "imageUrl" que eso devuelve, mandarla por el mismo WS del chat.
+  //
+  // BUG REAL encontrado y arreglado (dic 2026): el payload original ponía la
+  // URL en "content" (por simetría con el mensaje de texto), pero la
+  // confirmación real vino de la propia ruta que YA renderizaba bien las
+  // imágenes ENTRANTES (app/api/p2p/bot/chat/route.ts, línea ~89: `imageUrl:
+  // m.imageUrl || null`) -- Binance manda/espera la URL en un campo
+  // DEDICADO llamado "imageUrl", separado de "content". Con "content" el WS
+  // no devolvía ningún error (por eso nunca se vio nada raro en los logs),
+  // pero Binance simplemente no entregaba el mensaje al comprador.
   async sendChatImageWS(orderNumber: string, imageUrl: string): Promise<{ ok: boolean; error?: string }> {
     return this.sendChatPayloadWS({
       type: "image",
       uuid: Date.now().toString(36) + Math.random().toString(36).slice(2),
       orderNo: orderNumber,
-      content: imageUrl,
+      content: "",
+      imageUrl,
       self: true,
       clientType: "web",
       createTime: Date.now(),
@@ -758,28 +760,6 @@ export class BinanceP2PClient {
       method: "GET",
       headers: { "X-MBX-APIKEY": this.apiKey, "Content-Type": "application/json" },
     });
-    const data = await res.json();
-    // Log temporal de diagnóstico (dic 2026) -- el dump completo no aparecía
-    // para órdenes con mensajes reales (con URLs de imagen larguísimas),
-    // probablemente porque la línea de log superaba el límite de tamaño de
-    // Vercel y se descartaba entera. Ahora se loguea un resumen COMPACTO por
-    // mensaje (solo nombres de campo + un preview corto), nunca la URL
-    // completa, para que la línea sea chica y no se pierda.
-    try {
-      const list = Array.isArray(data?.data) ? data.data : [];
-      if (list.length) {
-        const summary = list.map((m: any, i: number) => ({
-          i,
-          keys: Object.keys(m || {}),
-          type: m?.type,
-          chatMessageType: m?.chatMessageType,
-          contentPreview: typeof m?.content === "string" ? m.content.slice(0, 60) : m?.content,
-        }));
-        console.error("CHATDEBUG orden=" + orderNumber + " total=" + list.length + " resumen=" + JSON.stringify(summary));
-      }
-    } catch (e: any) {
-      console.error("CHATDEBUG error al resumir mensajes: " + e.message);
-    }
-    return data;
+    return res.json();
   }
 }
