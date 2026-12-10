@@ -7862,33 +7862,90 @@ function addP2PBotStyles(){
     }
     return s;
   }
-  function buildXlsxBlobFromRows(rows){
+  // Índices de estilo de xl/styles.xml (ver buildVesXlsxStylesXml) -- cada
+  // uno es una entrada de <cellXfs>. Una celda "estilizada" se representa
+  // como {v: valor, s: índice} en vez de un valor plano; buildXlsxBlobFromRows
+  // soporta ambas formas, y el export a CSV simplemente ignora el estilo.
+  const VES_XLSX_STYLE = {
+    title: 1, sectionEntradas: 2, sectionSalidas: 3, colHeader: 4,
+    resumenHeader: 5, boldLabel: 6, numVes: 7, numUsdt: 8, numVesBold: 9,
+  };
+  function vesCell(v, s){ return { v, s }; }
+
+  function buildVesXlsxStylesXml(){
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + '<numFmts count="2">'
+        + '<numFmt numFmtId="164" formatCode="#,##0"/>'
+        + '<numFmt numFmtId="165" formatCode="#,##0.00"/>'
+      + '</numFmts>'
+      + '<fonts count="3">'
+        + '<font><sz val="11"/><name val="Calibri"/></font>'
+        + '<font><b/><sz val="11"/><name val="Calibri"/></font>'
+        + '<font><b/><sz val="14"/><name val="Calibri"/></font>'
+      + '</fonts>'
+      + '<fills count="6">'
+        + '<fill><patternFill patternType="none"/></fill>'
+        + '<fill><patternFill patternType="gray125"/></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/><bgColor indexed="64"/></patternFill></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E4"/><bgColor indexed="64"/></patternFill></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFDCEEFB"/><bgColor indexed="64"/></patternFill></fill>'
+      + '</fills>'
+      + '<borders count="2">'
+        + '<border><left/><right/><top/><bottom/><diagonal/></border>'
+        + '<border><left/><right/><top/><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border>'
+      + '</borders>'
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="10">'
+        + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        + '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
+      + '</cellXfs>'
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+      + '</styleSheet>';
+  }
+
+  function buildXlsxBlobFromRows(rows, merges){
     let rowsXml = "";
     rows.forEach((row, rIdx) => {
       const r = rIdx + 1;
       let cellsXml = "";
-      row.forEach((val, cIdx) => {
+      row.forEach((cell, cIdx) => {
+        let val = cell, styleIdx = 0;
+        if(cell && typeof cell === "object" && "v" in cell){ val = cell.v; styleIdx = cell.s || 0; }
         if(val === null || val === undefined || val === "") return;
         const ref = onzeColLetter(cIdx) + r;
+        const sAttr = styleIdx ? ` s="${styleIdx}"` : "";
         if(typeof val === "number" && isFinite(val)){
-          cellsXml += `<c r="${ref}"><v>${val}</v></c>`;
+          cellsXml += `<c r="${ref}"${sAttr}><v>${val}</v></c>`;
         }else{
-          cellsXml += `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${onzeXmlEsc(val)}</t></is></c>`;
+          cellsXml += `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${onzeXmlEsc(val)}</t></is></c>`;
         }
       });
       if(cellsXml) rowsXml += `<row r="${r}">${cellsXml}</row>`;
     });
-    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`;
-    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+    const cols = `<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/></cols>`;
+    const mergeCellsXml = (merges && merges.length) ? `<mergeCells count="${merges.length}">${merges.map(ref => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>` : "";
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${rowsXml}</sheetData>${mergeCellsXml}</worksheet>`;
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
     const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
     const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Contabilidad VES" sheetId="1" r:id="rId1"/></sheets></workbook>`;
-    const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+    const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
     const encoder = new TextEncoder();
     return buildZipStored([
       { name: "[Content_Types].xml", data: encoder.encode(contentTypes) },
       { name: "_rels/.rels", data: encoder.encode(rootRels) },
       { name: "xl/workbook.xml", data: encoder.encode(workbook) },
       { name: "xl/_rels/workbook.xml.rels", data: encoder.encode(workbookRels) },
+      { name: "xl/styles.xml", data: encoder.encode(buildVesXlsxStylesXml()) },
       { name: "xl/worksheets/sheet1.xml", data: encoder.encode(sheet) },
     ]);
   }
@@ -7896,9 +7953,11 @@ function addP2PBotStyles(){
   // Pedido explícito del usuario (10 dic 2026): Entradas y Salidas separadas
   // en secciones propias (no mezcladas por fecha) con un resumen entre las
   // dos, un título legible con el nombre real del negocio ("AKI Transfer",
-  // no un slug técnico), y poder elegir el formato de descarga (Excel o
-  // CSV) en vez de quedar casado a uno solo -- se arman las mismas filas
-  // una sola vez y cada botón las vuelca en su propio formato.
+  // no un slug técnico), poder elegir el formato de descarga (Excel o CSV)
+  // en vez de quedar casado a uno solo, y que el Excel se vea ordenado
+  // (encabezados en negrita, secciones con color, columnas con ancho
+  // legible) en vez de texto plano sin formato -- se arman las mismas
+  // filas una sola vez y cada botón las vuelca en su propio formato.
   function buildVesAccountingSheetRows(){
     const data = window.__botCycleVesAcctData;
     if(!data || !data.rows || !data.rows.length) return null;
@@ -7913,31 +7972,38 @@ function addP2PBotStyles(){
     const t = data.totals || {};
     const fmtDate = (iso) => iso ? new Date(iso).toLocaleString("es-VE") : "";
 
+    const S = VES_XLSX_STYLE;
     const sheetRows = [];
-    sheetRows.push(["Contabilidad AKI Transfer — Desde " + prettyDate(fromStr) + " Hasta " + prettyDate(toStr)]);
-    sheetRows.push([]);
-    sheetRows.push(["ENTRADAS (vendo USDT, recibo Bs)"]);
-    sheetRows.push(["Fecha", "Referencia", "USDT", "VES"]);
-    entradas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", Number(row.usdt || 0), Math.round(Number(row.ves || 0))]));
-    sheetRows.push(["", "Total Entradas", "", Math.round(Number(t.entradaVes || 0))]);
-    sheetRows.push([]);
-    sheetRows.push(["SALIDAS (compro USDT, pago Bs)"]);
-    sheetRows.push(["Fecha", "Referencia", "USDT", "VES"]);
-    salidas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", Number(row.usdt || 0), Math.round(Number(row.ves || 0))]));
-    sheetRows.push(["", "Total Salidas", "", Math.round(Number(t.salidaVes || 0))]);
-    sheetRows.push([]);
-    sheetRows.push(["RESUMEN"]);
-    sheetRows.push(["Entradas VES", "", "", Math.round(Number(t.entradaVes || 0))]);
-    sheetRows.push(["Salidas VES", "", "", Math.round(Number(t.salidaVes || 0))]);
-    sheetRows.push(["Neto VES", "", "", Math.round(Number(t.netoVes || 0))]);
+    const merges = [];
+    const pushMergedLabel = (text, style) => {
+      merges.push("A" + (sheetRows.length + 1) + ":D" + (sheetRows.length + 1));
+      sheetRows.push([vesCell(text, style)]);
+    };
 
-    return { sheetRows, fromStr, toStr };
+    pushMergedLabel("Contabilidad AKI Transfer — Desde " + prettyDate(fromStr) + " Hasta " + prettyDate(toStr), S.title);
+    sheetRows.push([]);
+    pushMergedLabel("ENTRADAS (vendo USDT, recibo Bs)", S.sectionEntradas);
+    sheetRows.push([vesCell("Fecha", S.colHeader), vesCell("Referencia", S.colHeader), vesCell("USDT", S.colHeader), vesCell("VES", S.colHeader)]);
+    entradas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", vesCell(Number(row.usdt || 0), S.numUsdt), vesCell(Math.round(Number(row.ves || 0)), S.numVes)]));
+    sheetRows.push(["", vesCell("Total Entradas", S.boldLabel), "", vesCell(Math.round(Number(t.entradaVes || 0)), S.numVesBold)]);
+    sheetRows.push([]);
+    pushMergedLabel("SALIDAS (compro USDT, pago Bs)", S.sectionSalidas);
+    sheetRows.push([vesCell("Fecha", S.colHeader), vesCell("Referencia", S.colHeader), vesCell("USDT", S.colHeader), vesCell("VES", S.colHeader)]);
+    salidas.forEach(row => sheetRows.push([fmtDate(row.date), row.referencia || "", vesCell(Number(row.usdt || 0), S.numUsdt), vesCell(Math.round(Number(row.ves || 0)), S.numVes)]));
+    sheetRows.push(["", vesCell("Total Salidas", S.boldLabel), "", vesCell(Math.round(Number(t.salidaVes || 0)), S.numVesBold)]);
+    sheetRows.push([]);
+    pushMergedLabel("RESUMEN", S.resumenHeader);
+    sheetRows.push([vesCell("Entradas VES", S.boldLabel), "", "", vesCell(Math.round(Number(t.entradaVes || 0)), S.numVesBold)]);
+    sheetRows.push([vesCell("Salidas VES", S.boldLabel), "", "", vesCell(Math.round(Number(t.salidaVes || 0)), S.numVesBold)]);
+    sheetRows.push([vesCell("Neto VES", S.boldLabel), "", "", vesCell(Math.round(Number(t.netoVes || 0)), S.numVesBold)]);
+
+    return { sheetRows, merges, fromStr, toStr };
   }
 
   window.botCycleVesAccountingDownloadXlsx = function(){
     const built = buildVesAccountingSheetRows();
     if(!built) return;
-    const blob = buildXlsxBlobFromRows(built.sheetRows);
+    const blob = buildXlsxBlobFromRows(built.sheetRows, built.merges);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -7951,8 +8017,9 @@ function addP2PBotStyles(){
   window.botCycleVesAccountingDownloadCsv = function(){
     const built = buildVesAccountingSheetRows();
     if(!built) return;
-    const esc = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-    const lines = built.sheetRows.map(row => row.map(esc).join(","));
+    const plain = (cell) => (cell && typeof cell === "object" && "v" in cell) ? cell.v : cell;
+    const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const lines = built.sheetRows.map(row => row.map(plain).map(esc).join(","));
     const csvContent = "﻿" + lines.join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
