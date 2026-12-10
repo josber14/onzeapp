@@ -1412,6 +1412,18 @@ async function runBinanceCycle(
       const matchDiff = (c: any) =>
         adMatchAllowedMerchants.has(String(c.nickName || "").trim().toLowerCase()) ? 0 : adTop1Diff;
       const adPriceSource = managedAd.botPriceSource || exchangePriceSource;
+      // "competidor" (dic 2026, pedido explícito del usuario, confirmado
+      // para el anuncio de Venta ONZE/VES): en VES no existe un costo real
+      // de referencia para Venta -- el precio de venta ES lo que se logra
+      // vender, y de ahí nace el Capacity que luego usa Compra. En este
+      // modo el piso de seguridad NO se calcula desde un costo
+      // (Capacity/Manual) sino desde el precio del competidor ELEGIDO (el
+      // que corresponda según los parámetros ya configurados -- método de
+      // pago, capital mínimo, top1/top2/top3 -- no necesariamente el #1),
+      // restándole comisión + "Margen seguridad (%)". Ningún otro anuncio
+      // (ZINPLE/CLP incluido) usa este modo salvo que se elija a propósito
+      // en "Precio fuente" -- cero cambio de comportamiento para ellos.
+      const isCompetitorPriceSource = adPriceSource === "competitor";
       const adPriceFloorPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : (exchangePriceFloorPct > 0 ? exchangePriceFloorPct : null);
       const adCircuitBreakPct = managedAd.botCircuitBreakPct != null ? Number(managedAd.botCircuitBreakPct) : exchangeCircuitBreakPct;
       const adDailyVolumeCapUsdt = managedAd.botDailyVolumeCapUsdt != null ? Number(managedAd.botDailyVolumeCapUsdt) : exchangeDailyVolumeCapUsdt;
@@ -1428,10 +1440,15 @@ async function runBinanceCycle(
       // dic 2026) -- antes esto era un único cache fijo en CLP para todos
       // los anuncios del ciclo, sin importar su moneda real.
       const rawCompetitors = getCompetitorCache(bs, adFiatForCapacity).cached;
-      if (minSellPrice <= 0 && activeCapacityBuyPriceByFiat[adFiatForCapacity]) minSellPrice = activeCapacityBuyPriceByFiat[adFiatForCapacity]!;
-      if (minSellPrice <= 0) {
-        await log( "warn", "binance", `Ad ${adId}: sin precio mínimo`);
-        continue;
+      if (!isCompetitorPriceSource) {
+        // "competidor" no necesita ningún costo de referencia -- se salta
+        // por completo este requisito (si no, nunca podría arrancar sin un
+        // Capacity activo, que en Venta VES no tiene por qué existir).
+        if (minSellPrice <= 0 && activeCapacityBuyPriceByFiat[adFiatForCapacity]) minSellPrice = activeCapacityBuyPriceByFiat[adFiatForCapacity]!;
+        if (minSellPrice <= 0) {
+          await log( "warn", "binance", `Ad ${adId}: sin precio mínimo`);
+          continue;
+        }
       }
       const priceFloor = minSellPrice * (1 + adCommissionPct / 100);
 
@@ -1581,6 +1598,49 @@ async function runBinanceCycle(
       }
 
       // Viability filters
+      const myAdIds = new Set(myAds.map((a: any) => a.id));
+      let targetCompetitor: any = null;
+      let targetIndex = -1;
+      let targetDiff = adTop1Diff;
+
+      if (isCompetitorPriceSource) {
+        // Sin costo de referencia (ver comentario junto a isCompetitorPriceSource
+        // más arriba) -- cualquier competidor que pase los filtros normales
+        // (tipo de cuenta, capital mínimo) es válido, no hay piso de costo
+        // que filtrar todavía. El piso se calcula DESPUÉS, a partir del
+        // competidor elegido (no antes, como en el modo Capacity/Manual).
+        const viable = competitors.filter((c: any) => {
+          if (c.userType && c.userType !== "merchant") return false;
+          if (adMinCapital > 0) {
+            const cap = Number(c.lastQuantity ?? c.surplusAmount ?? c.tradableQuantity ?? c.quantity ?? 0);
+            if (cap < adMinCapital) return false;
+          }
+          return true;
+        });
+        viable.sort((a: any, b: any) => Number(a.price) - Number(b.price));
+        const sortedCompetitors = viable.filter((c: any) => !myAdIds.has(c.id));
+        if (sortedCompetitors.length === 0) {
+          // Sin ningún competidor no hay precio de referencia posible en este
+          // modo (a diferencia de Capacity/Manual, acá no existe un piso de
+          // costo al que caer) -- se salta este anuncio este ciclo, el precio
+          // actual queda igual hasta el próximo intento.
+          await log("warn", "binance", `Ad ${adId} (fuente=competidor): sin ningún competidor real tras filtros — se salta este ciclo (sin precio de referencia)`);
+          continue;
+        }
+        // Selección simple por rango (top1/top2/top3) -- sin filtro de
+        // margen de costo (no aplica, no hay costo en este modo).
+        const idx = Math.min(adRankOffset, sortedCompetitors.length - 1);
+        targetCompetitor = sortedCompetitors[idx];
+        targetIndex = idx;
+        targetDiff = matchDiff(targetCompetitor);
+        // El piso (fórmula confirmada por el usuario, dic 2026): precio del
+        // competidor elegido menos comisión menos "Margen seguridad (%)"
+        // (acá reusado como % de riesgo).
+        safeFloor = Number(targetCompetitor.price) * (1 - (adCommissionPct + adSafeMarginPct) / 100);
+        targetPrice = Number(targetCompetitor.price) - targetDiff;
+        if (targetPrice < safeFloor) targetPrice = safeFloor;
+        await log("debug", "binance", `Ad ${adId} (fuente=competidor): elegido ${targetCompetitor.nickName || targetCompetitor.id} a ${targetCompetitor.price} → piso=${safeFloor.toFixed(4)} (comisión ${adCommissionPct}% + riesgo ${adSafeMarginPct}%) targetPrice=${targetPrice.toFixed(4)}`);
+      } else {
       const viable = competitors.filter((c: any) => {
         if (Number(c.price) < minSellPrice) return false;
         if (c.userType && c.userType !== "merchant") return false;
@@ -1601,7 +1661,6 @@ async function runBinanceCycle(
       }
 
       viable.sort((a: any, b: any) => Number(a.price) - Number(b.price));
-      const myAdIds = new Set(myAds.map((a: any) => a.id));
       const sortedCompetitors = viable.filter((c: any) => !myAdIds.has(c.id));
       if (sortedCompetitors.length === 0 && viable.length > 0) {
         await log( "debug", "binance", `Ad ${adId}: sortedCompetitors vacío — ${viable.length} viables, todos eran propios — cayendo al piso de seguridad`);
@@ -1636,10 +1695,6 @@ async function runBinanceCycle(
       }
       // Target calculation -- arranca en adRankOffset (0 para top1) para
       // que top2/top3 dejen a propósito 1 o 2 competidores más baratos.
-      let targetCompetitor: any = null;
-      let targetIndex = -1;
-      let targetDiff = adTop1Diff;
-
       if (viableCompetitors.length === 0 && sortedCompetitors.length > 0) {
         let closestAboveIdx = -1;
         for (let i = 0; i < sortedCompetitors.length; i++) {
@@ -1682,6 +1737,7 @@ async function runBinanceCycle(
       targetPrice = targetCompetitor ? Number(targetCompetitor.price) - targetDiff : safeFloor;
       // Nunca quedarse debajo del precio mínimo de seguridad
       if (targetPrice < safeFloor) { targetPrice = safeFloor; }
+      } // fin del bloque "no es fuente competidor"
 
       } // fin del bloque "top1" (adStrategy !== "spread")
 

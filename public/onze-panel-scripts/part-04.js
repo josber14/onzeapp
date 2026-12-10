@@ -147,6 +147,7 @@ function addP2PBotStyles(){
     .bot-explore-diff{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:700;text-align:center;}
     .bot-explore-apply-row{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
     .bot-explore-apply-preview{margin-top:8px;padding:10px;border-radius:8px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;color:#cbd5e1;line-height:1.6;}
+    .bot-explore-apply-row .btn:disabled{opacity:.35;cursor:not-allowed;}
 
     /* Credentials */
     .bot-cred-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;}
@@ -2035,6 +2036,7 @@ function addP2PBotStyles(){
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
+                <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
               </select>
               <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="895.83" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
             </div>
@@ -3001,7 +3003,7 @@ function addP2PBotStyles(){
 
   window.botUpdateAdCostBadge = function(realId){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
-    if(source === 'manual') { botRefreshAdPrices(); botAdUpdateRealCost(realId); return; }
+    if(source === 'manual' || source === 'competitor') { botRefreshAdPrices(); botAdUpdateRealCost(realId); return; }
     var fiat = getAdFiat(realId);
     var cache = window.__p2pCapacityCache;
     var active;
@@ -3041,6 +3043,11 @@ function addP2PBotStyles(){
     var costEl = document.getElementById("adCfg_" + realId + "_RealCost");
     if(!costEl) return;
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
+    // "Competidor" (dic 2026) no tiene un costo fijo que mostrar acá -- el
+    // piso sale del precio del competidor elegido en cada ciclo, no de un
+    // número fijo guardado -- mostrar el badge de "costo real" confundiría
+    // (parecería un costo fijo tipo Capacity/Manual, que no existe acá).
+    if(source === 'competitor'){ costEl.style.display = 'none'; return; }
     var basePrice = 0;
     var priceSource = "";
     if(source === 'capacity'){
@@ -3430,6 +3437,15 @@ function addP2PBotStyles(){
     var refPrice = null;
     var fiat = getAdFiat(realId);
     var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
+    if(src === 'competitor'){
+      // Sin costo fijo de referencia (dic 2026, ver engine.ts) -- el piso
+      // sale del precio del competidor elegido en cada ciclo, no de un
+      // número guardado. Mostrar la fórmula en vez de un $ fijo que no
+      // existe todavía.
+      hint.textContent = "→ piso = precio del competidor elegido − comisión − " + pct + "%";
+      hint.style.color = "#34d399";
+      return;
+    }
     if(src === 'capacity'){
       var activePrice = getActiveCapacityBuyPrice(fiat);
       if(activePrice){
