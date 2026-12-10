@@ -1345,8 +1345,21 @@ async function runBinanceCycle(
         // Capacity (ej. 1101.998 -> redondeado 1102), sin importar lo que el
         // usuario configurara -- el panel solo mostraba el resultado ya
         // recortado por el clamp de seguridad [0,50] a los pocos segundos.
+        //
+        // Bug real confirmado en vivo DE NUEVO (dic 2026, reportado por el
+        // usuario: "me di cuenta que en la subida no subió el ancla"): el
+        // mismo problema de arriba, pero con "Precio fuente: Competidor"
+        // (ver isCompetitorPriceSource más abajo) -- ahí botPriceFloorPct
+        // ya NO es un precio piso crudo de Capacity, es el ANCLA ratchet
+        // (precio de arranque que el motor sube solo, nunca baja). Este
+        // updateMany corría igual para esos anuncios (botPriceSource
+        // "competitor" no es "manual", pasaba el filtro) y les pisaba la
+        // ancla con el precio de Capacity en CADA ciclo -- si Capacity daba
+        // un número más bajo que la ancla ya subida, la hacía RETROCEDER,
+        // rompiendo la garantía de "nunca baja". Competidor se excluye acá
+        // también -- no tiene nada que ver con Capacity.
         await prisma.p2PBotAd.updateMany({
-          where: { tenantId, exchange: "binance", tradeType: "SELL", botEnabled: true, botPriceSource: { not: "manual" }, fiat },
+          where: { tenantId, exchange: "binance", tradeType: "SELL", botEnabled: true, botPriceSource: { notIn: ["manual", "competitor"] }, fiat },
           data: { botPriceFloorPct: Math.round(price * 100) / 100 },
         });
       }
@@ -1628,9 +1641,10 @@ async function runBinanceCycle(
           await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { botPriceFloorPct: anchorPrice } }).catch(() => {});
           await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla subió de ${storedAnchor} a ${anchorPrice.toFixed(4)} (siguiendo el precio real del anuncio)`);
         }
-        // El piso (fórmula confirmada por el usuario): ancla menos comisión
-        // menos "Margen seguridad (%)" (acá reusado como % de riesgo).
-        safeFloor = anchorPrice * (1 - (adCommissionPct + adSafeMarginPct) / 100);
+        // El piso (fórmula simplificada por el usuario, dic 2026 -- ya NO
+        // descuenta comisión, solo "Margen seguridad (%)" sobre la ancla):
+        // piso = ancla - margen de seguridad.
+        safeFloor = anchorPrice * (1 - adSafeMarginPct / 100);
 
         // Selección del competidor a perseguir para el precio REAL del
         // anuncio -- sin filtro de costo (no aplica acá), mismo mecanismo
@@ -1662,7 +1676,7 @@ async function runBinanceCycle(
         targetDiff = matchDiff(targetCompetitor);
         targetPrice = Number(targetCompetitor.price) - targetDiff;
         if (targetPrice < safeFloor) targetPrice = safeFloor;
-        await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (comisión ${adCommissionPct}% + riesgo ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
+        await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (margen seguridad ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
       } else {
       const viable = competitors.filter((c: any) => {
         if (Number(c.price) < minSellPrice) return false;

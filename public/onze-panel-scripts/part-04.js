@@ -3121,9 +3121,33 @@ function addP2PBotStyles(){
         if(amountSpan && a.amount != null) amountSpan.textContent = fmtFlex(a.amount) + " " + (a.asset||'USDT');
         var limitsSpan = document.getElementById("botAdLimits_" + a.id);
         if(limitsSpan && a.minAmount != null) limitsSpan.textContent = "$" + fmtInt(a.minAmount) + " - $" + fmtInt(a.maxAmount) + " " + (a.fiat || "CLP");
+        // Pedido explícito del usuario (dic 2026): "ver en vivo" cómo el
+        // ancla ratchet (Precio fuente: Competidor) va subiendo sola, sin
+        // tener que salir y volver a entrar a la pestaña. Solo toca el
+        // campo si el usuario no lo tiene foco (no le pisa lo que está
+        // escribiendo a mano en este instante).
+        if(a.botPriceSource === 'competitor'){
+          var anchorInp = document.getElementById("adCfg_" + a.id + "_PriceFloorPct");
+          if(anchorInp && document.activeElement !== anchorInp && a.botPriceFloorPct != null){
+            anchorInp.value = Number(a.botPriceFloorPct).toFixed(2);
+            if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(a.id);
+          }
+        }
       });
     }catch(e){}
   };
+
+  // Refresco periódico (dic 2026, pedido explícito del usuario) -- mismo
+  // ritmo aproximado del ciclo del bot en el servidor (10-30s), para que el
+  // ancla ratchet de "Precio fuente: Competidor" se vea subir sola en el
+  // panel sin tener que salir y volver a entrar a la pestaña.
+  if(!window.__botAdPricesPollTimer){
+    window.__botAdPricesPollTimer = setInterval(function(){
+      if(document.getElementById("view-p2p-bot")?.classList.contains("active") && typeof window.botRefreshAdPrices === "function"){
+        window.botRefreshAdPrices();
+      }
+    }, 12000);
+  }
 
   window.botToggleAdMenu = function(id, e){
     var menu = document.getElementById("botAdMenu_" + id);
@@ -3467,19 +3491,19 @@ function addP2PBotStyles(){
     if(src === 'competitor'){
       // Ancla "ratchet" (dic 2026, ver engine.ts): el piso sale de
       // botPriceFloorPct (acá reusado como precio de arranque, nunca baja
-      // solo sube) menos comisión menos este %. El valor que se ve acá es
-      // solo una foto del momento -- el bot puede haber subido la ancla
-      // desde la última vez que se cargó esta pantalla.
+      // solo sube) menos este %. Sin comisión -- el usuario pidió sacarla
+      // de esta fórmula (dic 2026). El valor que se ve acá es solo una
+      // foto del momento -- el bot puede haber subido la ancla desde la
+      // última vez que se cargó esta pantalla (el botón "Actualizar" o el
+      // refresco automático la trae al día).
       var anchor = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
       if(!anchor || isNaN(anchor)){
         hint.textContent = "→ escribí un precio de arranque arriba para activar el piso";
         hint.style.color = "#fbbf24";
         return;
       }
-      var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value);
-      if(!commPct || isNaN(commPct)) commPct = parseFloat(document.getElementById("botExCommissionPct").value) || 0;
-      var floorPrice = anchor * (1 - (commPct + pct) / 100);
-      hint.textContent = "→ piso actual: $" + floorPrice.toFixed(priceDecimalsFor(fiat)) + " (ancla " + anchor.toFixed(priceDecimalsFor(fiat)) + " − comisión " + commPct + "% − " + pct + "%)";
+      var floorPrice = anchor * (1 - pct / 100);
+      hint.textContent = "→ piso actual: $" + floorPrice.toFixed(priceDecimalsFor(fiat)) + " (ancla " + anchor.toFixed(priceDecimalsFor(fiat)) + " − " + pct + "%)";
       hint.style.color = "#34d399";
       return;
     }
