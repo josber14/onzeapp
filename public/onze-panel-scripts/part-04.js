@@ -1996,8 +1996,15 @@ function addP2PBotStyles(){
       </button>
       <div class="bot-ad-pill-cfg" id="adCalc_${realId}" style="display:none;padding:8px 14px 12px;">
         <div class="bot-config-grid">
-          <label>Monto a comprar (${a.fiat||'CLP'})
+          <label>Monto a recibir (${a.fiat||'CLP'})
             <input id="adCalc_${realId}_Monto" type="text" inputmode="numeric" placeholder="500.000" oninput="window.botFormatAdTransAmountInput(this);window.botAdCalcRecompute('${realId}')">
+            <span class="help-text">Los Bs que te quedan al vender -- esos mismos Bs son los que usas para comprar de vuelta</span>
+          </label>
+          <label>Precio aprox. venta <span id="adCalc_${realId}_PrecioVentaLive" style="color:#60a5fa;font-weight:600;cursor:pointer;text-decoration:underline;" title="Click para usar este precio" onclick="window.botAdCalcUseLivePrice('${realId}')"></span>
+            <input id="adCalc_${realId}_PrecioVentaInput" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
+          </label>
+          <label>Comisión venta (%)
+            <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : 0.14}" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
           <label>Precio aprox. compra
             <input id="adCalc_${realId}_PrecioCompra" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
@@ -2005,16 +2012,10 @@ function addP2PBotStyles(){
           <label>Comisión compra (%)
             <input id="adCalc_${realId}_ComisionCompra" type="number" step="0.01" value="0.14" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
-          <label>Precio aprox. venta <span id="adCalc_${realId}_PrecioVentaLive" style="color:#60a5fa;font-weight:600;"></span>
-            <input id="adCalc_${realId}_PrecioVentaInput" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
-          </label>
-          <label>Comisión venta (%)
-            <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : 0.14}" oninput="window.botAdCalcRecompute('${realId}')">
-          </label>
         </div>
         <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
-          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">USDT comprados (netos)</span><span id="adCalc_${realId}_UsdtNeto" style="font-weight:700;">-</span></div>
-          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Recibido al vender</span><span id="adCalc_${realId}_Recibido" style="font-weight:700;">-</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Vendiste</span><span id="adCalc_${realId}_Vendiste" style="font-weight:700;">-</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Recibiste</span><span id="adCalc_${realId}_Recibiste" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.12);padding-top:5px;margin-top:1px;"><span style="color:#94a3b8;">Ganancia</span><span id="adCalc_${realId}_Ganancia" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Margen</span><span id="adCalc_${realId}_Margen" style="font-weight:700;">-</span></div>
         </div>
@@ -2231,7 +2232,10 @@ function addP2PBotStyles(){
     var priceSpan = document.getElementById("botAdPrice_" + realId);
     var livePrice = parseFloat(priceSpan?.textContent) || 0;
     var liveHintEl = document.getElementById("adCalc_" + realId + "_PrecioVentaLive");
-    if(liveHintEl) liveHintEl.textContent = livePrice > 0 ? "(actual: " + livePrice.toFixed(dec) + ")" : "";
+    if(liveHintEl){
+      liveHintEl.textContent = livePrice > 0 ? "(usar actual: " + livePrice.toFixed(dec) + ")" : "";
+      liveHintEl.dataset.price = livePrice;
+    }
 
     var precioVenta = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioVentaInput")?.value) || 0;
     // botFormatAdTransAmountInput deja el campo con "." como separador de
@@ -2242,30 +2246,46 @@ function addP2PBotStyles(){
     var comisionCompra = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionCompra")?.value) || 0;
     var comisionVenta = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionVenta")?.value) || 0;
 
-    var usdtEl = document.getElementById("adCalc_" + realId + "_UsdtNeto");
-    var recibidoEl = document.getElementById("adCalc_" + realId + "_Recibido");
+    var vendisteEl = document.getElementById("adCalc_" + realId + "_Vendiste");
+    var recibisteEl = document.getElementById("adCalc_" + realId + "_Recibiste");
     var gananciaEl = document.getElementById("adCalc_" + realId + "_Ganancia");
     var margenEl = document.getElementById("adCalc_" + realId + "_Margen");
 
-    if(monto <= 0 || precioCompra <= 0 || precioVenta <= 0){
-      if(usdtEl) usdtEl.textContent = "-";
-      if(recibidoEl) recibidoEl.textContent = "-";
+    if(monto <= 0 || precioCompra <= 0 || precioVenta <= 0 || comisionVenta >= 100){
+      if(vendisteEl) vendisteEl.textContent = "-";
+      if(recibisteEl) recibisteEl.textContent = "-";
       if(gananciaEl){ gananciaEl.textContent = "-"; gananciaEl.style.color = ""; }
       if(margenEl){ margenEl.textContent = "-"; margenEl.style.color = ""; }
       return;
     }
 
-    var usdtBruto = monto / precioCompra;
-    var usdtNeto = usdtBruto * (1 - comisionCompra / 100);
-    var recibido = usdtNeto * precioVenta * (1 - comisionVenta / 100);
-    var ganancia = recibido - monto;
-    var margenPct = (ganancia / monto) * 100;
+    // Ida y vuelta (dic 2026, pedido explícito del usuario): "monto" son los
+    // Bs que QUEDAN tras vender (netos, ya con la comisión de venta
+    // descontada) -- para saber cuántos USDT hubo que vender para llegar a
+    // ese neto, hay que deshacer la comisión: usdtVendido * precioVenta *
+    // (1 - comisionVenta%) = monto. Esos MISMOS Bs se usan para comprar de
+    // vuelta a precioCompra, con su propia comisión. La diferencia entre lo
+    // que compraste de vuelta y lo que vendiste al principio, en USDT, es la
+    // ganancia real del ciclo completo.
+    var usdtVendido = monto / (precioVenta * (1 - comisionVenta / 100));
+    var usdtRecibido = (monto / precioCompra) * (1 - comisionCompra / 100);
+    var ganancia = usdtRecibido - usdtVendido;
+    var margenPct = (ganancia / usdtVendido) * 100;
     var color = ganancia >= 0 ? "#34d399" : "#f87171";
 
-    if(usdtEl) usdtEl.textContent = usdtNeto.toFixed(2) + " USDT";
-    if(recibidoEl) recibidoEl.textContent = fmtInt(Math.round(recibido)) + " " + fiat;
-    if(gananciaEl){ gananciaEl.textContent = (ganancia >= 0 ? "+" : "") + fmtInt(Math.round(ganancia)) + " " + fiat; gananciaEl.style.color = color; }
+    if(vendisteEl) vendisteEl.textContent = usdtVendido.toFixed(2) + " USDT";
+    if(recibisteEl) recibisteEl.textContent = usdtRecibido.toFixed(2) + " USDT";
+    if(gananciaEl){ gananciaEl.textContent = (ganancia >= 0 ? "+" : "") + ganancia.toFixed(2) + " USDT"; gananciaEl.style.color = color; }
     if(margenEl){ margenEl.textContent = (margenPct >= 0 ? "+" : "") + margenPct.toFixed(2) + "%"; margenEl.style.color = color; }
+  };
+
+  window.botAdCalcUseLivePrice = function(realId){
+    var hint = document.getElementById("adCalc_" + realId + "_PrecioVentaLive");
+    var input = document.getElementById("adCalc_" + realId + "_PrecioVentaInput");
+    var price = parseFloat(hint?.dataset.price) || 0;
+    if(!input || price <= 0) return;
+    input.value = price.toFixed(priceDecimalsFor(getAdFiat(realId)));
+    window.botAdCalcRecompute(realId);
   };
 
   // dic 2026: precio de referencia (costo) de un anuncio de VENTA -- espejo
