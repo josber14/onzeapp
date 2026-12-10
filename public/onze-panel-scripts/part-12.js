@@ -95,15 +95,32 @@
 
   // Ventas manuales (Bybit/OKX sin API conectada, o correcciones manuales de
   // Binance) -- antes solo vivían en localStorage, ver P2PManualSale en
-  // prisma/schema.prisma. Mismo patrón fire-and-forget con reintentos que
-  // postP2PCapacityToServer, para no bloquear la UI si el servidor tarda.
+  // prisma/schema.prisma.
+  //
+  // Bug real confirmado en vivo (dic 2026): esto era "fire and forget" --
+  // la venta se agregaba a la lista visible EN EL ACTO, y el guardado real
+  // en el servidor (lo único que cuenta para el Resumen combinado y el
+  // Ciclo de Ventas) corría aparte, en segundo plano, con 3 reintentos en
+  // ~4 segundos. Si los 3 fallaban (ej. un corte de red de unos segundos),
+  // la venta se quedaba SOLO en el navegador para siempre -- nunca se
+  // reintentaba después, y el único aviso era un toast chico y pasajero.
+  // Resultado real: una venta de $100.000 de OKX apareció en "Ventas OKX"
+  // pero nunca se sumó al ciclo ni al resumen por exchange, sin que el
+  // usuario se enterara hasta que los totales no cuadraron.
+  //
+  // Ahora esta función devuelve una Promise<boolean> y quien la llama
+  // ESPERA el resultado antes de dar la venta por registrada -- ver el
+  // submit de #manualSaleForm más abajo, que ya no agrega la venta a la
+  // lista visible hasta confirmar que el servidor la guardó. Así, una
+  // venta "registrada" queda SIEMPRE en los dos lados a la vez, nunca solo
+  // en uno.
   // window.-scoped a propósito -- este archivo tiene varios <script> con su
   // propio scope (ver comentario de IIFE scoping más abajo en socioBn*), así
   // que una función local aquí no sería visible desde deleteManualSale (que
   // vive en OTRO bloque <script>) y rompería silenciosamente el borrado.
   window.postP2PManualSaleToServer = function postP2PManualSaleToServer(item, attempt){
     attempt = attempt || 0;
-    fetch('/api/p2p/manual-sale', {
+    return fetch('/api/p2p/manual-sale', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -112,11 +129,12 @@
     .then(async res => {
       const data = await res.json().catch(()=>null);
       if(!res.ok || !data?.ok) throw new Error(data?.error || res.statusText || "Error servidor");
+      return true;
     })
     .catch(e => {
       console.warn('Error guardando venta manual (intento '+(attempt+1)+'):', e.message);
-      if(attempt < 2) setTimeout(function(){ postP2PManualSaleToServer(item, attempt+1); }, 2000);
-      else if(typeof showToast === "function") showToast("⚠️ No se pudo guardar la venta manual en servidor");
+      if(attempt < 2) return new Promise(resolve => setTimeout(resolve, 2000)).then(() => postP2PManualSaleToServer(item, attempt+1));
+      return false;
     });
   }
 
@@ -6359,8 +6377,10 @@
     // Si se abrió preseleccionando Bybit/OKX, bloquear la comisión en 0 de una vez.
     if(presetExchange === 'bybit' || presetExchange === 'okx') window.__onManualSaleExchangeChange();
 
-    document.getElementById("manualSaleForm").addEventListener("submit", function(e){
+    document.getElementById("manualSaleForm").addEventListener("submit", async function(e){
       e.preventDefault();
+
+      const submitBtn = e.target.querySelector('button[type="submit"]');
 
       try {
         const clpRaw = document.getElementById("manualSaleClp")?.value || "";
@@ -6407,6 +6427,25 @@
           label: localStorage.getItem("botActiveLabel") || "ONZE",
         };
 
+        // Pedido explícito del usuario (dic 2026): "las ventas una vez se
+        // registren deben salir allá [servidor/resumen] y en ventas también
+        // en ambos lugares" -- antes esto agregaba la venta a la lista
+        // visible de inmediato y guardaba en el servidor aparte, en segundo
+        // plano; si el guardado en el servidor fallaba (ej. un corte de red
+        // de unos segundos) la venta quedaba SOLO en el navegador para
+        // siempre, invisible para el Resumen combinado y el Ciclo de Ventas,
+        // sin que el usuario se enterara (caso real: venta de $100.000 de
+        // OKX, dic 2026). Ahora se espera la confirmación real del servidor
+        // ANTES de agregar la venta a cualquier lista -- o queda en los dos
+        // lados a la vez, o en ninguno (con aviso claro para reintentar).
+        if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "Guardando..."; }
+        const saved = await postP2PManualSaleToServer(order);
+        if(!saved){
+          if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "Registrar venta"; }
+          onzeAlert("No se pudo guardar la venta en el servidor (revisa tu conexión) -- no se registró en ningún lado. Intenta de nuevo.");
+          return;
+        }
+
         if(exVal === "bybit"){
           const bybitOrders = loadP2PBybitOrders();
           bybitOrders.unshift(order);
@@ -6422,11 +6461,6 @@
 
           try { localStorage.setItem("onze_binance_sales", JSON.stringify(orders)); } catch(e){}
         }
-
-        // Persistir en Neon -- antes esto solo quedaba en localStorage (ver
-        // P2PManualSale en prisma/schema.prisma), así que se perdía al
-        // limpiar el navegador o entrar desde otro dispositivo.
-        postP2PManualSaleToServer(order);
 
         backdrop.remove();
 
