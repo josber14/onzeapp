@@ -7785,7 +7785,7 @@ function addP2PBotStyles(){
     const dosDate = (((d.getFullYear() - 1980) & 0x7F) << 9) | (((d.getMonth() + 1) & 0xF) << 5) | (d.getDate() & 0x1F);
     return { dosTime, dosDate };
   }
-  function buildZipStored(files){
+  function buildZipStored(files, mimeType){
     const encoder = new TextEncoder();
     const { dosTime, dosDate } = onzeDosDateTime();
     const localParts = [];
@@ -7848,7 +7848,7 @@ function addP2PBotStyles(){
     ev.setUint32(12, centralSize, true);
     ev.setUint32(16, centralOffset, true);
     ev.setUint16(20, 0, true);
-    return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+    return new Blob([...localParts, ...centralParts, end], { type: mimeType || "application/zip" });
   }
   function onzeXmlEsc(s){
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -7947,7 +7947,7 @@ function addP2PBotStyles(){
       { name: "xl/_rels/workbook.xml.rels", data: encoder.encode(workbookRels) },
       { name: "xl/styles.xml", data: encoder.encode(buildVesXlsxStylesXml()) },
       { name: "xl/worksheets/sheet1.xml", data: encoder.encode(sheet) },
-    ]);
+    ], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   }
 
   // Pedido explícito del usuario (10 dic 2026): Entradas y Salidas separadas
