@@ -681,12 +681,6 @@ export class BinanceP2PClient {
 
       ws.addEventListener("message", (ev: any) => {
         const raw = String(ev.data ?? "");
-        // Log temporal de diagnóstico (dic 2026): nunca habíamos mirado qué
-        // contesta Binance cuando SÍ confirma un mensaje (solo buscábamos
-        // errores) -- esto compara la confirmación real de un envío de texto
-        // (que sí llega al comprador) contra la de imagen (que no), para ver
-        // qué campo distingue uno de otro.
-        console.error("CHATWSDEBUG tipo_enviado=" + payload.type + " raw=" + raw.slice(0, 500));
         let isError = false;
         try {
           const parsed = JSON.parse(raw);
