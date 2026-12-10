@@ -759,14 +759,11 @@ export class BinanceP2PClient {
       headers: { "X-MBX-APIKEY": this.apiKey, "Content-Type": "application/json" },
     });
     const data = await res.json();
-    // Log temporal de diagnóstico (dic 2026) -- para ver la forma REAL de un
-    // mensaje tipo imagen que Binance ya entregó (ej. el comprobante que
-    // mandó la contraparte), y así confirmar el payload exacto que espera
-    // sendChatImageWS en vez de seguir adivinando. Quitar una vez confirmado.
-    try {
-      const imgMsgs = (data?.data ?? []).filter((m: any) => m?.chatMessageType === "image" || m?.type === "image");
-      if (imgMsgs.length) console.log(`[getChatMessages] mensajes tipo imagen en orden ${orderNumber}:`, JSON.stringify(imgMsgs));
-    } catch {}
+    // Log temporal de diagnóstico (dic 2026) -- el filtro por
+    // chatMessageType/type no encontró nada en el primer intento, así que
+    // ahora se vuelca TODO para ver los nombres de campo reales sin seguir
+    // adivinando. Quitar una vez confirmado el payload de imagen.
+    console.log(`[getChatMessages] orden ${orderNumber} (${page}/${rows}):`, JSON.stringify(data).slice(0, 4000));
     return data;
   }
 }
