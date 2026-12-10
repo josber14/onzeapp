@@ -727,6 +727,11 @@ export class BinanceP2PClient {
       contentType: mimeType,
     };
     const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, body, false, "POST");
+    // Log temporal de diagnóstico (dic 2026) -- el documento de soporte no
+    // muestra el body del request, así que hay que ver la respuesta REAL
+    // completa en los logs de Vercel para saber qué forma tiene de verdad.
+    // Quitar este console.log en cuanto el flujo quede confirmado y estable.
+    console.log("[uploadChatImage] respuesta completa pre-signed-url:", JSON.stringify(data));
     if (!data?.data?.preSignedUrl || !data?.data?.imageUrl) {
       throw new Error(`pre-signed-url: respuesta sin preSignedUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
     }
