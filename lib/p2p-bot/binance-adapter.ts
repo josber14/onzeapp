@@ -750,6 +750,19 @@ export class BinanceP2PClient {
   async uploadChatImage(buffer: Buffer, fileName: string, mimeType: string): Promise<string> {
     const { preSignedUrl, imageUrl } = await this.getChatImagePreSignedUrl(fileName, mimeType);
     const res = await fetch(preSignedUrl, { method: "PUT", body: new Uint8Array(buffer) });
+    // Log temporal de diagnóstico (dic 2026): este PUT nunca pasaba por
+    // binanceFetch (usa fetch directo a S3), así que nunca aparecía en los
+    // logs -- no sabíamos si de verdad terminaba bien ni si el archivo
+    // quedaba accesible después. Se verifica con un GET a la propia imageUrl
+    // justo después de subir.
+    let verify = "sin verificar";
+    try {
+      const check = await fetch(imageUrl, { method: "GET" });
+      verify = `GET imageUrl status=${check.status} content-length=${check.headers.get("content-length")}`;
+    } catch (e: any) {
+      verify = `GET imageUrl error: ${e.message}`;
+    }
+    console.error(`CHATIMGDEBUG PUT status=${res.status} ok=${res.ok} imageUrl=${imageUrl} verify=${verify}`);
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(`Error subiendo imagen (HTTP ${res.status}): ${text.slice(0, 300)}`);
