@@ -301,6 +301,139 @@ export async function sendVesAccountOnVerify(
   return { ok: true };
 }
 
+// Pedido explícito del usuario (dic 2026): apenas se verifica una orden de
+// Compra VES, mandarle al VENDEDOR un mensaje avisando su posición en la
+// fila de pagos pendientes -- "posición" = cuántas órdenes de Compra VES ya
+// verificadas (con datos de pago ya pedidos) y todavía ACTIVAS (ni
+// completadas ni canceladas) hay, contando esta, ordenadas por el momento
+// en que se verificaron. Nunca se repite para la misma orden
+// (queueMessageSentAt, mismo patrón "reservar antes de mandar" del resto
+// de este archivo). Recibe `liveOrders` ya normalizadas (las mismas que el
+// caller en /api/p2p/bot/orders ya trae para encontrar esta orden) para no
+// pedirle a Binance la lista de nuevo.
+export async function sendVesBuyQueueMessage(
+  tenantId: number,
+  client: any,
+  orderNumber: string,
+  label: string,
+  liveOrders: { orderNumber: string; status: string }[]
+): Promise<void> {
+  const existing = await prisma.p2PVesOrderState.findUnique({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+  });
+  if (existing?.queueMessageSentAt) return; // ya se mandó, nunca repetir
+
+  const activeOrderNumbers = liveOrders
+    .filter((o) => o.status !== "completed" && o.status !== "cancelled")
+    .map((o) => o.orderNumber);
+  if (!activeOrderNumbers.includes(orderNumber)) activeOrderNumbers.push(orderNumber);
+
+  const verifiedStates = await prisma.p2PVesOrderState.findMany({
+    where: {
+      tenantId,
+      exchange: "binance",
+      orderNumber: { in: activeOrderNumbers },
+      buyPaymentDetailsAt: { not: null },
+    },
+    orderBy: { buyPaymentDetailsAt: "asc" },
+    select: { orderNumber: true },
+  });
+
+  let position = verifiedStates.findIndex((s) => s.orderNumber === orderNumber) + 1;
+  if (position <= 0) position = verifiedStates.length + 1; // por si esta orden todavía no aparece (race), va al final
+
+  // Reservar antes de mandar -- mismo motivo que el resto del archivo.
+  await prisma.p2PVesOrderState.upsert({
+    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
+    update: { queueMessageSentAt: new Date() },
+    create: { tenantId, exchange: "binance", orderNumber, queueMessageSentAt: new Date() },
+  });
+
+  await send(client, orderNumber, `¡Hola! Tu posición en la fila es #${position}, el pago será realizado lo antes posible.`, tenantId);
+  await logBot(tenantId, "info", "binance", `[VES chat] ${orderNumber}: mensaje de posición en la fila enviado (#${position})`, undefined, label);
+}
+
+// Mensajes de cierre para Compra (nosotros compramos, el VENDEDOR libera) --
+// mismo patrón que firstTimeClosingMessage/repeatClosingMessages de arriba,
+// pero agradeciendo la VENTA del vendedor en vez de una compra (pedido
+// explícito del usuario, dic 2026: "mismo texto, adaptado").
+function firstTimeBuyClosingMessage(): string {
+  return "¡Gracias por tu venta! 🙏 Fue un placer hacer negocios contigo.\n\nSi todo estuvo bien, te agradecemos mucho si nos dejas una calificación positiva ⭐.\n\n¡Que tengas un excelente día!";
+}
+
+function repeatBuyClosingMessages(): string[] {
+  return [
+    "¡Gracias por tu venta! 🙏 Siempre es un gusto hacer negocios contigo. ¡Nos vemos en la próxima! 🚀",
+    "Listo, todo completado. ¡Gracias por confiar en nosotros una vez más! 🙌 Te esperamos en la próxima.",
+    "¡Gracias por tu preferencia! 😊 Como siempre, un placer hacer negocios contigo. ¡Hasta la próxima!",
+    "Operación completada con éxito ✅ Gracias por ser un vendedor de confianza, nos vemos pronto.",
+    "¡Gracias! 🙏 Fue un gusto como siempre. Cualquier cosa que necesites, aquí estamos. ¡Hasta la próxima!",
+  ];
+}
+
+// Revisa las órdenes de COMPRA VES de ONZE ya completadas/canceladas que
+// todavía no recibieron su mensaje de cierre, y lo manda -- mismo patrón que
+// processVesClosingMessage (Venta), pero contando por VENDEDOR
+// (P2PVesSellerCount) en vez de comprador. Comparte closingSentAt en
+// P2PVesOrderState con el lado Venta (un mismo orderNumber nunca es Venta Y
+// Compra a la vez, así que no hay colisión posible).
+export async function processVesBuyClosingMessage(tenantId: number, client: any, label: string): Promise<void> {
+  if (label !== "ONZE") return;
+
+  let liveOrders: any[] = [];
+  try {
+    const res = await client.getOrders({ page: 1, rows: 50, tradeType: "BUY" });
+    liveOrders = res?.data ?? [];
+  } catch (e: any) {
+    await logBot(tenantId, "warn", "binance", `[VES chat] Error obteniendo órdenes de Compra (cierre): ${e.message}`, undefined, "ONZE");
+    return;
+  }
+
+  for (const raw of liveOrders) {
+    const order = normalizeOrder(raw, "binance");
+    if (!order.orderNumber) continue;
+    if (order.tradeType !== "BUY") continue;
+    if (order.fiat !== "VES") continue;
+    if (new Date(order.createdAt).getTime() < VES_CHAT_LAUNCH_MS) continue;
+    if (order.status !== "completed" && order.status !== "cancelled") continue;
+
+    try {
+      const existing = await prisma.p2PVesOrderState.findUnique({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      });
+      if (existing?.closingSentAt) continue;
+
+      await prisma.p2PVesOrderState.upsert({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+        update: { closingSentAt: new Date() },
+        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
+      });
+
+      if (order.status === "cancelled") {
+        await send(client, order.orderNumber, cancelledMessage(), tenantId);
+        await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: mensaje de cancelación enviado (Compra)`, undefined, "ONZE");
+        continue;
+      }
+
+      const nickName = String(order.counterparty || "").trim() || order.orderNumber;
+      const count = await prisma.p2PVesSellerCount.upsert({
+        where: { tenantId_label_nickName: { tenantId, label, nickName } },
+        update: { orderCount: { increment: 1 } },
+        create: { tenantId, label, nickName, orderCount: 1 },
+      });
+
+      const message = count.orderCount <= 1
+        ? firstTimeBuyClosingMessage()
+        : repeatBuyClosingMessages()[Math.floor(Math.random() * repeatBuyClosingMessages().length)];
+
+      await send(client, order.orderNumber, message, tenantId);
+      await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: mensaje de cierre enviado (Compra #${count.orderCount} a ${nickName})`, undefined, "ONZE");
+    } catch (e: any) {
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en mensaje de cierre (Compra): ${e.message}`, undefined, "ONZE");
+    }
+  }
+}
+
 // Pedido explícito del usuario (dic 2026): en órdenes de COMPRA (nosotros
 // pagamos Bs), al verificar quiere ver de una el método de pago que el
 // VENDEDOR dejó cargado en Binance para esa orden -- NO su propia cuenta

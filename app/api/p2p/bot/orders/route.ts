@@ -182,10 +182,11 @@ export async function POST(req: NextRequest) {
       return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
     }
 
-    // Liberar una orden mueve USDT real de forma irreversible — exige el
-    // token de un solo uso emitido recién al validar el PIN o la huella
-    // (ver lib/security-pin.ts). Sin token válido, no se libera nada.
-    if (action === "release") {
+    // Liberar una orden mueve USDT real de forma irreversible, y marcar una
+    // orden como pagada le avisa al vendedor que ya recibió su dinero — ambas
+    // exigen el token de un solo uso emitido recién al validar el PIN o la
+    // huella (ver lib/security-pin.ts). Sin token válido, no se ejecuta nada.
+    if (action === "release" || action === "markPaid") {
       const token = String(body.token || "");
       const authorized = await consumeReleaseAuthToken(tenantId, orderNumber, token);
       if (!authorized) {
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
           if (vesCreds) {
             const { BinanceP2PClient } = await import("@/lib/p2p-bot/binance-adapter");
             const { normalizeOrder } = await import("@/lib/p2p-bot/chat-agent");
-            const { sendVesAccountOnVerify, getCounterpartyPaymentDetails } = await import("@/lib/p2p-bot/ves-kyc-chat");
+            const { sendVesAccountOnVerify, getCounterpartyPaymentDetails, sendVesBuyQueueMessage } = await import("@/lib/p2p-bot/ves-kyc-chat");
             const vesClient = new BinanceP2PClient(vesCreds.apiKey, vesCreds.secretKey);
             const [sellRes, buyRes] = await Promise.all([
               vesClient.getOrders({ page: 1, rows: 50, tradeType: "SELL" }),
@@ -245,6 +246,14 @@ export async function POST(req: NextRequest) {
               const result = await getCounterpartyPaymentDetails(tenantId, vesClient, orderNumber);
               if (!result.ok) {
                 return Response.json({ ok: false, error: result.error || "No se pudieron obtener los datos de pago" }, { status: 400 });
+              }
+              try {
+                const vesBuyOrders = buyRes?.data
+                  ? (buyRes.data as any[]).map((raw: any) => normalizeOrder(raw, "binance"))
+                  : [];
+                await sendVesBuyQueueMessage(tenantId, vesClient, orderNumber, "ONZE", vesBuyOrders);
+              } catch (e: any) {
+                console.warn("[Verify VES Compra] sendVesBuyQueueMessage error (ignored):", e.message);
               }
               return Response.json({ ok: true, action, result: "Comprador verificado — datos de pago listos", paymentDetails: result.details });
             }
@@ -334,6 +343,31 @@ export async function POST(req: NextRequest) {
         } catch (e: any) {
           return Response.json({ ok: false, error: e.message || "No se pudo liberar la orden" }, { status: 502 });
         }
+      }
+
+      if (action === "markPaid") {
+        // Botón "Marcar pagado" (Compra VES: nosotros somos el comprador).
+        // No mueve fondos -- solo le avisa a Binance (y al vendedor por
+        // chat) que ya pagamos. Credenciales por label, igual que "release".
+        const markCreds = await prisma.binanceCredentials.findUnique({
+          where: { tenantId_label: { tenantId, label } },
+        });
+        if (!markCreds) {
+          return Response.json({ ok: false, error: `Sin credenciales Binance para ${label}` }, { status: 400 });
+        }
+        const { BinanceP2PClient } = await import("@/lib/p2p-bot/binance-adapter");
+        const client = new BinanceP2PClient(markCreds.apiKey, markCreds.secretKey);
+        try {
+          await client.markOrderAsPaid(orderNumber);
+        } catch (e: any) {
+          return Response.json({ ok: false, error: e.message || "No se pudo marcar la orden como pagada" }, { status: 502 });
+        }
+        try {
+          await client.sendChatMessageWS(orderNumber, "Pago realizado con éxito, esperamos tu pronta liberación de los usdt");
+        } catch (e: any) {
+          console.warn("[MarkPaid] error al enviar mensaje de confirmación (ignorado):", e.message);
+        }
+        return Response.json({ ok: true, action, result: "Orden marcada como pagada" });
       }
 
       return Response.json({ ok: false, error: `Acción no soportada para Binance: ${action}` }, { status: 400 });

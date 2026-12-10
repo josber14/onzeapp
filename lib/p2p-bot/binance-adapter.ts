@@ -558,6 +558,25 @@ export class BinanceP2PClient {
     }, true);
   }
 
+  // ─── Marcar orden como pagada (Compra: nosotros somos el comprador) ────
+  // Endpoint oficial de Binance (confirmado por soporte vía PDF, dic 2026):
+  // POST /sapi/v1/c2c/orderMatch/markOrderAsPaid, body {orderNumber, payId}.
+  // El payId es el mismo "selectedPayId" que ya usa releaseAssets — el
+  // método de pago asociado a ESA orden puntual, no una lista de métodos
+  // propios. A diferencia de releaseCoin, este endpoint no mueve fondos
+  // (solo declara el pago), así que no requiere RSA ni contraseña de fondos.
+  async markOrderAsPaid(orderNumber: string) {
+    const detail = await this.getUserOrderDetail(orderNumber);
+    const payId = detail?.data?.selectedPayId;
+    if (!payId) {
+      throw new Error(`No se pudo obtener selectedPayId para la orden ${orderNumber}`);
+    }
+    return this.privateRequest("/sapi/v1/c2c/orderMatch/markOrderAsPaid", {}, {
+      orderNumber,
+      payId,
+    }, true);
+  }
+
   // ─── Chat ──────────────────────────────────────────────────────
   // Leer siempre fue oficial (GET firmado). Enviar NO tiene endpoint HTTP —
   // confirmado por soporte de Binance (jul 2026) — el envío es exclusivamente
@@ -592,7 +611,9 @@ export class BinanceP2PClient {
   // esperar un instante por si Binance devuelve un error → cerrar). No se
   // mantiene una conexión persistente entre ciclos — más simple y no
   // depende de nada corriendo todo el tiempo en el servidor.
-  async sendChatMessageWS(orderNumber: string, message: string): Promise<{ ok: boolean; error?: string }> {
+  // Extraído a privado (dic 2026) para compartirlo entre texto e imagen —
+  // misma conexión/protocolo, solo cambia el payload que se manda.
+  private async sendChatPayloadWS(payload: Record<string, any>): Promise<{ ok: boolean; error?: string }> {
     const { chatWssUrl, listenKey, listenToken } = await this.getChatCredential();
     const wsUrl = `${chatWssUrl}/${listenKey}?token=${listenToken}&clientType=web`;
 
@@ -611,15 +632,6 @@ export class BinanceP2PClient {
 
       ws.addEventListener("open", () => {
         clearTimeout(openTimeout);
-        const payload = {
-          type: "text",
-          uuid: Date.now().toString(36) + Math.random().toString(36).slice(2),
-          orderNo: orderNumber,
-          content: message,
-          self: true,
-          clientType: "web",
-          createTime: Date.now(),
-        };
         try {
           ws.send(JSON.stringify(payload));
         } catch (e: any) {
@@ -654,6 +666,69 @@ export class BinanceP2PClient {
         if (!settled) finish({ ok: false, error: `WS cerrado antes de confirmar (code ${ev.code})` });
       });
     });
+  }
+
+  async sendChatMessageWS(orderNumber: string, message: string): Promise<{ ok: boolean; error?: string }> {
+    return this.sendChatPayloadWS({
+      type: "text",
+      uuid: Date.now().toString(36) + Math.random().toString(36).slice(2),
+      orderNo: orderNumber,
+      content: message,
+      self: true,
+      clientType: "web",
+      createTime: Date.now(),
+    });
+  }
+
+  // Imagen en el chat (dic 2026) -- confirmado directo por soporte de
+  // Binance (el único documento que mandaron fue sobre esto, nada de
+  // "marcar pagado"): primero subir el archivo a S3 vía una URL
+  // pre-firmada (getChatImagePreSignedUrl/uploadChatImage, abajo), y recién
+  // con la "imageUrl" que eso devuelve, mandarla por el mismo WS del chat.
+  // El payload exacto para el WS no vino en el documento de soporte (solo
+  // dijeron "send the corresponding imageUrl in p2p chat") -- este type:
+  // "image" es una inferencia razonable por simetría con el envío de texto
+  // y porque retrieveChatMessagesWithPagination ya filtra mensajes por
+  // "chatMessageType: text/image", pero no está 100% confirmado como el
+  // payload de texto. Si en producción no llega la imagen al comprador,
+  // revisar esto primero.
+  async sendChatImageWS(orderNumber: string, imageUrl: string): Promise<{ ok: boolean; error?: string }> {
+    return this.sendChatPayloadWS({
+      type: "image",
+      uuid: Date.now().toString(36) + Math.random().toString(36).slice(2),
+      orderNo: orderNumber,
+      content: imageUrl,
+      self: true,
+      clientType: "web",
+      createTime: Date.now(),
+    });
+  }
+
+  // POST /sapi/v1/c2c/chat/image/pre-signed-url (confirmado por soporte de
+  // Binance, dic 2026) -- límite de 36 veces por minuto por usuario.
+  async getChatImagePreSignedUrl(): Promise<{ preSignedUrl: string; imageUrl: string }> {
+    const data = await this.privateRequest("/sapi/v1/c2c/chat/image/pre-signed-url", {}, undefined, false, "POST");
+    if (!data?.data?.preSignedUrl || !data?.data?.imageUrl) {
+      throw new Error(`pre-signed-url: respuesta sin preSignedUrl/imageUrl: ${JSON.stringify(data).slice(0, 200)}`);
+    }
+    return data.data;
+  }
+
+  // Sube los bytes de la imagen directo a la URL pre-firmada (S3, no es
+  // Binance) y devuelve la "imageUrl" final para mandar por chat. Sin el
+  // proxy de IP (binanceFetch) a propósito -- la URL pre-firmada ya trae su
+  // propia autorización en los query params y funciona desde cualquier IP,
+  // a diferencia de las llamadas autenticadas con API key. Tampoco se manda
+  // Content-Type: el ejemplo de soporte (requests.put(url, data=file)) no
+  // pone ningún header, y la URL viene firmada para eso.
+  async uploadChatImage(buffer: Buffer): Promise<string> {
+    const { preSignedUrl, imageUrl } = await this.getChatImagePreSignedUrl();
+    const res = await fetch(preSignedUrl, { method: "PUT", body: new Uint8Array(buffer) });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`Error subiendo imagen (HTTP ${res.status}): ${text.slice(0, 300)}`);
+    }
+    return imageUrl;
   }
 
   async getChatMessages(orderNumber: string, page = 1, rows = 50) {

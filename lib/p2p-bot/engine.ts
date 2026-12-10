@@ -4,7 +4,7 @@ import { BinanceP2PClient } from "./binance-adapter";
 import { canCallPriority, canCallNonUrgent, recordCall, getUsage } from "./rate-limiter";
 import { computeCycleOrderStats, computeLocalCycleStats, mapCycleOrdersForDisplay, excludeOrdersFromStats, mergeExtraOrdersIntoStats } from "./cycle-stats";
 import { processChats } from "./chat-agent";
-import { processVesKycAutoSend, processVesClosingMessage } from "./ves-kyc-chat";
+import { processVesKycAutoSend, processVesClosingMessage, processVesBuyClosingMessage } from "./ves-kyc-chat";
 import { triggerCapacityEngineNow } from "../p2p-capacity-engine";
 import type {
   P2PBotConfigData,
@@ -693,6 +693,11 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
               await processVesClosingMessage(tenantId, client, label);
             } catch (e: any) {
               await l( "warn", "binance", `Chat VES (cierre): ${e.message}`);
+            }
+            try {
+              await processVesBuyClosingMessage(tenantId, client, label);
+            } catch (e: any) {
+              await l( "warn", "binance", `Chat VES (cierre Compra): ${e.message}`);
             }
           })());
         }

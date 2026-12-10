@@ -85,6 +85,7 @@ model Tenant {
   p2pCycleSetAsideOrders  P2PCycleSetAsideOrder[]
   p2pVesOrderStates       P2PVesOrderState[]
   p2pVesBuyerCounts       P2PVesBuyerCount[]
+  p2pVesSellerCounts      P2PVesSellerCount[]
   p2pWithdrawals          P2PWithdrawal[]
   p2pWebAuthnCredentials  P2PWebAuthnCredential[]
   p2pWebAuthnChallenges   P2PWebAuthnChallenge[]
@@ -1616,6 +1617,10 @@ model P2PVesOrderState {
   // para copiar sin riesgo de que se transcriba mal un número de cuenta.
   buyPaymentDetails   Json?
   buyPaymentDetailsAt DateTime?
+  // Mensaje de "posición en la fila" al verificar una orden de Compra VES
+  // (nosotros pagamos Bs) -- dic 2026, pedido explícito del usuario, mismo
+  // patrón de "reservar antes de mandar" que el resto de este modelo.
+  queueMessageSentAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1631,6 +1636,25 @@ model P2PVesOrderState {
 // P2PVesOrderState: aislar por completo lo de VES de lo de CLP, aunque el
 // comprador sea la misma persona/nickName en ambos casos.
 model P2PVesBuyerCount {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  label       String   @default("ONZE")
+  nickName    String
+  orderCount  Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, label, nickName])
+}
+
+// Igual que P2PVesBuyerCount pero para el lado Compra (nosotros pagamos
+// Bs) -- conteo por VENDEDOR (nickName), para saber si el mensaje de cierre
+// debe pedir calificación (primera vez que le compramos a ese vendedor) o
+// solo agradecer (recurrente). Tabla separada a propósito -- un mismo
+// nickName podría en teoría vendernos Y comprarnos, y no queremos mezclar
+// ambos conteos (dic 2026, pedido explícito del usuario).
+model P2PVesSellerCount {
   id          Int      @id @default(autoincrement())
   tenantId    Int
   label       String   @default("ONZE")

@@ -1349,11 +1349,11 @@ function addP2PBotStyles(){
         <div class="modal-dialog">
           <div class="modal-card" style="max-width:360px;">
             <div class="modal-head">
-              <h3 class="modal-title">Liberar orden #<span id="releaseAuthOrderLabel"></span></h3>
+              <h3 class="modal-title"><span id="releaseAuthTitlePrefix">Liberar orden</span> #<span id="releaseAuthOrderLabel"></span></h3>
               <button class="close-btn" type="button" onclick="window.botCloseReleaseAuthModal()">&times;</button>
             </div>
             <div class="modal-content">
-              <p class="section-text" style="margin-bottom:10px;">Confirma con tu clave o tu huella para liberar los activos de esta orden. Esta acción es irreversible.</p>
+              <p class="section-text" style="margin-bottom:10px;" id="releaseAuthActionText">Confirma con tu clave o tu huella para liberar los activos de esta orden. Esta acción es irreversible.</p>
               <div style="display:flex;gap:8px;align-items:end;margin-bottom:10px;">
                 <label style="font-size:11px;color:#94a3b8;flex:1;">Clave de 4 dígitos
                   <input id="releaseAuthPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:100%;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:16px;letter-spacing:6px;margin-top:4px;">
@@ -4223,6 +4223,8 @@ function addP2PBotStyles(){
           </button>` : ""}
           ${o.status === "pending" && botSelectedExchange === "binance" && !botIsOrderVerified(o.orderNumber, o.verified) ? `
           <button id="btn-verify-${escHtml(o.orderNumber)}" class="btn small" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelVerifyOrder('${escHtml(o.orderNumber)}')">✓ Verificar</button>` : ""}
+          ${!isSell && o.fiat === "VES" && botSelectedExchange === "binance" && botIsOrderVerified(o.orderNumber, o.verified) && o.status === "pending" ? `
+          <button class="btn small" type="button" style="font-size:10px;padding:3px 8px;background:#fcd535;border:none;color:#1e2329;font-weight:700;" onclick="window.botPanelMarkPaidOrder('${escHtml(o.orderNumber)}')">💰 Marcar pagado</button>` : ""}
           ${!isSell && o.fiat === "VES" && botSelectedExchange === "binance" && botIsOrderVerified(o.orderNumber, o.verified) ? `
           <button class="btn small ghost" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelShowVesPaymentDetails('${escHtml(o.orderNumber)}')">📋 Detalles</button>` : ""}
           ${o.status === "paid" ? `
@@ -4392,18 +4394,19 @@ function addP2PBotStyles(){
             '</button>' +
           '</div>' +
           '<div style="font-size:11px;color:#c3cee0;" id="botOrderChatOrderInfo">#0000000000</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;margin-top:2px;">' +
-            '<div style="font-size:12px;color:#5eead4;font-weight:600;display:none;" id="botOrderChatBuyerName"></div>' +
-            // Pedido explícito del usuario (dic 2026): acceso directo a
-            // "Detalles" (datos de pago del vendedor) desde el chat mismo,
-            // al lado del nombre -- solo ícono, sin texto, para no ocupar
-            // espacio. Solo tiene sentido en Compra VES ya verificada (ver
-            // botPanelOpenChat, que lo muestra/oculta).
-            '<button id="botOrderChatVesDetailsBtn" type="button" title="Ver datos de pago del vendedor" onclick="window.botPanelShowVesPaymentDetailsForCurrentChat()" style="display:none;background:none;border:none;color:#60a5fa;cursor:pointer;padding:0;width:16px;height:16px;align-items:center;justify-content:center;flex-shrink:0;">' +
-              '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>' +
-            '</button>' +
-          '</div>' +
+          '<div style="font-size:12px;color:#5eead4;font-weight:600;margin-top:2px;display:none;" id="botOrderChatBuyerName"></div>' +
         '</div>' +
+        // Pedido explícito del usuario (dic 2026): este ícono vivía antes
+        // pegado al nombre de la contraparte (columna izquierda, que crece
+        // y envuelve a 2 líneas con nombres largos) -- en el celular quedaba
+        // flotando suelto, desalineado del resto de los botones. Ahora vive
+        // en el mismo grupo de íconos de la derecha (Liberar/Órdenes/
+        // Colapsar/Cerrar/Llamar), mismo tamaño que esos, para que el header
+        // quede ordenado en cualquier ancho de pantalla.
+        '<button id="botOrderChatVesDetailsBtn" type="button" title="Ver datos de pago del vendedor" onclick="window.botPanelShowVesPaymentDetailsForCurrentChat()" style="display:none;background:none;border:none;color:#60a5fa;cursor:pointer;padding:4px;width:32px;height:32px;align-items:center;justify-content:center;flex-shrink:0;">' +
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>' +
+        '</button>' +
+        '<button id="botOrderChatMarkPaidBtn" type="button" onclick="window.botPanelMarkPaidForCurrentChat()" style="display:none;background:#fcd535;border:none;color:#1e2329;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;">💰 Marcar pagado</button>' +
         '<button id="botOrderChatReleaseBtn" type="button" onclick="window.botPanelReleaseCurrentChatOrder()" style="display:none;background:#fcd535;border:none;color:#1e2329;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;">Liberar</button>' +
         '<button id="botChatOrdersToggleBtn" type="button" onclick="window.botToggleOrdersPanel()" title="Ver órdenes" style="display:none;position:relative;background:none;border:none;color:#94a3b8;cursor:pointer;padding:4px;width:32px;height:32px;align-items:center;justify-content:center;">' +
           '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="7" y1="14" x2="13" y2="14"/></svg>' +
@@ -4419,6 +4422,14 @@ function addP2PBotStyles(){
         '<div style="color:#64748b;font-size:12px;text-align:center;padding:20px 0;">No hay mensajes previos. El chat se habilitará al conectarse con el exchange.</div>' +
       '</div>' +
       '<div style="display:flex;align-items:flex-end;gap:10px;padding:12px 20px;background:linear-gradient(0deg,rgba(20,28,48,.97),rgba(13,19,35,.97));border-top:1px solid rgba(148,163,184,.1);">' +
+        // Adjuntar/enviar imagen (ej. captura de un pago ya guardado) --
+        // pedido explícito del usuario (dic 2026). Input de archivo oculto,
+        // el botón visible solo dispara el click -- patrón estándar para
+        // no depender del estilo feo del <input type=file> nativo.
+        '<input type="file" id="botOrderChatImageInput" accept="image/*" style="display:none;" onchange="window.botPanelSendChatImage(this)">' +
+        '<button type="button" onclick="document.getElementById(\'botOrderChatImageInput\').click()" title="Enviar imagen" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:8px;width:40px;height:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' +
+        '</button>' +
         '<textarea id="botOrderChatInput" rows="1" placeholder="Escribe un mensaje..." onkeydown="if(event.key===\'Enter\' && !event.shiftKey){event.preventDefault();window.botPanelSendChatMessage();}" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\';" style="flex:1;padding:10px 14px;border-radius:20px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;font-family:inherit;outline:none;resize:none;overflow-y:auto;min-height:0;max-height:120px;height:42px;line-height:1.4;"></textarea>' +
         '<button class="btn" type="button" onclick="window.botPanelSendChatMessage()" style="border-radius:20px;padding:10px 18px;box-shadow:0 2px 10px rgba(37,99,235,.35);">Enviar</button>' +
       '</div>' +
@@ -5600,6 +5611,14 @@ function addP2PBotStyles(){
   };
 
   // Mismo motivo que botPanelReleaseCurrentChatOrder de arriba -- el botón
+  // "Marcar pagado" del header del chat necesita el orderNumber de la
+  // variable interna, no de window.
+  window.botPanelMarkPaidForCurrentChat = function(){
+    if(!botPanelChatActiveOrder) return;
+    window.botPanelMarkPaidOrder(botPanelChatActiveOrder);
+  };
+
+  // Mismo motivo que botPanelReleaseCurrentChatOrder de arriba -- el botón
   // "Detalles" del chat (ícono junto al nombre) necesita el orderNumber de
   // la variable interna, no de window.
   window.botPanelShowVesPaymentDetailsForCurrentChat = function(){
@@ -5674,6 +5693,15 @@ function addP2PBotStyles(){
     const releaseBtn = document.getElementById("botOrderChatReleaseBtn");
     if(releaseBtn) releaseBtn.style.display = order?.status === "paid" ? "" : "none";
 
+    // Botón "Marcar pagado" (Compra VES: nosotros pagamos) -- solo mientras
+    // la orden sigue pendiente de pago y ya está verificada (igual criterio
+    // que el botón "Detalles").
+    const markPaidBtn = document.getElementById("botOrderChatMarkPaidBtn");
+    if(markPaidBtn){
+      const showMarkPaid = order?.tradeType === "BUY" && order?.fiat === "VES" && order?.status === "pending" && botIsOrderVerified(orderNumber, order?.verified);
+      markPaidBtn.style.display = showMarkPaid ? "" : "none";
+    }
+
     // Ícono "Detalles" (datos de pago del vendedor) -- solo Compra VES ya
     // verificada (ver botIsOrderVerified / botPanelVerifyOrder).
     const vesDetailsBtn = document.getElementById("botOrderChatVesDetailsBtn");
@@ -5737,6 +5765,11 @@ function addP2PBotStyles(){
         }
         const releaseBtn2 = document.getElementById("botOrderChatReleaseBtn");
         if(releaseBtn2) releaseBtn2.style.display = updatedOrder?.status === "paid" ? "" : "none";
+        const markPaidBtn2 = document.getElementById("botOrderChatMarkPaidBtn");
+        if(markPaidBtn2){
+          const showMarkPaid2 = updatedOrder?.tradeType === "BUY" && updatedOrder?.fiat === "VES" && updatedOrder?.status === "pending" && botIsOrderVerified(botPanelChatActiveOrder, updatedOrder?.verified);
+          markPaidBtn2.style.display = showMarkPaid2 ? "" : "none";
+        }
         const vesDetailsBtn2 = document.getElementById("botOrderChatVesDetailsBtn");
         if(vesDetailsBtn2){
           const showVesDetails2 = updatedOrder?.tradeType === "BUY" && updatedOrder?.fiat === "VES" && botIsOrderVerified(botPanelChatActiveOrder, updatedOrder?.verified);
@@ -5865,6 +5898,50 @@ function addP2PBotStyles(){
       errEl.textContent = "❌ Error de conexión al enviar mensaje";
       msgContainer.appendChild(errEl);
       msgContainer.scrollTop = msgContainer.scrollHeight;
+    }
+  };
+
+  // Enviar una imagen al chat de la orden (ej. captura de un comprobante de
+  // pago ya guardado) -- pedido explícito del usuario (dic 2026). Mismo
+  // patrón optimista que botPanelSendChatMessage: se muestra de una en el
+  // chat (como miniatura local, vía URL.createObjectURL) y se sube/envía en
+  // segundo plano.
+  window.botPanelSendChatImage = async function(input){
+    const file = input.files && input.files[0];
+    input.value = "";
+    if(!file || !botPanelChatActiveOrder) return;
+    const msgContainer = document.getElementById("botOrderChatMessages");
+    if(!msgContainer) return;
+    const placeholder = msgContainer.querySelector('[data-chat-placeholder]');
+    if(placeholder) msgContainer.innerHTML = "";
+
+    const localUrl = URL.createObjectURL(file);
+    const wrapId = "img-send-" + Date.now();
+    msgContainer.innerHTML += '<div id="' + wrapId + '" style="display:flex;justify-content:flex-end;margin-bottom:10px;">' +
+      '<div style="background:linear-gradient(135deg,#2f6ff0,#2451c9);padding:4px;border-radius:16px 16px 3px 16px;max-width:70%;">' +
+        '<img src="' + localUrl + '" style="display:block;max-width:100%;max-height:220px;border-radius:13px 13px 2px 13px;object-fit:cover;">' +
+        '<div data-status style="font-size:9px;color:rgba(255,255,255,.75);margin-top:3px;text-align:right;padding:0 4px 2px;">Enviando…</div>' +
+      '</div>' +
+    '</div>';
+    msgContainer.scrollTop = msgContainer.scrollHeight;
+
+    try{
+      const fd = new FormData();
+      fd.append("image", file);
+      fd.append("orderNumber", botPanelChatActiveOrder);
+      fd.append("exchange", botSelectedExchange);
+      fd.append("label", botActiveLabel || "ONZE");
+      const r = await fetch("/api/p2p/bot/chat/send-image", { method: "POST", credentials: "include", body: fd });
+      const d = await r.json();
+      const statusEl = document.querySelector("#" + wrapId + " [data-status]");
+      if(d?.ok){
+        if(statusEl) statusEl.textContent = new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});
+      } else {
+        if(statusEl){ statusEl.textContent = "❌ " + (d?.error || "No se pudo enviar"); statusEl.style.color = "#fecaca"; }
+      }
+    } catch(e){
+      const statusEl = document.querySelector("#" + wrapId + " [data-status]");
+      if(statusEl){ statusEl.textContent = "❌ Error de conexión al enviar"; statusEl.style.color = "#fecaca"; }
     }
   };
 
@@ -5998,8 +6075,33 @@ function addP2PBotStyles(){
 
   window.botPanelReleaseOrder = function(orderNumber){
     window._releaseOrderNumber = orderNumber;
+    window._releaseAction = "release";
     const label = document.getElementById("releaseAuthOrderLabel");
     if(label) label.textContent = orderNumber;
+    const titlePrefix = document.getElementById("releaseAuthTitlePrefix");
+    if(titlePrefix) titlePrefix.textContent = "Liberar orden";
+    const actionText = document.getElementById("releaseAuthActionText");
+    if(actionText) actionText.textContent = "Confirma con tu clave o tu huella para liberar los activos de esta orden. Esta acción es irreversible.";
+    const pinInput = document.getElementById("releaseAuthPin");
+    if(pinInput) pinInput.value = "";
+    const msg = document.getElementById("releaseAuthMsg");
+    if(msg){ msg.textContent = ""; }
+    const modal = document.getElementById("releaseAuthModal");
+    if(modal) modal.style.display = "flex";
+  };
+
+  // "Marcar pagado" (Compra VES: nosotros pagamos y avisamos a Binance +
+  // al vendedor por chat) -- reusa el mismo modal de PIN/huella que
+  // "Liberar", solo cambia la acción que se manda al backend y los textos.
+  window.botPanelMarkPaidOrder = function(orderNumber){
+    window._releaseOrderNumber = orderNumber;
+    window._releaseAction = "markPaid";
+    const label = document.getElementById("releaseAuthOrderLabel");
+    if(label) label.textContent = orderNumber;
+    const titlePrefix = document.getElementById("releaseAuthTitlePrefix");
+    if(titlePrefix) titlePrefix.textContent = "Marcar pagado";
+    const actionText = document.getElementById("releaseAuthActionText");
+    if(actionText) actionText.textContent = "Confirma con tu clave o tu huella para marcar esta orden como pagada y avisarle al vendedor por el chat.";
     const pinInput = document.getElementById("releaseAuthPin");
     if(pinInput) pinInput.value = "";
     const msg = document.getElementById("releaseAuthMsg");
@@ -6014,17 +6116,18 @@ function addP2PBotStyles(){
   };
 
   window.botFinishRelease = async function(orderNumber, token){
+    const action = window._releaseAction || "release";
     const msg = document.getElementById("releaseAuthMsg");
-    if(msg){ msg.textContent = "Liberando..."; msg.style.color = "#94a3b8"; }
+    if(msg){ msg.textContent = action === "markPaid" ? "Marcando como pagado..." : "Liberando..."; msg.style.color = "#94a3b8"; }
     try{
       const r = await fetch("/api/p2p/bot/orders", {
         method:"POST", credentials:"include",
         headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ action:"release", orderNumber, exchange: botSelectedExchange, label: botActiveLabel, token })
+        body: JSON.stringify({ action, orderNumber, exchange: botSelectedExchange, label: botActiveLabel, token })
       });
       const d = await r.json();
       if(!d.ok){
-        if(msg){ msg.textContent = d.error || "No se pudo liberar"; msg.style.color = "#fb7185"; }
+        if(msg){ msg.textContent = d.error || (action === "markPaid" ? "No se pudo marcar como pagado" : "No se pudo liberar"); msg.style.color = "#fb7185"; }
         return;
       }
       window.botCloseReleaseAuthModal();
