@@ -2016,7 +2016,6 @@ function addP2PBotStyles(){
           <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.12);padding-top:5px;margin-top:1px;"><span style="color:#94a3b8;">Ganancia</span><span id="adCalc_${realId}_Ganancia" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Margen</span><span id="adCalc_${realId}_Margen" style="font-weight:700;">-</span></div>
         </div>
-        <div class="help-text" style="margin-top:6px;">Solo calcula -- no guarda nada ni toca el anuncio. El precio de venta se actualiza solo si el anuncio se mueve.</div>
       </div>`}
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
         <div class="bot-config-grid">
