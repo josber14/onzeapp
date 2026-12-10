@@ -2578,8 +2578,28 @@ async function sendAndTrack(client: any, exchange: string, orderNo: string, cs: 
         }
       }
     } else {
-      await client.sendChatMessage(orderNo, msg);
-      sent = true;
+      // Bug real confirmado en vivo (dic 2026, reportado por el usuario: "el
+      // chat de bybit cuando le piden cuenta santander no la manda, se
+      // queda callado"): a diferencia de Binance (arriba, ya con reintento),
+      // esto mandaba una sola vez y daba `sent = true` sin chequear nada --
+      // si Bybit respondía con su límite de velocidad de cuenta ("error
+      // 10006: Too many visits", confirmado en los logs reales justo en el
+      // momento en que una conversación se trabó), el envío fallaba, pero
+      // como no había reintento, la conversación quedaba congelada hasta
+      // que el comprador reclamara o la orden venciera. Mismo patrón ya
+      // probado para Binance: 1 reintento corto (3s) antes de darse por
+      // vencido -- la mayoría de los 10006 son transitorios.
+      for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+        try {
+          await client.sendChatMessage(orderNo, msg);
+          sent = true;
+        } catch (byErr: any) {
+          await logMsg(cs.tenantId, exchange, `Bybit chat falló ${orderNo} (intento ${attempt + 1}): ${byErr.message}`);
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 3000));
+          }
+        }
+      }
     }
     if (sent) {
       await prisma.p2PChatState.update({
