@@ -1511,10 +1511,10 @@ async function runBinanceCycle(
       // se compite contra la lista completa como siempre.
       const adTransAmount = managedAd.botCompeteTransAmount ? Number(managedAd.botCompeteTransAmount) : null;
 
-      // For __match_ad__, fetch directly from API with payTypes filter (fast, 2 páginas).
+      // For __match_ad__, fetch directly from API with payTypes filter (fast, 5 páginas).
       // Binance rechaza rows > 20 por página ("illegal parameter") — no se puede pedir
-      // más de una vez, hay que pedir la página 2 aparte y combinar, para no perder
-      // competidores que queden justo en el borde de la página 1.
+      // más de una vez, hay que pedir cada página aparte y combinar, para no perder
+      // competidores que queden justo en el borde de una página.
       if (adCompetePayTypes?.[0] === "__match_ad__") {
         const ids = (ourSellAd?.payments || []).map((p: any) => String(p));
         const names = (ourSellAd?.paymentMethods || []).map((p: any) => String(p));
@@ -1526,12 +1526,24 @@ async function runBinanceCycle(
           // producción aunque haya competidores reales -- se pide la lista
           // SIN filtrar (confiable) y se filtra localmente con el
           // post-filtro de abajo (needsPaymentFilter queda en true).
+          //
+          // Bug real confirmado en vivo (dic 2026): con solo 2 páginas (40
+          // competidores del mercado COMPLETO, sin importar el banco), un
+          // método de pago poco común (ej. Banco Estado) podía tener un
+          // competidor real, viable y mejor que el piso de seguridad (ej.
+          // "cambiosk" a $1.049, bien arriba del piso) que quedaba FUERA de
+          // esos 40 simplemente porque 40+ vendedores de OTROS bancos eran
+          // más baratos -- el filtro local de payType nunca llegaba a verlo,
+          // y el anuncio caía al piso de seguridad en vez de seguirlo. Se
+          // suben a 5 páginas (100 competidores) para que un banco menos
+          // común tenga margen real de aparecer antes del filtro local.
           try {
-            const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 1, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page: 2, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-            ]);
-            const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
+            const pages = await Promise.all(
+              [1, 2, 3, 4, 5].map((page) =>
+                client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "BUY", rows: 20, page, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) })
+              )
+            );
+            const combined = pages.flatMap((p) => p?.data ?? []);
             competitors = combined.map(normalizeBinanceAd);
             await log( "debug", "binance", `Ad ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
           } catch (e: any) {
@@ -2289,12 +2301,23 @@ async function processBuyAds(
           // el resto del código, que sí es confiable) y se aplica el MISMO
           // filtro de payType LOCALMENTE con el post-filtro de más abajo
           // (needsPaymentFilter se deja en true a propósito).
+          //
+          // Bug real confirmado en vivo (dic 2026): con solo 2 páginas (40
+          // competidores del mercado COMPLETO, sin importar el método de
+          // pago), un método poco común podía tener un competidor real y
+          // viable que quedaba FUERA de esos 40 simplemente porque 40+
+          // vendedores con otros métodos de pago eran más baratos -- el
+          // filtro local de payType nunca llegaba a verlo. Se suben a 5
+          // páginas (100 competidores) para que un método menos común tenga
+          // margen real de aparecer antes del filtro local (mismo arreglo
+          // que el lado de Venta).
           try {
-            const [page1, page2] = await Promise.all([
-              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 1, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-              client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page: 2, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) }),
-            ]);
-            const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
+            const pages = await Promise.all(
+              [1, 2, 3, 4, 5].map((page) =>
+                client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) })
+              )
+            );
+            const combined = pages.flatMap((p) => p?.data ?? []);
             competitors = combined.map(normalizeBinanceAd);
             await log("debug", "binance", `Ad Compra ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
           } catch (e: any) {
