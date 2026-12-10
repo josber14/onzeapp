@@ -7657,9 +7657,13 @@ function addP2PBotStyles(){
   // Contabilidad VES (dic 2026, pedido explícito del usuario, para su
   // declaración anual de impuestos en Venezuela): mismo patrón que
   // botCycleExportBuy/Search/DownloadCsv de arriba (CLP), pero leyendo
-  // /api/p2p/ves-accounting-export -- Entrada = ventas reales + manuales
-  // ("comprando VES"), Salida = capacitys creados ("vendiendo esos Bs").
-  // Ver el comentario completo de esa definición en el endpoint.
+  // /api/p2p/ves-accounting-export -- Entrada = vendo USDT, me entran Bs.
+  // Salida = compro USDT, pago con Bs. Ver el comentario completo de esa
+  // definición en el endpoint.
+  //
+  // Pedido explícito del usuario (10 dic 2026): mostrar Entradas y Salidas
+  // en dos columnas separadas, no todo mezclado en una sola lista
+  // cronológica -- más fácil de leer para su declaración.
   window.botCycleVesAccounting = function(){
     const today = new Date();
     const first = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -7667,7 +7671,7 @@ function addP2PBotStyles(){
     const toIsoDate = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
     botCycleModalShell("botCycleVesAccountingModal", "📊 Contabilidad VES", `
       <p style="color:#aaa;font-size:13px;margin-bottom:14px;">
-        Entradas (ventas reales y manuales) y Salidas (capacitys creados) de VES en el rango, con número de orden/referencia, USDT y VES de cada una -- para tu declaración mensual/anual.
+        Entradas (vendo USDT, recibo Bs) y Salidas (compro USDT, pago Bs) en el rango, con número de orden, USDT y VES de cada una -- para tu declaración mensual/anual.
       </p>
       <div style="display:flex;gap:8px;margin-bottom:12px;">
         <div style="flex:1;">
@@ -7712,20 +7716,33 @@ function addP2PBotStyles(){
         resEl.innerHTML = "<p style='color:#64748b;font-size:12px;'>Sin movimientos VES en ese rango.</p>";
         return;
       }
-      const rows = data.rows.map(row => {
+      const renderRow = (row) => {
         const d = row.date ? new Date(row.date).toLocaleString("es-CL", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "—";
-        const isEntrada = row.tipo === "Entrada";
-        return "<div style='display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid rgba(148,163,184,.08);font-size:11px;'>" +
-          "<span style='color:#94a3b8;'>" + d + "</span>" +
-          "<span style='color:" + (isEntrada ? "#34d399" : "#fb7185") + ";font-weight:700;'>" + row.tipo + "</span>" +
-          "<span style='color:#cbd5e1;'>" + escHtml(row.referencia) + "</span>" +
-          "<span style='color:#e2e8f0;'>" + Number(row.usdt || 0).toFixed(2) + " USDT</span>" +
-          "<span style='color:#fbbf24;font-weight:700;'>" + Math.round(Number(row.ves || 0)).toLocaleString("es-CL") + " VES</span>" +
+        return "<div style='padding:7px 10px;border-bottom:1px solid rgba(148,163,184,.08);font-size:11px;'>" +
+          "<div style='color:#94a3b8;'>" + d + "</div>" +
+          "<div style='color:#cbd5e1;overflow-wrap:anywhere;'>" + escHtml(row.referencia) + "</div>" +
+          "<div style='display:flex;justify-content:space-between;margin-top:2px;'>" +
+            "<span style='color:#e2e8f0;'>" + Number(row.usdt || 0).toFixed(2) + " USDT</span>" +
+            "<span style='color:#fbbf24;font-weight:700;'>" + Math.round(Number(row.ves || 0)).toLocaleString("es-CL") + " VES</span>" +
+          "</div>" +
         "</div>";
-      }).join("");
+      };
+      const entradas = data.rows.filter(r => r.tipo === "Entrada");
+      const salidas = data.rows.filter(r => r.tipo === "Salida");
+      const entradasHtml = entradas.length ? entradas.map(renderRow).join("") : "<p style='color:#64748b;font-size:11px;padding:10px;'>Sin entradas en este rango.</p>";
+      const salidasHtml = salidas.length ? salidas.map(renderRow).join("") : "<p style='color:#64748b;font-size:11px;padding:10px;'>Sin salidas en este rango.</p>";
       const t = data.totals || {};
       resEl.innerHTML = `
-        <div style="max-height:260px;overflow-y:auto;border:1px solid rgba(148,163,184,.12);border-radius:8px;background:rgba(8,15,28,.35);margin-bottom:10px;">${rows}</div>
+        <div style="display:flex;gap:10px;margin-bottom:10px;">
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;color:#34d399;font-size:11px;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">↓ Entradas (${entradas.length})</div>
+            <div style="max-height:260px;overflow-y:auto;border:1px solid rgba(52,211,153,.2);border-radius:8px;background:rgba(8,15,28,.35);">${entradasHtml}</div>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;color:#fb7185;font-size:11px;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">↑ Salidas (${salidas.length})</div>
+            <div style="max-height:260px;overflow-y:auto;border:1px solid rgba(251,113,133,.2);border-radius:8px;background:rgba(8,15,28,.35);">${salidasHtml}</div>
+          </div>
+        </div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
           <div class="bot-cycle-tile"><div class="bot-cycle-tile-label">Entradas VES</div><div class="bot-cycle-tile-value" style="color:#34d399;">${Math.round(Number(t.entradaVes || 0)).toLocaleString("es-CL")}</div></div>
           <div class="bot-cycle-tile"><div class="bot-cycle-tile-label">Salidas VES</div><div class="bot-cycle-tile-value" style="color:#fb7185;">${Math.round(Number(t.salidaVes || 0)).toLocaleString("es-CL")}</div></div>

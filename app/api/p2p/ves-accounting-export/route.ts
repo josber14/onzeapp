@@ -9,18 +9,27 @@ export const dynamic = "force-dynamic";
 // declaración anual de impuestos en Venezuela, así que la definición de
 // "Entrada"/"Salida" es la que el usuario mismo dio, no una que se asume acá:
 //
-//   Entrada = cada venta real completada en Binance (USDT vendido, VES
-//   recibido) -- "lo que entra, yo estaría comprando VES". Incluye ventas
-//   manuales (P2PManualSale) porque también son dinero real entrando.
+//   Entrada = cada venta real completada en Binance (vendo USDT, me entran
+//   Bs). Incluye ventas manuales (P2PManualSale) porque también son dinero
+//   real entrando.
 //
-//   Salida = cada capacity VES que se crea (automático al completarse una
-//   venta, o manual) -- representa el VES que se "gasta" para volver a
-//   quedar con USDT y seguir el ciclo. "lo que sale vendrían siendo las
-//   ventas de estos Bs que se generan por cada venta que entra".
+//   Salida = cada COMPRA real completada en Binance (compro USDT, pago con
+//   Bs) -- dinero real que sale de la cuenta.
+//
+// Corrección (10 dic 2026, confirmado en vivo por el usuario): antes "Salida"
+// leía P2PCapacity -- pero el ÚNICO capacity que existe en VES es el que el
+// propio bot crea automáticamente cada vez que se completa una venta
+// (createVesAutoCapacity, provider "Auto (venta Binance)"), que es solo un
+// apunte interno para que el bot calcule su próximo precio -- NO es plata
+// que salió de nuevo. Mientras tanto, las compras reales (P2PBotOrder
+// tradeType=BUY) quedaban completamente afuera del reporte. El capacity VES
+// no tiene nada que ver con esta contabilidad -- "las salidas son cuando yo
+// pago Bs y las entradas son cuando recibo los Bs", punto. Ahora Salida lee
+// directamente las compras VES reales completadas.
 //
 // Nada de esto toca capacity de CLP ni el motor de FIFO -- es una lectura
-// de solo consulta sobre las mismas 3 tablas que ya existen, filtrada por
-// fiat=VES y por rango de fecha.
+// de solo consulta sobre estas tablas, filtrada por fiat=VES y por rango de
+// fecha.
 export async function GET(req: NextRequest) {
   try {
     const cookieStore = await cookies();
@@ -40,7 +49,7 @@ export async function GET(req: NextRequest) {
     const fromDate = new Date(fromMs);
     const toDate = new Date(toMs);
 
-    const [realSales, manualSales, capacities] = await Promise.all([
+    const [realSales, manualSales, realBuys] = await Promise.all([
       prisma.p2PBotOrder.findMany({
         // Pedido explícito del usuario (dic 2026): "la api de VES solo debe
         // conectar con la sesión ONZE y la sesión ZINPLE no conecta con nada
@@ -65,13 +74,16 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { executedAt: "asc" },
       }),
-      prisma.p2PCapacity.findMany({
+      prisma.p2PBotOrder.findMany({
         where: {
           tenantId,
+          label: "ONZE",
           fiat: "VES",
-          createdAt: { gte: fromDate, lte: toDate },
+          tradeType: "BUY",
+          status: "COMPLETED",
+          executedAt: { gte: fromDate, lte: toDate },
         },
-        orderBy: { createdAt: "asc" },
+        orderBy: { executedAt: "asc" },
       }),
     ]);
 
@@ -101,13 +113,13 @@ export async function GET(req: NextRequest) {
         ves: Number(m.totalPrice),
       });
     }
-    for (const cap of capacities) {
+    for (const b of realBuys) {
       rows.push({
-        date: cap.createdAt.toISOString(),
+        date: b.executedAt.toISOString(),
         tipo: "Salida",
-        referencia: (cap.provider || "Capacity") + " #" + cap.id,
-        usdt: Number(cap.usdtAmount || 0),
-        ves: Number(cap.capacityClp || 0),
+        referencia: b.orderNumber,
+        usdt: Number(b.amount),
+        ves: Number(b.totalPrice),
       });
     }
 
