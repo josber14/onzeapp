@@ -3151,7 +3151,7 @@ function addP2PBotStyles(){
           // "Precio ancla" ahora es editable (dic 2026) -- no pisar ninguno
           // de los 2 campos si el usuario tiene el foco puesto ahí mismo.
           if(anchorInp && document.activeElement !== anchorInp && document.activeElement !== floorInp && a.botPriceFloorPct != null){
-            anchorInp.value = Number(a.botPriceFloorPct).toFixed(2);
+            anchorInp.value = Number(a.botPriceFloorPct).toFixed(priceDecimalsFor(a.fiat));
             if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(a.id);
           }
         }
