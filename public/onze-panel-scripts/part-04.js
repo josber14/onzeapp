@@ -1990,6 +1990,34 @@ function addP2PBotStyles(){
         <span class="cfg-label">Configuración</span>
         <span class="cfg-count">${cfgCount} campos</span>
       </button>
+      ${isBuy ? '' : `<button class="bot-config-toggle" type="button" onclick="window.botToggleAdCalc('${realId}')">
+        <span class="arrow" id="adCalcArrow_${realId}">▼</span>
+        <span class="cfg-label">🧮 Calculadora</span>
+      </button>
+      <div class="bot-ad-pill-cfg" id="adCalc_${realId}" style="display:none;padding:8px 14px 12px;">
+        <div class="bot-config-grid">
+          <label>Monto a comprar (${a.fiat||'CLP'})
+            <input id="adCalc_${realId}_Monto" type="text" inputmode="numeric" placeholder="500.000" oninput="window.botFormatAdTransAmountInput(this);window.botAdCalcRecompute('${realId}')">
+          </label>
+          <label>Precio aprox. compra
+            <input id="adCalc_${realId}_PrecioCompra" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
+          </label>
+          <label>Comisión compra (%)
+            <input id="adCalc_${realId}_ComisionCompra" type="number" step="0.01" value="0.14" oninput="window.botAdCalcRecompute('${realId}')">
+          </label>
+          <label>Comisión venta (%)
+            <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : 0.14}" oninput="window.botAdCalcRecompute('${realId}')">
+          </label>
+        </div>
+        <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Precio de venta (en vivo)</span><span id="adCalc_${realId}_PrecioVenta" style="font-weight:700;color:#60a5fa;">-</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">USDT comprados (netos)</span><span id="adCalc_${realId}_UsdtNeto" style="font-weight:700;">-</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Recibido al vender</span><span id="adCalc_${realId}_Recibido" style="font-weight:700;">-</span></div>
+          <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.12);padding-top:5px;margin-top:1px;"><span style="color:#94a3b8;">Ganancia</span><span id="adCalc_${realId}_Ganancia" style="font-weight:700;">-</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Margen</span><span id="adCalc_${realId}_Margen" style="font-weight:700;">-</span></div>
+        </div>
+        <div class="help-text" style="margin-top:6px;">Solo calcula -- no guarda nada ni toca el anuncio. El precio de venta se actualiza solo si el anuncio se mueve.</div>
+      </div>`}
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
         <div class="bot-config-grid">
           <label>Estrategia
@@ -2167,6 +2195,70 @@ function addP2PBotStyles(){
   window.botToggleMarketExplore = function(realId){
     var el = document.getElementById("adExplore_" + realId);
     if(el) el.style.display = el.style.display === 'none' ? '' : 'none';
+  };
+
+  // Calculadora de margen manual (dic 2026, pedido explícito del usuario):
+  // "yo coloco los montos... eso equivale a tantos usdt y restando la
+  // comisión... luego le coloco un aprox de precio de como voy a comprar y
+  // ahí se genera todo el cálculo de ganancia y margen". A propósito NO
+  // guarda nada (ni en Neon ni en localStorage) -- el usuario fue explícito
+  // en que quiere ir tipeando los montos cada vez, no que quede fijo. El
+  // precio de venta es el único dato que no se escribe a mano: se lee en
+  // vivo del propio precio del anuncio (mismo span que ya actualiza
+  // botRefreshAdPrices cada ~12s), para que la ganancia/margen mostrados
+  // seiga el precio real sin tener que reabrir nada.
+  window.botToggleAdCalc = function(realId){
+    var el = document.getElementById("adCalc_" + realId);
+    var arrow = document.getElementById("adCalcArrow_" + realId);
+    if(!el) return;
+    var opening = el.style.display === 'none';
+    el.style.display = opening ? '' : 'none';
+    if(arrow) arrow.textContent = opening ? '▲' : '▼';
+    if(opening) window.botAdCalcRecompute(realId);
+  };
+
+  window.botAdCalcRecompute = function(realId){
+    var panel = document.getElementById("adCalc_" + realId);
+    if(!panel) return;
+    var priceSpan = document.getElementById("botAdPrice_" + realId);
+    var precioVenta = parseFloat(priceSpan?.textContent) || 0;
+    // botFormatAdTransAmountInput deja el campo con "." como separador de
+    // miles (es-CL, ej. "500.000"), nunca como decimal -- hay que sacarlos
+    // todos antes de parsear, si no "500.000" se leería como 500.
+    var monto = parseFloat((document.getElementById("adCalc_" + realId + "_Monto")?.value || "").replace(/[^\d]/g, "")) || 0;
+    var precioCompra = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioCompra")?.value) || 0;
+    var comisionCompra = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionCompra")?.value) || 0;
+    var comisionVenta = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionVenta")?.value) || 0;
+    var fiat = getAdFiat(realId);
+    var dec = priceDecimalsFor(fiat);
+
+    var ventaEl = document.getElementById("adCalc_" + realId + "_PrecioVenta");
+    if(ventaEl) ventaEl.textContent = precioVenta > 0 ? precioVenta.toFixed(dec) + " " + fiat : "-";
+
+    var usdtEl = document.getElementById("adCalc_" + realId + "_UsdtNeto");
+    var recibidoEl = document.getElementById("adCalc_" + realId + "_Recibido");
+    var gananciaEl = document.getElementById("adCalc_" + realId + "_Ganancia");
+    var margenEl = document.getElementById("adCalc_" + realId + "_Margen");
+
+    if(monto <= 0 || precioCompra <= 0 || precioVenta <= 0){
+      if(usdtEl) usdtEl.textContent = "-";
+      if(recibidoEl) recibidoEl.textContent = "-";
+      if(gananciaEl){ gananciaEl.textContent = "-"; gananciaEl.style.color = ""; }
+      if(margenEl){ margenEl.textContent = "-"; margenEl.style.color = ""; }
+      return;
+    }
+
+    var usdtBruto = monto / precioCompra;
+    var usdtNeto = usdtBruto * (1 - comisionCompra / 100);
+    var recibido = usdtNeto * precioVenta * (1 - comisionVenta / 100);
+    var ganancia = recibido - monto;
+    var margenPct = (ganancia / monto) * 100;
+    var color = ganancia >= 0 ? "#34d399" : "#f87171";
+
+    if(usdtEl) usdtEl.textContent = usdtNeto.toFixed(2) + " USDT";
+    if(recibidoEl) recibidoEl.textContent = fmtInt(Math.round(recibido)) + " " + fiat;
+    if(gananciaEl){ gananciaEl.textContent = (ganancia >= 0 ? "+" : "") + fmtInt(Math.round(ganancia)) + " " + fiat; gananciaEl.style.color = color; }
+    if(margenEl){ margenEl.textContent = (margenPct >= 0 ? "+" : "") + margenPct.toFixed(2) + "%"; margenEl.style.color = color; }
   };
 
   // dic 2026: precio de referencia (costo) de un anuncio de VENTA -- espejo
@@ -3159,6 +3251,13 @@ function addP2PBotStyles(){
             anchorInp.value = Number(a.botPriceFloorPct).toFixed(priceDecimalsFor(a.fiat));
             if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(a.id);
           }
+        }
+        // Calculadora de margen manual: si está abierta, recalcula con el
+        // precio de venta que se acaba de refrescar arriba -- así sigue al
+        // anuncio en vivo sin que el usuario tenga que tocar nada.
+        var calcPanel = document.getElementById("adCalc_" + a.id);
+        if(calcPanel && calcPanel.style.display !== 'none' && typeof window.botAdCalcRecompute === 'function'){
+          window.botAdCalcRecompute(a.id);
         }
       });
     }catch(e){}
