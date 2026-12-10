@@ -90,18 +90,21 @@ export async function GET(req: NextRequest) {
     const png = buildWhitePng(32);
     steps.pngBytes = png.length;
 
-    const imageUrl = await client.uploadChatImage(png, "test-white.png", "image/png");
-    steps.imageUrl = imageUrl;
+    const uploaded = await client.uploadChatImage(png, "test-white.png", "image/png");
+    steps.uploaded = uploaded;
 
-    const sendResult = await client.sendChatImageWS(orderNumber, imageUrl);
+    const sendResult = await client.sendChatImageWS(orderNumber, uploaded);
     steps.sendResult = sendResult;
 
-    // Releer mensajes para ver si quedó guardado del lado de Binance.
+    // Esperar un instante y releer mensajes para confirmar que Binance de
+    // verdad guardó ESTE mensaje (no uno viejo) -- se busca por imageUrl
+    // exacta, que es única para este envío.
+    await new Promise((r) => setTimeout(r, 1500));
     const after = await client.getChatMessages(orderNumber, 1, 10);
     const list = Array.isArray(after?.data) ? after.data : [];
-    const lastOwnImage = [...list].reverse().find((m: any) => m?.type === "image" && m?.self);
+    const found = list.find((m: any) => m?.imageUrl === uploaded.imageUrl);
     steps.messagesTotal = list.length;
-    steps.lastOwnImageMessage = lastOwnImage || null;
+    steps.foundOwnMessage = found || null;
 
     return NextResponse.json({ ok: true, orderNumber, label, steps });
   } catch (error: any) {

@@ -58,19 +58,19 @@ export async function POST(req: NextRequest) {
     const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    let imageUrl: string;
+    let uploaded: { imageUrl: string; thumbnailUrl: string; width: number; height: number; imageType: string };
     try {
-      imageUrl = await client.uploadChatImage(buffer, file.name || `image.${file.type.split("/")[1] || "jpg"}`, file.type);
+      uploaded = await client.uploadChatImage(buffer, file.name || `image.${file.type.split("/")[1] || "jpg"}`, file.type);
     } catch (e: any) {
       return Response.json({ ok: false, error: e.message || "No se pudo subir la imagen" }, { status: 502 });
     }
 
-    const wsRes = await client.sendChatImageWS(orderNumber, imageUrl);
+    const wsRes = await client.sendChatImageWS(orderNumber, uploaded);
     if (!wsRes.ok) {
       return Response.json({ ok: false, error: wsRes.error || "No se pudo enviar la imagen al chat" }, { status: 502 });
     }
 
-    return Response.json({ ok: true, imageUrl });
+    return Response.json({ ok: true, imageUrl: uploaded.imageUrl });
   } catch (error: any) {
     return Response.json({ ok: false, error: error.message }, { status: 500 });
   }

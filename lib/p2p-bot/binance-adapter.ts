@@ -1,6 +1,40 @@
 import { prisma } from "@/lib/prisma";
-import { createHmac, publicEncrypt, constants } from "crypto";
+import { createHmac, publicEncrypt, constants, randomUUID } from "crypto";
 import { binanceApiBase, binanceFetch } from "@/lib/p2p-bot/binance-proxy";
+
+// Lee ancho/alto de PNG y JPEG directo de los bytes, sin librerías externas
+// (dic 2026, parte del fix de imágenes de chat -- ver más abajo). Si no se
+// reconoce el formato devuelve 0x0 en vez de fallar: Binance igual acepta el
+// mensaje, solo no sabremos el tamaño real.
+function getImageDimensions(buf: Buffer, mimeType: string): { width: number; height: number } {
+  try {
+    if (mimeType.includes("png") && buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50) {
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    }
+    if (mimeType.includes("jpeg") || mimeType.includes("jpg")) {
+      let offset = 2;
+      while (offset + 9 < buf.length) {
+        if (buf[offset] !== 0xff) {
+          offset++;
+          continue;
+        }
+        const marker = buf[offset + 1];
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+          offset += 2;
+          continue;
+        }
+        if (marker === 0xd9) break;
+        const segmentLength = buf.readUInt16BE(offset + 2);
+        const isSOF = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+        if (isSOF) {
+          return { height: buf.readUInt16BE(offset + 5), width: buf.readUInt16BE(offset + 7) };
+        }
+        offset += 2 + segmentLength;
+      }
+    }
+  } catch {}
+  return { width: 0, height: 0 };
+}
 
 // RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING (fórmula Java que dio soporte de
 // Binance) — Node equivalente: RSA_PKCS1_OAEP_PADDING + oaepHash sha256.
@@ -692,21 +726,35 @@ export class BinanceP2PClient {
   // (getChatImagePreSignedUrl/uploadChatImage, abajo), y recién con la
   // "imageUrl" que eso devuelve, mandarla por el mismo WS del chat.
   //
-  // BUG REAL encontrado y arreglado (dic 2026): el payload original ponía la
-  // URL en "content" (por simetría con el mensaje de texto), pero la
-  // confirmación real vino de la propia ruta que YA renderizaba bien las
-  // imágenes ENTRANTES (app/api/p2p/bot/chat/route.ts, línea ~89: `imageUrl:
-  // m.imageUrl || null`) -- Binance manda/espera la URL en un campo
-  // DEDICADO llamado "imageUrl", separado de "content". Con "content" el WS
-  // no devolvía ningún error (por eso nunca se vio nada raro en los logs),
-  // pero Binance simplemente no entregaba el mensaje al comprador.
-  async sendChatImageWS(orderNumber: string, imageUrl: string): Promise<{ ok: boolean; error?: string }> {
+  // BUG REAL #1 (arreglado, dic 2026): el payload original ponía la URL en
+  // "content" (por simetría con el mensaje de texto) en vez de un campo
+  // dedicado "imageUrl".
+  //
+  // BUG REAL #2 (encontrado y arreglado, dic 2026): incluso con "imageUrl" en
+  // el campo correcto, Binance aceptaba el mensaje por WS sin ningún error
+  // (sendResult.ok:true) pero lo descartaba en silencio -- confirmado mandando
+  // una imagen de prueba y releyendo el chat al instante: nunca apareció entre
+  // los mensajes guardados. Comparando contra un mensaje de imagen real que SÍ
+  // quedó guardado (uno viejo, enviado desde la propia app de Binance), ese
+  // traía campos que nosotros no mandábamos: un "uuid" con formato UUID de
+  // verdad (no el token corto que generábamos), "imageType", "width"/"height"
+  // y una "thumbnailUrl" aparte. La hipótesis es que Binance exige ese
+  // esquema completo para un mensaje de imagen y descarta silenciosamente
+  // cualquiera que no lo tenga. Ahora se manda todo eso.
+  async sendChatImageWS(
+    orderNumber: string,
+    image: { imageUrl: string; thumbnailUrl: string; width: number; height: number; imageType: string }
+  ): Promise<{ ok: boolean; error?: string }> {
     return this.sendChatPayloadWS({
       type: "image",
-      uuid: Date.now().toString(36) + Math.random().toString(36).slice(2),
+      uuid: randomUUID().toUpperCase(),
       orderNo: orderNumber,
       content: "",
-      imageUrl,
+      imageUrl: image.imageUrl,
+      thumbnailUrl: image.thumbnailUrl,
+      imageType: image.imageType,
+      width: image.width,
+      height: image.height,
       self: true,
       clientType: "web",
       createTime: Date.now(),
@@ -742,34 +790,39 @@ export class BinanceP2PClient {
     return { preSignedUrl, imageUrl };
   }
 
-  // Sube los bytes de la imagen directo a la URL pre-firmada (S3, no es
-  // Binance) y devuelve la "imageUrl" final para mandar por chat. Sin el
-  // proxy de IP (binanceFetch) a propósito -- la URL pre-firmada ya trae su
-  // propia autorización en los query params y funciona desde cualquier IP,
-  // a diferencia de las llamadas autenticadas con API key. Tampoco se manda
+  // Sube un buffer a una URL pre-firmada (S3, no es Binance). Sin el proxy de
+  // IP (binanceFetch) a propósito -- la URL pre-firmada ya trae su propia
+  // autorización en los query params y funciona desde cualquier IP, a
+  // diferencia de las llamadas autenticadas con API key. Tampoco se manda
   // Content-Type: el ejemplo de soporte (requests.put(url, data=file)) no
   // pone ningún header, y la URL viene firmada para eso.
-  async uploadChatImage(buffer: Buffer, fileName: string, mimeType: string): Promise<string> {
-    const { preSignedUrl, imageUrl } = await this.getChatImagePreSignedUrl(fileName, mimeType);
+  private async putToPreSignedUrl(preSignedUrl: string, buffer: Buffer): Promise<void> {
     const res = await fetch(preSignedUrl, { method: "PUT", body: new Uint8Array(buffer) });
-    // Log temporal de diagnóstico (dic 2026): este PUT nunca pasaba por
-    // binanceFetch (usa fetch directo a S3), así que nunca aparecía en los
-    // logs -- no sabíamos si de verdad terminaba bien ni si el archivo
-    // quedaba accesible después. Se verifica con un GET a la propia imageUrl
-    // justo después de subir.
-    let verify = "sin verificar";
-    try {
-      const check = await fetch(imageUrl, { method: "GET" });
-      verify = `GET imageUrl status=${check.status} content-length=${check.headers.get("content-length")}`;
-    } catch (e: any) {
-      verify = `GET imageUrl error: ${e.message}`;
-    }
-    console.error(`CHATIMGDEBUG PUT status=${res.status} ok=${res.ok} imageUrl=${imageUrl} verify=${verify}`);
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(`Error subiendo imagen (HTTP ${res.status}): ${text.slice(0, 300)}`);
     }
-    return imageUrl;
+  }
+
+  // Sube la imagen (y una miniatura -- por ahora los mismos bytes, sin
+  // redimensionar) y devuelve todo lo que sendChatImageWS necesita para que
+  // Binance guarde el mensaje de verdad (ver el comentario en
+  // sendChatImageWS: sin estos campos Binance acepta el envío por WS pero lo
+  // descarta en silencio).
+  async uploadChatImage(
+    buffer: Buffer,
+    fileName: string,
+    mimeType: string
+  ): Promise<{ imageUrl: string; thumbnailUrl: string; width: number; height: number; imageType: string }> {
+    const main = await this.getChatImagePreSignedUrl(fileName, mimeType);
+    await this.putToPreSignedUrl(main.preSignedUrl, buffer);
+
+    const thumb = await this.getChatImagePreSignedUrl(`thumb_${fileName}`, mimeType);
+    await this.putToPreSignedUrl(thumb.preSignedUrl, buffer);
+
+    const { width, height } = getImageDimensions(buffer, mimeType);
+    const imageType = (mimeType.split("/")[1] || "jpeg").toLowerCase();
+    return { imageUrl: main.imageUrl, thumbnailUrl: thumb.imageUrl, width, height, imageType };
   }
 
   async getChatMessages(orderNumber: string, page = 1, rows = 50) {
