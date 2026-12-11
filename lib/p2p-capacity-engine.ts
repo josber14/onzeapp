@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { computeP2PCapacityFifo, type FifoCapacityInput, type FifoSaleInput } from "@/lib/p2p-capacity-fifo";
+import { computeVesBuyFifo } from "@/lib/p2p-ves-buy-fifo";
 
 // Motor de Capacity del lado del servidor -- ver AGENTS.md, "Motor de
 // Capacity del lado del servidor". Extraído de
@@ -224,7 +225,122 @@ export async function processTenantCapacityEngine(tenantId: number) {
   }
 }
 
+// Cierre automático de capacity VES (dic 2026, pedido explícito del
+// usuario: "quiero que los capacity de VES se cierren solos, igual que
+// CLP" -- confirmado antes de escribir esto, ver AGENTS.md). Hasta acá, un
+// capacity VES NUNCA se cerraba solo: el motor de arriba (CLP, "las ventas
+// consumen el capacity") evalúa VES tratando SIEMPRE su consumo como 0 (ver
+// el comentario de calculateP2PCapacityStats en part-12.js, "usedUsdt/
+// clpReceived... van a dar SIEMPRE 0 para VES") porque en VES el capacity
+// NO lo consume una venta -- lo consume ONZE recomprando USDT con esos
+// mismos Bs (ver lib/p2p-ves-buy-fifo.ts, el mismo motor que ya usa el
+// panel para mostrar "Restante"). Sin esta rama, "shouldBeFinished" para
+// VES siempre daba false y el capacity se quedaba "Activo" para siempre,
+// aunque el panel ya mostrara Restante en 0 -- solo "Completar saldo"
+// (botón manual) podía cerrarlo. Ahora este motor usa el MISMO cálculo que
+// ya usa el panel, en vez del motor de CLP, para decidir y cerrar solo.
+async function processVesCapacityEngineLocked(tenantId: number) {
+  const settings = await prisma.tenantSettings.findUnique({
+    where: { tenantId },
+    select: { p2pCapacityServerAuthority: true },
+  });
+  const capacityRows = await prisma.p2PCapacity.findMany({
+    where: { tenantId, fiat: "VES", status: "active" },
+    orderBy: { id: "asc" },
+  });
+  if (!capacityRows.length) return { tenantId, fiat: "VES", skipped: true };
+
+  const buyPriceById = new Map(capacityRows.map((c) => [c.id, Number(c.buyPrice)]));
+
+  const vesBuyOrders = await prisma.p2PBotOrder.findMany({
+    where: { tenantId, exchange: "binance", label: "ONZE", fiat: "VES", tradeType: "BUY", status: "COMPLETED" },
+    select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
+  });
+
+  const fifo = computeVesBuyFifo(
+    capacityRows.map((c) => ({
+      id: c.id,
+      capacityClp: Number(c.capacityClp),
+      buyPrice: Number(c.buyPrice),
+      usdtAmount: Number(c.usdtAmount),
+      date: c.date,
+      createdAt: c.createdAt,
+      status: c.status,
+    })),
+    vesBuyOrders.map((o) => ({
+      orderNumber: o.orderNumber,
+      amount: Number(o.amount),
+      totalPrice: Number(o.totalPrice),
+      unitPrice: Number(o.unitPrice),
+      commission: Number(o.commission || 0),
+      executedAt: o.executedAt,
+    }))
+  );
+
+  const authoritative = !!settings?.p2pCapacityServerAuthority;
+  // Mismo umbral (0,5) que ya usa computeVesBuyFifo para separar "cubierto"
+  // de "sobra real sin asignar" -- un resto microscópico de redondeo entre
+  // Bs y USDT no debe dejar un capacity activo para siempre.
+  const toFinish = fifo.capacities.filter((c) => c.remainingVes <= 0.5);
+
+  for (const cap of toFinish) {
+    const action = authoritative ? "finished" : "would_finish";
+    const already = await prisma.p2PCapacityEngineLog.findUnique({
+      where: { capacityId_action: { capacityId: cap.id, action } },
+    }).catch(() => null);
+    if (already) continue;
+
+    await prisma.p2PCapacityEngineLog.create({
+      data: { tenantId, capacityId: cap.id, action, computedClp: cap.paidVes, computedUsdt: cap.boughtUsdt },
+    });
+
+    if (authoritative) {
+      const buyPrice = buyPriceById.get(cap.id) || 0;
+      // Backstop igual al del motor de CLP de abajo: no pisar un capacity
+      // que ya esté "finished" en Neon (carrera con otra corrida de esto
+      // mismo, o con "Completar saldo" a mano al mismo tiempo).
+      await prisma.p2PCapacity.updateMany({
+        where: { id: cap.id, tenantId, status: "active" },
+        data: {
+          status: "finished",
+          finishedAt: new Date(),
+          finalSoldUsdt: cap.boughtUsdt,
+          finalClpReceived: cap.paidVes,
+          finalCommissionUsdt: cap.commissionUsdt,
+          finalCommissionClp: cap.commissionUsdt * buyPrice,
+          finalSaleParts: cap.buyParts as any,
+        },
+      });
+    }
+  }
+
+  const justFinishedIds = new Set(authoritative ? toFinish.map((c) => c.id) : []);
+  const stillActive = fifo.capacities.filter((c) => !justFinishedIds.has(c.id));
+  if (stillActive.length) {
+    const now = new Date();
+    await Promise.all(
+      stillActive.map((cap) =>
+        prisma.p2PCapacity.updateMany({
+          where: { id: cap.id, tenantId, status: "active" },
+          data: { livePendingClp: cap.remainingVes, liveComputedAt: now },
+        })
+      )
+    );
+  }
+
+  return {
+    tenantId,
+    fiat: "VES",
+    authoritative,
+    capacitiesEvaluated: fifo.capacities.length,
+    newlyFinished: toFinish.length,
+    unassignedSales: fifo.unassignedBuys.length,
+  };
+}
+
 async function processTenantCapacityEngineLocked(tenantId: number, fiat: string) {
+  if (fiat === "VES") return processVesCapacityEngineLocked(tenantId);
+
   const settings = await prisma.tenantSettings.findUnique({
     where: { tenantId },
     select: { p2pCapacityServerAuthority: true },
