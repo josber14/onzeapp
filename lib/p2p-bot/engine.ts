@@ -2247,31 +2247,42 @@ async function processBuyAds(
     //     ponga ahí es el que se va a usar como referencia", NO el Capacity
     //     (antes Manual no tenía ningún precio propio y terminaba quedando
     //     fuera de este recálculo en caliente).
-    // En los dos casos: techo = precio base × (1 − margen%). botSafeMarginPct
-    // queda solo como último respaldo (anuncios viejos sin ninguno de los dos
-    // precios configurado todavía).
+    // En los dos casos: techo = precio base × (1 − margen%) × (1 − comisión%).
+    // botSafeMarginPct queda solo como último respaldo (anuncios viejos sin
+    // ninguno de los dos precios configurado todavía) -- dic 2026, pedido
+    // explícito del usuario: "lo q no tiene q salir es el valor de precio
+    // maximo real... con el precio q nos este dando el techo maximo es
+    // suficiente es el unico q necesitamos". Antes el panel guardaba en
+    // botSafeMarginPct el techo SIN comisión (la comisión se restaba recién
+    // acá), y mostraba el número final aparte en un hint separado. Ahora el
+    // panel guarda directamente el techo YA FINAL (margen y comisión ya
+    // aplicados) en ese mismo campo -- así que el respaldo de acá, a
+    // diferencia de antes, NO debe volver a restarle la comisión (se contaría
+    // dos veces).
     const adPriceSource = managedAd.botPriceSource || "capacity";
-    let techoBase = 0;
     let priceBase = 0;
     if (adPriceSource === "capacity") {
       priceBase = activeCapacityBuyPriceByFiat[adFiat] || 0;
     } else {
       priceBase = managedAd.botManualRefPrice != null ? Number(managedAd.botManualRefPrice) : 0;
     }
+    let ceiling = 0;
     if (priceBase > 0) {
       const adMarginPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : 0;
-      techoBase = priceBase * (1 - adMarginPct / 100);
-      await log("debug", "binance", `Ad Compra ${adId}: techo recalculado en caliente desde ${adPriceSource === "capacity" ? "Capacity" : "precio de referencia manual"} (${priceBase}) con margen ${adMarginPct}% → ${techoBase.toFixed(4)}`);
+      const techoBase = priceBase * (1 - adMarginPct / 100);
+      ceiling = techoBase * (1 - adCommissionPct / 100);
+      await log("debug", "binance", `Ad Compra ${adId}: techo recalculado en caliente desde ${adPriceSource === "capacity" ? "Capacity" : "precio de referencia manual"} (${priceBase}) con margen ${adMarginPct}% y comisión ${adCommissionPct}% → ${ceiling.toFixed(4)}`);
     }
-    if (techoBase <= 0) {
-      // Respaldo: ni Capacity activo ni precio de referencia manual configurado.
-      techoBase = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : 0;
+    if (ceiling <= 0) {
+      // Respaldo: ni Capacity activo ni precio de referencia manual
+      // configurado -- este valor ya viene con margen y comisión aplicados
+      // desde el panel, no hay que volver a tocarlo.
+      ceiling = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : 0;
     }
-    if (techoBase <= 0) {
+    if (ceiling <= 0) {
       await log("warn", "binance", `Ad Compra ${adId}: sin techo máximo configurado (ni Capacity activo ni valor manual), saltando`);
       continue;
     }
-    const ceiling = techoBase * (1 - adCommissionPct / 100);
 
     const adStrategy = managedAd.botStrategy === "spread" ? "spread" : "top1";
     let targetPrice: number;

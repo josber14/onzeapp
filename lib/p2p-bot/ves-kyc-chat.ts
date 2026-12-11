@@ -100,25 +100,49 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
     if (Number(order.totalPrice || 0) < VES_KYC_THRESHOLD) continue; // bajo el umbral: nada automático, se manda al Verificar
 
     try {
-      const existing = await prisma.p2PVesOrderState.findUnique({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      // Reclamo ATÓMICO (dic 2026, bug real confirmado en vivo: los 3
+      // mensajes de KYC llegaban repetidos y en desorden). Causa raíz: el
+      // "reservar antes de mandar" de antes era un find + upsert -- LEER si
+      // ya se había mandado, decidir, y recién DESPUÉS escribir la reserva.
+      // Si dos ciclos del bot se solapaban (dos pestañas, el cron de fondo,
+      // o nada más que una demora de la base de datos entre el find y el
+      // upsert), los dos podían leer "no se mandó todavía" ANTES de que
+      // cualquiera guardara su reserva, y los dos mandaban los 3 mensajes a
+      // la vez -- dos ejecuciones independientes intercalando sus propios
+      // delays humanos es exactamente el patrón de "repetido y desordenado"
+      // que se vio en vivo. Un UPDATE condicional SÍ es atómico en
+      // Postgres: si dos procesos lo corren casi encima, el segundo espera
+      // a que el primero termine, y para entonces el WHERE ya no matchea
+      // (kycSentAt quedó recién puesto por el primero) -- gana uno solo,
+      // sin la ventana de "leer, decidir, escribir" de antes.
+      const kycRetryCutoff = new Date(Date.now() - 60 * 1000);
+      const claim = await prisma.p2PVesOrderState.updateMany({
+        where: {
+          tenantId,
+          exchange: "binance",
+          orderNumber: order.orderNumber,
+          kycConfirmedAt: null, // ya confirmado -- nunca repetir
+          OR: [{ kycSentAt: null }, { kycSentAt: { lt: kycRetryCutoff } }], // sin reserva vigente
+        },
+        data: { kycSentAt: new Date() },
       });
-      if (existing?.kycConfirmedAt) continue; // los 3 mensajes ya se confirmaron enviados -- nunca repetir
-
-      // kycSentAt ahora es solo una reserva CORTA (evita que dos ciclos
-      // solapados manden el KYC dos veces al mismo tiempo), no una garantía
-      // de envío real -- esa la da kycConfirmedAt, más abajo. 60s alcanza de
-      // sobra para los 3 mensajes en un ciclo normal (~15-35s con los delays
-      // humanos); pedido explícito del usuario (dic 2026, "se deben enviar
-      // rapidos") de no hacer esperar más de lo necesario si algo se corta a
-      // la mitad -- antes era 3 min, que se sentía demasiado lento en vivo.
-      if (existing?.kycSentAt && Date.now() - existing.kycSentAt.getTime() < 60 * 1000) continue;
-
-      await prisma.p2PVesOrderState.upsert({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
-        update: { kycSentAt: new Date() },
-        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, kycSentAt: new Date() },
-      });
+      let claimed = claim.count > 0;
+      if (!claimed) {
+        // El UPDATE de arriba no crea filas -- si esta orden nunca se vio
+        // antes, no hay fila que matchear y count queda en 0 sin que eso
+        // signifique "ya reclamado por otro". create() también es atómico:
+        // si dos procesos lo intentan a la vez, el constraint único
+        // (tenantId+exchange+orderNumber) deja pasar solo al primero.
+        try {
+          await prisma.p2PVesOrderState.create({
+            data: { tenantId, exchange: "binance", orderNumber: order.orderNumber, kycSentAt: new Date() },
+          });
+          claimed = true;
+        } catch {
+          claimed = false; // otro proceso ganó la creación -- no reclamado
+        }
+      }
+      if (!claimed) continue; // ya confirmado, en cooldown, o alguien más lo está mandando ahora mismo
 
       const msgs = kycMessages();
       let allOk = true;
@@ -200,17 +224,28 @@ export async function processVesClosingMessage(tenantId: number, client: any, la
     if (order.status !== "completed" && order.status !== "cancelled") continue;
 
     try {
-      const existing = await prisma.p2PVesOrderState.findUnique({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      // Reclamo ATÓMICO -- mismo arreglo y mismo motivo que
+      // processVesKycAutoSend más arriba (bug real: find+upsert dejaba una
+      // ventana para que dos ciclos solapados mandaran el mismo mensaje dos
+      // veces). Acá no hay ventana de reintento (closingSentAt nunca se
+      // vuelve a limpiar), así que el reclamo es más simple: solo si todavía
+      // está en null.
+      const claim = await prisma.p2PVesOrderState.updateMany({
+        where: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: null },
+        data: { closingSentAt: new Date() },
       });
-      if (existing?.closingSentAt) continue; // ya se mandó, nunca repetir
-
-      // Reservar antes de mandar -- mismo motivo que en el KYC automático.
-      await prisma.p2PVesOrderState.upsert({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
-        update: { closingSentAt: new Date() },
-        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
-      });
+      let claimed = claim.count > 0;
+      if (!claimed) {
+        try {
+          await prisma.p2PVesOrderState.create({
+            data: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
+          });
+          claimed = true;
+        } catch {
+          claimed = false;
+        }
+      }
+      if (!claimed) continue; // ya se mandó, o alguien más lo está mandando ahora mismo
 
       if (order.status === "cancelled") {
         await send(client, order.orderNumber, cancelledMessage(), tenantId);
@@ -279,12 +314,28 @@ export async function sendVesAccountOnVerify(
     return { ok: false, error: "La cuenta VES guardada está incompleta (falta banco, número o cédula)" };
   }
 
-  // Reservar antes de mandar -- mismo motivo que en processVesKycAutoSend.
-  await prisma.p2PVesOrderState.upsert({
-    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
-    update: { accountSentAt: new Date() },
-    create: { tenantId, exchange: "binance", orderNumber, accountSentAt: new Date() },
+  // Reclamo ATÓMICO antes de mandar -- mismo arreglo y mismo motivo que
+  // processVesKycAutoSend más arriba (el find+upsert de antes dejaba una
+  // ventana para que dos llamadas solapadas a "Verificar" mandaran la
+  // cuenta bancaria dos veces). El chequeo de `existing?.accountSentAt` de
+  // arriba queda como atajo rápido (evita validar la cuenta de nuevo si ya
+  // se sabe que se mandó); este de acá es el que de verdad decide.
+  const claim = await prisma.p2PVesOrderState.updateMany({
+    where: { tenantId, exchange: "binance", orderNumber, accountSentAt: null },
+    data: { accountSentAt: new Date() },
   });
+  let claimed = claim.count > 0;
+  if (!claimed) {
+    try {
+      await prisma.p2PVesOrderState.create({
+        data: { tenantId, exchange: "binance", orderNumber, accountSentAt: new Date() },
+      });
+      claimed = true;
+    } catch {
+      claimed = false;
+    }
+  }
+  if (!claimed) return { ok: true, error: "Ya se había enviado la cuenta para esta orden" };
 
   // Pedido explícito del usuario (dic 2026): el aviso de "si no deseas
   // continuar, cancela la orden" va SOLO en el primer mensaje (el pedido de
@@ -358,12 +409,25 @@ export async function sendVesBuyQueueMessage(
   let position = verifiedStates.findIndex((s) => s.orderNumber === orderNumber) + 1;
   if (position <= 0) position = verifiedStates.length + 1; // por si esta orden todavía no aparece (race), va al final
 
-  // Reservar antes de mandar -- mismo motivo que el resto del archivo.
-  await prisma.p2PVesOrderState.upsert({
-    where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber } },
-    update: { queueMessageSentAt: new Date() },
-    create: { tenantId, exchange: "binance", orderNumber, queueMessageSentAt: new Date() },
+  // Reclamo ATÓMICO antes de mandar -- mismo arreglo y mismo motivo que el
+  // resto del archivo (el find+upsert de antes dejaba una ventana para
+  // mandar este mensaje dos veces si dos llamadas se solapaban).
+  const claim = await prisma.p2PVesOrderState.updateMany({
+    where: { tenantId, exchange: "binance", orderNumber, queueMessageSentAt: null },
+    data: { queueMessageSentAt: new Date() },
   });
+  let claimed = claim.count > 0;
+  if (!claimed) {
+    try {
+      await prisma.p2PVesOrderState.create({
+        data: { tenantId, exchange: "binance", orderNumber, queueMessageSentAt: new Date() },
+      });
+      claimed = true;
+    } catch {
+      claimed = false;
+    }
+  }
+  if (!claimed) return; // ya se mandó, o alguien más lo está mandando ahora mismo
 
   await send(client, orderNumber, `¡Hola! Tu posición en la fila es #${position}, el pago será realizado lo antes posible.`, tenantId);
   await logBot(tenantId, "info", "binance", `[VES chat] ${orderNumber}: mensaje de posición en la fila enviado (#${position})`, undefined, label);
@@ -414,16 +478,24 @@ export async function processVesBuyClosingMessage(tenantId: number, client: any,
     if (order.status !== "completed" && order.status !== "cancelled") continue;
 
     try {
-      const existing = await prisma.p2PVesOrderState.findUnique({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      // Reclamo ATÓMICO -- mismo arreglo que processVesClosingMessage (lado
+      // Venta) más arriba.
+      const claim = await prisma.p2PVesOrderState.updateMany({
+        where: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: null },
+        data: { closingSentAt: new Date() },
       });
-      if (existing?.closingSentAt) continue;
-
-      await prisma.p2PVesOrderState.upsert({
-        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
-        update: { closingSentAt: new Date() },
-        create: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
-      });
+      let claimed = claim.count > 0;
+      if (!claimed) {
+        try {
+          await prisma.p2PVesOrderState.create({
+            data: { tenantId, exchange: "binance", orderNumber: order.orderNumber, closingSentAt: new Date() },
+          });
+          claimed = true;
+        } catch {
+          claimed = false;
+        }
+      }
+      if (!claimed) continue;
 
       if (order.status === "cancelled") {
         await send(client, order.orderNumber, cancelledMessage(), tenantId);

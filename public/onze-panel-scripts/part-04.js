@@ -2099,15 +2099,15 @@ function addP2PBotStyles(){
           </label>
           <form autocomplete="off" style="display:contents"><label id="adCfg_${realId}_ManualRefPriceLabel" style="${priceSource==='manual'?'':'display:none;'}">Precio de referencia (${a.fiat||'CLP'})
             <input id="adCfg_${realId}_ManualRefPrice" type="number" step="${buyCeilingStep}" value="${manualRefPrice !== '' ? Number(manualRefPrice).toFixed(safeMarginDecimals) : ''}" placeholder="1100.00" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botManualRefPrice',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
-            <span class="help-text">El precio que vos decidís usar como costo base (en vez del Capacity) -- de acá sale el "costo real" con el que se calculan Margen de ganancia/Techo máximo</span>
+            <span class="help-text">El precio que vos decidís usar como costo base (en vez del Capacity) -- de acá sale el "costo real" con el que se calculan Margen de seguridad/Techo máximo</span>
           </label></form>
-          <form autocomplete="off" style="display:contents"><label>Margen de ganancia (%)
+          <form autocomplete="off" style="display:contents"><label>Margen de seguridad (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
               <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" min="0" max="50" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
-            <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
+            <span class="help-text">Ganancia extra que querés, además de la comisión. En 0%, el techo queda en el costo real (precio Capacity menos comisión)</span>
           </label></form>` : `<label>${priceSource==='competitor'?'Precio inicial':'Precio fuente'}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
@@ -2121,11 +2121,10 @@ function addP2PBotStyles(){
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${buyCeilingStep}" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botBuyCeilingHint('${realId}');window.botSafeSave('${realId}',this);window.botUpdateMarginFromCeiling('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${buyCeilingStep}" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botSafeSave('${realId}',this);window.botUpdateMarginFromCeiling('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
-            <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
-            <span class="help-text">Nunca vas a pagar más que esto (ya con la comisión descontada)</span>
+            <span class="help-text">Nunca vas a pagar más que esto (ya con el margen Y la comisión descontados) -- podés escribir acá el precio directo, o el % de abajo; se mantienen sincronizados</span>
           </label></form>` : ''}
           ${(!isBuy && priceSource === 'competitor') ? `<label>Precio mínimo actual
             <input id="adCfg_${realId}_CompetitorFloorDisplay" type="number" value="${competitorFloorDisplay}" disabled title="Solo informativo -- sube solo con el bot, nunca se edita acá. Para bajarlo, escribí un Precio inicial nuevo." style="flex:1;min-width:0;text-align:center;opacity:.7;">
@@ -2514,7 +2513,7 @@ function addP2PBotStyles(){
       priceBase = botGetBuyRefPriceSync(realId);
       oldMarginValue = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value) || 0;
       newMarginField = 'PriceFloorPct';
-      newMarginLabel = 'Margen de ganancia (%)';
+      newMarginLabel = 'Margen de seguridad (%)';
       if(priceBase > 0 && data.venta && data.venta.price != null){
         var desiredCeiling = Number(data.venta.price) * (1 - minMargin / 100);
         newMarginValue = (1 - desiredCeiling / (priceBase * (1 - commPct / 100))) * 100;
@@ -2626,12 +2625,14 @@ function addP2PBotStyles(){
   // Capacity" ya hace para Venta (botUpdateAdCostBadge) -- en modo Capacity,
   // el "Techo máximo" de Compra se llena solo con el buyPrice del Capacity
   // activo en la misma moneda (para VES, el precio al que se vendieron los
-  // USDT que generaron ese Capacity), YA RESTÁNDOLE el "Margen de ganancia
+  // USDT que generaron ese Capacity), YA RESTÁNDOLE el "Margen de seguridad
   // (%)" que el usuario haya puesto (botPriceFloorPct, reusado para Compra --
   // pedido explícito: "puedo escribir el % que me quiero ganar y que eso
-  // determine hasta qué precio compite el bot"). La comisión de Binance se
-  // sigue restando aparte, en el hint de abajo (botBuyCeilingHint) -- así el
-  // techo real termina siendo: buyPrice x (1 - margen%) x (1 - comisión%).
+  // determine hasta qué precio compite el bot") Y la comisión de Binance, las
+  // dos en el mismo campo (dic 2026, pedido explícito: "lo q no tiene q salir
+  // es el valor de precio maximo real... con el precio q nos este dando el
+  // techo maximo es suficiente") -- el techo que se ve es directamente:
+  // buyPrice x (1 - margen%) x (1 - comisión%), sin ningún hint aparte.
   // Si no hay ningún capacity activo, se deja en "0" a propósito (igual que
   // Venta) para que se note de inmediato que falta configurar uno, en vez de
   // quedar con un techo manual viejo.
@@ -2688,18 +2689,16 @@ function addP2PBotStyles(){
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
     if(source === 'manual'){
       window.botUpdateCapacityPriceHint(realId, botGetBuyRefPriceSync(realId));
-      window.botBuyCeilingHint(realId);
       return;
     }
     var fiat = getAdFiat(realId);
     var cache = window.__p2pCapacityCache;
     var active = (cache && Array.isArray(cache) && cache.length > 0) ? findActiveCapacityFrom(cache, fiat) : null;
-    if(active){ window.botUpdateCapacityPriceHint(realId, active.buyPrice); window.botBuyCeilingHint(realId); return; }
+    if(active){ window.botUpdateCapacityPriceHint(realId, active.buyPrice); return; }
     fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
       var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
       window.botUpdateCapacityPriceHint(realId, fetched ? fetched.buyPrice : null);
-      window.botBuyCeilingHint(realId);
-    }).catch(function(){ window.botBuyCeilingHint(realId); });
+    }).catch(function(){});
   };
 
   window.botUpdateBuyCeilingFromCapacity = function(realId){
@@ -2728,15 +2727,24 @@ function addP2PBotStyles(){
       marginPct = 50;
       if(marginPctInput) marginPctInput.value = "50";
     }
-    var applyMargin = function(buyPrice){ return Number(buyPrice) * (1 - marginPct / 100); };
+    // dic 2026, pedido explícito del usuario: "lo q no tiene q salir es el
+    // valor de precio maximo real... con el precio q nos este dando el techo
+    // maximo es suficiente es el unico q necesitamos" -- antes este campo
+    // guardaba solo costo×(1-margen%), y la comisión se restaba aparte en un
+    // hint separado (botBuyCeilingHint, ya eliminado) que mostraba el número
+    // de verdad. Ahora "Techo máximo" ES directamente ese número final: se le
+    // resta el margen Y la comisión acá mismo, en un solo paso, sin ningún
+    // hint extra abajo.
+    var commPctForCeiling = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
+    var applyMargin = function(buyPrice){ return Number(buyPrice) * (1 - marginPct / 100) * (1 - commPctForCeiling / 100); };
     var writeCeiling = function(buyPrice){
       window.botUpdateCapacityPriceHint(realId, buyPrice);
-      if(!buyPrice){ window.botBuyCeilingHint(realId); return; }
+      if(!buyPrice){ return; }
       var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
       if(ceilingInp){
         ceilingInp.value = applyMargin(buyPrice).toFixed(priceDecimalsFor(fiat));
         // Mismo debounce que botUpdateMarginFromCeiling (sentido contrario):
-        // una ráfaga de clicks en +/- de "Margen de ganancia" no debe
+        // una ráfaga de clicks en +/- de "Margen de seguridad" no debe
         // disparar un guardado por click.
         if(!window.__botCeilingFromMarginTimers) window.__botCeilingFromMarginTimers = {};
         if(window.__botCeilingFromMarginTimers[realId]) clearTimeout(window.__botCeilingFromMarginTimers[realId]);
@@ -2744,7 +2752,6 @@ function addP2PBotStyles(){
           botSaveAdCfgField(realId, 'botSafeMarginPct', ceilingInp.value);
         }, 400);
       }
-      window.botBuyCeilingHint(realId);
     };
 
     var source = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
@@ -2761,7 +2768,7 @@ function addP2PBotStyles(){
       fetch('/api/p2p/capacity', { credentials: 'include' }).then(function(r){ return r.json(); }).then(function(data){
         var fetched = (data?.ok && Array.isArray(data.items)) ? findActiveCapacityFrom(data.items, fiat) : null;
         writeCeiling(fetched ? fetched.buyPrice : null);
-      }).catch(function(){ window.botBuyCeilingHint(realId); });
+      }).catch(function(){});
       return;
     }
     writeCeiling(active.buyPrice);
@@ -2770,7 +2777,7 @@ function addP2PBotStyles(){
   // dic 2026, pedido explícito del usuario: "ambos deben estar conectados"
   // -- si en vez de escribir el % directo el usuario ajusta el "Techo
   // máximo" a mano (+/- buscando un punto más preciso), el "Margen de
-  // ganancia (%)" tiene que reflejar ese cambio, en el sentido que sea
+  // seguridad (%)" tiene que reflejar ese cambio, en el sentido que sea
   // (subiendo o bajando). Va en sentido CONTRARIO a
   // botUpdateBuyCeilingFromCapacity -- esta solo LEE el techo y escribe el
   // % implícito, nunca vuelve a tocar el techo (si lo hiciera, se arma un
@@ -2787,7 +2794,14 @@ function addP2PBotStyles(){
     if(!ceilingInp || !marginInp) return;
     var ceiling = parseFloat(ceilingInp.value);
     if(isNaN(ceiling)) return;
-    var marginPct = (1 - ceiling / refPrice) * 100;
+    // dic 2026: "Techo máximo" ahora ya trae la comisión descontada (ver
+    // writeCeiling más arriba), así que para despejar el % de margen hay que
+    // quitarle primero el efecto de la comisión a la referencia -- si no, el
+    // % calculado saldría más alto de lo que el usuario realmente quiso.
+    var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
+    var refAfterCommission = refPrice * (1 - commPct / 100);
+    if(!refAfterCommission) return;
+    var marginPct = (1 - ceiling / refAfterCommission) * 100;
     marginInp.value = marginPct.toFixed(priceDecimalsFor(fiat));
     // Mismo problema y mismo arreglo que botSafeSave: una ráfaga de clicks
     // en el Techo máximo disparaba un guardado SIN debounce acá, amontonando
@@ -2799,22 +2813,6 @@ function addP2PBotStyles(){
     window.__botMarginFromCeilingTimers[realId] = setTimeout(function(){
       botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
     }, 400);
-  };
-
-  // Hint del "Techo máximo" de un anuncio de Compra -- espejo simple del
-  // hint de "Margen seguridad" de Venta, pero sin capacity: el precio
-  // máximo REAL que el anuncio puede ofrecer es el techo menos la comisión
-  // de Binance (fórmula confirmada explícitamente con el usuario, sep 2026).
-  window.botBuyCeilingHint = function(realId){
-    var hint = document.getElementById("adCfg_" + realId + "_SafeMarginHint");
-    var ceilingInput = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
-    if(!hint || !ceilingInput) return;
-    var ceiling = parseFloat(ceilingInput.value);
-    if(isNaN(ceiling) || ceiling <= 0){ hint.textContent = ""; return; }
-    var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
-    var real = ceiling * (1 - commPct / 100);
-    hint.textContent = "→ precio máximo real: $" + real.toFixed(priceDecimalsFor(getAdFiat(realId)));
-    hint.style.color = "#34d399";
   };
 
   window.botAdCfgStrategyChange = function(realId, value){
