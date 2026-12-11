@@ -1814,6 +1814,16 @@ model P2PBotAd {
   botPriceSource          String?   @default("capacity")
   botCommissionPct        Decimal?  @db.Decimal(8, 4)
   botSafeMarginPct        Decimal?  @db.Decimal(8, 4)
+  // dic 2026, pedido explícito del usuario: rediseño del modo "Precio
+  // fuente: Competidor" para Venta en VES. botPriceFloorPct ahora es
+  // "Precio inicial" y botSafeMarginPct es "Diferencia de puntos" (un
+  // número de puntos fijo, ya NO un %). "Precio inicial" es la ANCLA --
+  // igual que la versión anterior de este mismo campo, SOLO SUBE, nunca
+  // la baja el bot solo (ver runBinanceCycle en engine.ts) -- y el piso
+  // real ("Precio mínimo") siempre se calcula al vuelo como
+  // (Precio inicial - Diferencia de puntos), sin un campo aparte. Si el
+  // mercado baja de verdad, el usuario resetea escribiendo un "Precio
+  // inicial" nuevo a mano.
   // dic 2026, pedido explícito del usuario (soporte VES, anuncios de
   // Compra): precio de referencia/costo que el usuario escribe a mano
   // cuando "Precio fuente" está en Manual -- antes, en Manual, no existía

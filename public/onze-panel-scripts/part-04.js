@@ -1876,6 +1876,12 @@ function addP2PBotStyles(){
     var priceSource = a.botPriceSource || 'capacity';
     var priceFloor = a.botPriceFloorPct != null ? a.botPriceFloorPct : '';
     var commission = a.botCommissionPct != null ? a.botCommissionPct : '';
+    // dic 2026, confirmado en vivo por el usuario: Binance cobra distinto
+    // por moneda -- VES 0,175% (captura real: 1,75 USDT reservados en una
+    // venta de 1000 USDT, nivel Plata), CLP 0,14% (ya confirmado antes).
+    // Solo se usa como valor de arranque de la calculadora cuando el
+    // anuncio no tiene su propia "Comisión (%)" guardada.
+    var calcDefaultCommission = (a.fiat === 'VES') ? 0.175 : 0.14;
     // dic 2026, pedido explícito del usuario: precio de referencia propio
     // para Compra en modo Manual -- ver botManualRefPrice en schema.prisma.
     var manualRefPrice = a.botManualRefPrice != null ? a.botManualRefPrice : '';
@@ -1893,13 +1899,15 @@ function addP2PBotStyles(){
     var safeMarginDecimals = priceDecimalsFor(a.fiat);
     var safeMarginStep = safeMarginDecimals === 3 ? 0.001 : 0.01;
     var safeMarginDisplay = safeMargin !== '' ? Number(safeMargin).toFixed(safeMarginDecimals) : '';
-    // "Precio ancla" (dic 2026, pedido explícito del usuario): piso YA
-    // calculado (precio de arranque − Margen de seguridad %), para
-    // mostrarlo donde antes estaba "Comisión (%)" en modo Competidor --
-    // mismo número que ya calcula engine.ts como safeFloor, solo que acá es
-    // de solo lectura (informativo), nunca se guarda ni se edita.
-    var competitorFloorDisplay = (priceSource === 'competitor' && priceFloor !== '')
-      ? (Number(priceFloor) * (1 - (safeMargin !== '' ? Number(safeMargin) : 0) / 100)).toFixed(safeMarginDecimals)
+    // "Precio mínimo actual" (dic 2026, rediseño en puntos fijos pedido
+    // explícito por el usuario): de solo lectura, informativo -- nunca se
+    // guarda ni se edita acá. Siempre es (Precio inicial − Diferencia de
+    // puntos) -- "Precio inicial" (priceFloor) es la ancla que el bot va
+    // subiendo solo en cada ciclo (engine.ts), así que este cálculo ya
+    // refleja la subida en cuanto el refresco automático trae el valor
+    // nuevo de botPriceFloorPct.
+    var competitorFloorDisplay = (priceSource === 'competitor' && priceFloor !== '' && safeMargin !== '')
+      ? (Number(priceFloor) - Number(safeMargin)).toFixed(safeMarginDecimals)
       : '';
     // "Techo máximo" es un PRECIO absoluto (no un %), a diferencia de
     // "Diferencia top 1"/"Margen de ganancia" que sí usan el paso chico de
@@ -2000,17 +2008,43 @@ function addP2PBotStyles(){
             <input id="adCalc_${realId}_Monto" type="text" inputmode="numeric" placeholder="500.000" oninput="window.botFormatAdTransAmountInput(this);window.botAdCalcRecompute('${realId}')">
             <span class="help-text">Los Bs que te quedan al vender -- esos mismos Bs son los que usas para comprar de vuelta</span>
           </label>
-          <label>Precio aprox. venta <span id="adCalc_${realId}_PrecioVentaLive" style="color:#60a5fa;font-weight:600;cursor:pointer;text-decoration:underline;" title="Click para usar este precio" onclick="window.botAdCalcUseLivePrice('${realId}')"></span>
+          <label>Precio aprox. venta
+            <div style="display:flex;gap:10px;">
+              <span id="adCalc_${realId}_PrecioVentaLive" style="color:#60a5fa;font-weight:600;cursor:pointer;text-decoration:underline;" title="Click para usar este precio" onclick="window.botAdCalcUseLivePrice('${realId}')"></span>
+              <span id="adCalc_${realId}_PrecioVentaMin" style="color:#f59e0b;font-weight:600;cursor:pointer;text-decoration:underline;" title="Click para usar el piso" onclick="window.botAdCalcUseMinPrice('${realId}')"></span>
+            </div>
             <input id="adCalc_${realId}_PrecioVentaInput" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
-          <label>Comisión venta (%)
-            <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : 0.14}" oninput="window.botAdCalcRecompute('${realId}')">
+          <label>Comisión venta
+            <div style="display:flex;align-items:center;gap:4px;">
+              <select id="adCalc_${realId}_ComisionVentaTier" onchange="window.botAdCalcTierChange('${realId}','Venta')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+                <option value="custom">Personalizado</option>
+                <option value="unverified">No verificado</option>
+                <option value="bronze">Bronce</option>
+                <option value="silver">Plata</option>
+                <option value="gold">Oro</option>
+                <option value="direct">Directo (sin anuncio)</option>
+              </select>
+              <input id="adCalc_${realId}_ComisionVenta" type="number" step="0.01" value="${commission !== '' ? commission : calcDefaultCommission}" oninput="window.botAdCalcCommissionInputChange('${realId}','Venta')" style="flex:1;min-width:0;">
+              <span id="adCalc_${realId}_ComisionVentaUnit" style="font-size:11px;color:#94a3b8;flex:0 0 auto;">%</span>
+            </div>
           </label>
           <label>Precio aprox. compra
             <input id="adCalc_${realId}_PrecioCompra" type="number" step="${safeMarginStep}" placeholder="${Number(a.price||0).toFixed(safeMarginDecimals)}" oninput="window.botAdCalcRecompute('${realId}')">
           </label>
-          <label>Comisión compra (%)
-            <input id="adCalc_${realId}_ComisionCompra" type="number" step="0.01" value="0.14" oninput="window.botAdCalcRecompute('${realId}')">
+          <label>Comisión compra
+            <div style="display:flex;align-items:center;gap:4px;">
+              <select id="adCalc_${realId}_ComisionCompraTier" onchange="window.botAdCalcTierChange('${realId}','Compra')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+                <option value="custom">Personalizado</option>
+                <option value="unverified">No verificado</option>
+                <option value="bronze">Bronce</option>
+                <option value="silver">Plata</option>
+                <option value="gold">Oro</option>
+                <option value="direct">Directo (sin anuncio)</option>
+              </select>
+              <input id="adCalc_${realId}_ComisionCompra" type="number" step="0.01" value="${calcDefaultCommission}" oninput="window.botAdCalcCommissionInputChange('${realId}','Compra')" style="flex:1;min-width:0;">
+              <span id="adCalc_${realId}_ComisionCompraUnit" style="font-size:11px;color:#94a3b8;flex:0 0 auto;">%</span>
+            </div>
           </label>
         </div>
         <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
@@ -2074,14 +2108,14 @@ function addP2PBotStyles(){
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span class="help-text">Cuánto querés ganar de más. Se resta del precio del Capacity antes de calcular el techo (solo aplica con Precio fuente: Capacity)</span>
-          </label></form>` : `<label>Precio fuente
+          </label></form>` : `<label>${priceSource==='competitor'?'Precio inicial':'Precio fuente'}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
               <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
                 <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
               </select>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="${priceSource==='competitor'?'Precio de arranque':'895.83'}" title="${priceSource==='competitor'?'Precio de arranque (dic 2026): lo escribís UNA vez. Después el bot lo va subiendo solo (nunca lo baja) a medida que el precio real del anuncio sube.':'Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos.)'}" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="${priceSource==='competitor'?'Precio inicial':'895.83'}" title="${priceSource==='competitor'?'Precio inicial (dic 2026): lo escribís vos. Junto con \"Diferencia de puntos\" arma el piso de arranque. Para resetear el piso cuando el mercado baja de verdad, escribí acá un precio inicial nuevo.':'Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos.)'}" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
             </div>
           </label>`}
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
@@ -2093,20 +2127,16 @@ function addP2PBotStyles(){
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
             <span class="help-text">Nunca vas a pagar más que esto (ya con la comisión descontada)</span>
           </label></form>` : ''}
-          ${(!isBuy && priceSource === 'competitor') ? `<label>Precio ancla
-            <div style="display:flex;align-items:center;gap:4px;">
-              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_CompetitorFloorDisplay',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_CompetitorFloorDisplay" type="number" step="${safeMarginStep}" value="${competitorFloorDisplay}" autocomplete="off" title="Precio hasta donde puede bajar. Escribilo directo -- el % de Margen de seguridad se calcula solo." oninput="window.botUpdateMarginFromAnchorPrice('${realId}')" style="flex:1;min-width:0;text-align:center;">
-              <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_CompetitorFloorDisplay',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
-            </div>
+          ${(!isBuy && priceSource === 'competitor') ? `<label>Precio mínimo actual
+            <input id="adCfg_${realId}_CompetitorFloorDisplay" type="number" value="${competitorFloorDisplay}" disabled title="Solo informativo -- sube solo con el bot, nunca se edita acá. Para bajarlo, escribí un Precio inicial nuevo." style="flex:1;min-width:0;text-align:center;opacity:.7;">
           </label>` : `<label id="adCfg_${realId}_CommissionPctLabel" class="ad-pill-comm-field" style="display:${botSelectedExchange==='bybit'?'none':''};">Comisión (%)
             <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botUpdateBuyCeilingFromCapacity('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
             ${isBuy ? '' : `<span id="adCfg_${realId}_RealCost" style="font-size:11px;color:#34d399;font-weight:600;"></span>`}
           </label>`}
-          ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>Margen seguridad (%)
+          ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>${priceSource === 'competitor' ? 'Diferencia de puntos' : 'Margen seguridad (%)'}
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${safeMarginStep}" value="${safeMarginDisplay}" placeholder="0" autocomplete="off" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${safeMarginStep}" value="${safeMarginDisplay}" placeholder="0" autocomplete="off" title="${priceSource === 'competitor' ? 'Cuántos puntos por debajo del precio inicial (o del precio que alcance el bot) arranca el piso. Cambiarlo también resetea el piso.' : ''}" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
@@ -2236,6 +2266,24 @@ function addP2PBotStyles(){
       liveHintEl.textContent = livePrice > 0 ? "(usar actual: " + livePrice.toFixed(dec) + ")" : "";
       liveHintEl.dataset.price = livePrice;
     }
+    // "Usar mínimo" (dic 2026): mismo patrón que "usar actual", pero leyendo
+    // el "Precio mínimo actual" (piso del modo Competidor, ver
+    // adCfg_${realId}_CompetitorFloorDisplay más arriba) -- solo existe ese
+    // campo cuando el anuncio está en modo Competidor, para el resto de
+    // modos este hint queda vacío/oculto.
+    var minHintEl = document.getElementById("adCalc_" + realId + "_PrecioVentaMin");
+    if(minHintEl){
+      var floorInp = document.getElementById("adCfg_" + realId + "_CompetitorFloorDisplay");
+      var floorVal = floorInp ? parseFloat(floorInp.value) : NaN;
+      if(!isNaN(floorVal) && floorVal > 0){
+        minHintEl.textContent = "(usar mínimo: " + floorVal.toFixed(dec) + ")";
+        minHintEl.dataset.price = floorVal;
+        minHintEl.style.display = "";
+      } else {
+        minHintEl.textContent = "";
+        minHintEl.style.display = "none";
+      }
+    }
 
     var precioVenta = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioVentaInput")?.value) || 0;
     // botFormatAdTransAmountInput deja el campo con "." como separador de
@@ -2245,13 +2293,19 @@ function addP2PBotStyles(){
     var precioCompra = parseFloat(document.getElementById("adCalc_" + realId + "_PrecioCompra")?.value) || 0;
     var comisionCompra = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionCompra")?.value) || 0;
     var comisionVenta = parseFloat(document.getElementById("adCalc_" + realId + "_ComisionVenta")?.value) || 0;
+    // "Directo" (dic 2026, pedido explícito del usuario): comprar/vender sin
+    // poner anuncio -- Binance cobra un monto FIJO en USDT (no un %), que el
+    // usuario nos confirmó en 0,5 USDT salvo que lo cambie él mismo. Se
+    // detecta por el nivel elegido en el selector, no por el número en sí.
+    var comisionVentaEsFija = document.getElementById("adCalc_" + realId + "_ComisionVentaTier")?.value === "direct";
+    var comisionCompraEsFija = document.getElementById("adCalc_" + realId + "_ComisionCompraTier")?.value === "direct";
 
     var vendisteEl = document.getElementById("adCalc_" + realId + "_Vendiste");
     var recibisteEl = document.getElementById("adCalc_" + realId + "_Recibiste");
     var gananciaEl = document.getElementById("adCalc_" + realId + "_Ganancia");
     var margenEl = document.getElementById("adCalc_" + realId + "_Margen");
 
-    if(monto <= 0 || precioCompra <= 0 || precioVenta <= 0 || comisionVenta >= 100){
+    if(monto <= 0 || precioCompra <= 0 || precioVenta <= 0 || (!comisionVentaEsFija && comisionVenta >= 100)){
       if(vendisteEl) vendisteEl.textContent = "-";
       if(recibisteEl) recibisteEl.textContent = "-";
       if(gananciaEl){ gananciaEl.textContent = "-"; gananciaEl.style.color = ""; }
@@ -2267,8 +2321,17 @@ function addP2PBotStyles(){
     // vuelta a precioCompra, con su propia comisión. La diferencia entre lo
     // que compraste de vuelta y lo que vendiste al principio, en USDT, es la
     // ganancia real del ciclo completo.
-    var usdtVendido = monto / (precioVenta * (1 - comisionVenta / 100));
-    var usdtRecibido = (monto / precioCompra) * (1 - comisionCompra / 100);
+    // Modo "Directo" (confirmado por el usuario, dic 2026): la comisión fija
+    // se cobra siempre en USDT, nunca en Bs -- en Venta hay que vender ESE
+    // tanto de más para que te quede neto lo que pediste (se suma); en
+    // Compra se descuenta directo de los USDT que terminás recibiendo (se
+    // resta).
+    var usdtVendido = comisionVentaEsFija
+      ? (monto / precioVenta) + comisionVenta
+      : monto / (precioVenta * (1 - comisionVenta / 100));
+    var usdtRecibido = comisionCompraEsFija
+      ? (monto / precioCompra) - comisionCompra
+      : (monto / precioCompra) * (1 - comisionCompra / 100);
     var ganancia = usdtRecibido - usdtVendido;
     var margenPct = (ganancia / usdtVendido) * 100;
     var color = ganancia >= 0 ? "#34d399" : "#f87171";
@@ -2285,6 +2348,72 @@ function addP2PBotStyles(){
     var price = parseFloat(hint?.dataset.price) || 0;
     if(!input || price <= 0) return;
     input.value = price.toFixed(priceDecimalsFor(getAdFiat(realId)));
+    window.botAdCalcRecompute(realId);
+  };
+
+  window.botAdCalcUseMinPrice = function(realId){
+    var hint = document.getElementById("adCalc_" + realId + "_PrecioVentaMin");
+    var input = document.getElementById("adCalc_" + realId + "_PrecioVentaInput");
+    var price = parseFloat(hint?.dataset.price) || 0;
+    if(!input || price <= 0) return;
+    input.value = price.toFixed(priceDecimalsFor(getAdFiat(realId)));
+    window.botAdCalcRecompute(realId);
+  };
+
+  // "Nivel comerciante" de la calculadora (dic 2026, pedido explícito del
+  // usuario): en vez de inventar los % reales de Binance por nivel (Bronce/
+  // Plata/Oro/No verificado) -- no hay forma de verificarlos con certeza y
+  // es dinero real -- se guarda en el navegador el % que el USUARIO escriba
+  // la primera vez que use cada nivel, y de ahí en adelante seleccionar ese
+  // nivel lo recuerda solo. "Directo" (comprar/vender sin anuncio) es un
+  // caso aparte: no es un %, es un monto FIJO en USDT (el usuario confirmó
+  // 0,5 USDT como punto de partida, también editable y recordado).
+  // "Plata" (VES) = 0.175% confirmado EN VIVO (dic 2026): el usuario mandó
+  // una captura real de Binance creando un anuncio de venta VES por 1000
+  // USDT con "Comisión reservada: 1,75 USDT" (1.75/1000 = 0.175%), siendo
+  // nivel Plata -- contradice el 0.14% que había visto antes en un listado
+  // genérico, así que se descarta ese listado y se usa el número real. Los
+  // demás niveles quedan SIN precargar hasta que se confirmen de la misma
+  // forma (con una captura real, no un listado).
+  // Confirmado también (dic 2026): la comisión es DISTINTA por moneda (VES
+  // 0,175%, CLP 0,14%) -- por eso los niveles se guardan SEPARADOS por fiat,
+  // para que guardar "Bronce" en un anuncio CLP no se filtre a uno VES.
+  var P2P_CALC_TIER_DEFAULTS = { VES: { silver: 0.175 } };
+  function botCalcLoadTiers(fiat){
+    var stored = {};
+    try { stored = JSON.parse(localStorage.getItem("onzeP2pCalcCommissionTiers_" + fiat) || "{}"); } catch(e){}
+    return Object.assign({}, P2P_CALC_TIER_DEFAULTS[fiat] || {}, stored);
+  }
+  function botCalcSaveTierValue(fiat, tier, val){
+    var t = botCalcLoadTiers(fiat);
+    t[tier] = val;
+    localStorage.setItem("onzeP2pCalcCommissionTiers_" + fiat, JSON.stringify(t));
+  }
+
+  window.botAdCalcTierChange = function(realId, side){
+    var tierSel = document.getElementById("adCalc_" + realId + "_Comision" + side + "Tier");
+    var input = document.getElementById("adCalc_" + realId + "_Comision" + side);
+    var unit = document.getElementById("adCalc_" + realId + "_Comision" + side + "Unit");
+    if(!tierSel || !input) return;
+    var tier = tierSel.value;
+    var tiers = botCalcLoadTiers(getAdFiat(realId));
+    if(tier === "direct"){
+      input.value = tiers.direct != null ? tiers.direct : 0.5;
+      if(unit) unit.textContent = "USDT fijo";
+    } else {
+      if(tier !== "custom" && tiers[tier] != null) input.value = tiers[tier];
+      if(unit) unit.textContent = "%";
+    }
+    window.botAdCalcRecompute(realId);
+  };
+
+  window.botAdCalcCommissionInputChange = function(realId, side){
+    var tierSel = document.getElementById("adCalc_" + realId + "_Comision" + side + "Tier");
+    var input = document.getElementById("adCalc_" + realId + "_Comision" + side);
+    if(tierSel && input && tierSel.value !== "custom"){
+      var val = parseFloat(input.value);
+      if(!isNaN(val)) botCalcSaveTierValue(getAdFiat(realId), tierSel.value, val);
+    }
     window.botAdCalcRecompute(realId);
   };
 
@@ -2669,38 +2798,6 @@ function addP2PBotStyles(){
     if(window.__botMarginFromCeilingTimers[realId]) clearTimeout(window.__botMarginFromCeilingTimers[realId]);
     window.__botMarginFromCeilingTimers[realId] = setTimeout(function(){
       botSaveAdCfgField(realId, 'botPriceFloorPct', marginInp.value);
-    }, 400);
-  };
-
-  // "Precio ancla" editable (dic 2026, pedido explícito del usuario, Venta
-  // en modo Competidor): en vez de pensar en %, el usuario escribe
-  // DIRECTAMENTE el precio hasta donde quiere que pueda bajar -- acá se
-  // convierte a su % equivalente de "Margen de seguridad (%)" (que es el
-  // campo que el motor de verdad usa, engine.ts) usando como referencia
-  // "Precio fuente" (la ancla guardada, la misma que el motor va subiendo
-  // solo con el tiempo). Mismo patrón que botUpdateMarginFromCeiling del
-  // lado Compra, pero acá "el precio" es el QUE SE ESCRIBE (el piso), no
-  // el de arranque -- por eso la resta va al revés (1 - piso/ancla, no
-  // 1 - ancla/techo).
-  window.botUpdateMarginFromAnchorPrice = function(realId){
-    if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
-    var refPrice = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
-    if(!refPrice || isNaN(refPrice)) return;
-    var floorInp = document.getElementById("adCfg_" + realId + "_CompetitorFloorDisplay");
-    var marginInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
-    if(!floorInp || !marginInp) return;
-    var floorPrice = parseFloat(floorInp.value);
-    if(isNaN(floorPrice)) return;
-    var marginPct = (1 - floorPrice / refPrice) * 100;
-    marginInp.value = marginPct.toFixed(priceDecimalsFor(getAdFiat(realId)));
-    // Mismo problema y mismo arreglo que botSafeSave: sin debounce, escribir
-    // rápido (o el +/- a repetición) amontona guardados que compiten entre
-    // sí. El valor en pantalla ya se actualizó arriba; solo el guardado
-    // real espera 400ms de silencio.
-    if(!window.__botMarginFromAnchorTimers) window.__botMarginFromAnchorTimers = {};
-    if(window.__botMarginFromAnchorTimers[realId]) clearTimeout(window.__botMarginFromAnchorTimers[realId]);
-    window.__botMarginFromAnchorTimers[realId] = setTimeout(function(){
-      botSaveAdCfgField(realId, 'botSafeMarginPct', marginInp.value);
     }, 400);
   };
 
@@ -3642,23 +3739,23 @@ function addP2PBotStyles(){
     var fiat = getAdFiat(realId);
     var src = document.getElementById("adCfg_" + realId + "_PriceSource")?.value;
     if(src === 'competitor'){
-      // Ancla "ratchet" (dic 2026, ver engine.ts): el piso ("Precio ancla",
-      // donde antes estaba "Comisión (%)") sale de botPriceFloorPct (acá
-      // reusado como precio de arranque, nunca baja solo sube) menos este
-      // %. Sin comisión -- el usuario pidió sacarla de esta fórmula. El
-      // valor que se ve es solo una foto del momento -- el bot puede haber
-      // subido la ancla desde la última vez que se cargó esta pantalla (el
-      // refresco automático la trae al día cada ~12s).
-      hint.textContent = ""; // el número real vive en "Precio ancla" ahora, no acá
+      // Piso en puntos fijos (dic 2026, rediseño pedido por el usuario --
+      // ver engine.ts): "Precio mínimo actual" = Precio inicial (acá
+      // reusado, botPriceFloorPct) − Diferencia de puntos (este campo,
+      // botSafeMarginPct). Esto es solo una VISTA PREVIA con lo que hay
+      // escrito en pantalla ahora mismo -- el piso real (que solo sube,
+      // nunca baja) vive en el servidor y se actualiza con el refresco
+      // automático cada ~12s, no acá.
+      hint.textContent = "";
       var floorDisplay = document.getElementById("adCfg_" + realId + "_CompetitorFloorDisplay");
       if(!floorDisplay) return;
-      var anchor = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
-      if(!anchor || isNaN(anchor)){
-        floorDisplay.value = "escribí un precio de arranque";
+      var inicial = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value);
+      if(!inicial || isNaN(inicial)){
+        floorDisplay.value = "";
+        floorDisplay.placeholder = "escribí Precio inicial";
         return;
       }
-      var floorPrice = anchor * (1 - pct / 100);
-      floorDisplay.value = floorPrice.toFixed(priceDecimalsFor(fiat));
+      floorDisplay.value = (inicial - pct).toFixed(priceDecimalsFor(fiat));
       return;
     }
     if(src === 'capacity'){

@@ -1634,34 +1634,28 @@ async function runBinanceCycle(
       let targetDiff = adTop1Diff;
 
       if (isCompetitorPriceSource) {
-        // Ancla "ratchet" (dic 2026, pedido explícito del usuario, versión
-        // final tras varias vueltas): el usuario escribe UNA VEZ el precio
-        // de arranque (guardado en botPriceFloorPct, mismo campo que
-        // "Precio fuente: Manual" usa para otra cosa). Desde ahí, la ancla
-        // SOLO PUEDE SUBIR -- cada ciclo se compara contra el precio actual
-        // real del anuncio (currentPrice) y se queda con el que sea MÁS
-        // ALTO de los dos, nunca vuelve a bajar aunque currentPrice baje
-        // después (ej. porque apareció un competidor más barato, real o
-        // trampa). Así "el margen de seguridad camina con el precio nuevo
-        // si sube, pero no se derrumba si el precio baja" -- exactamente
-        // la regla de negocio confirmada.
-        const storedAnchor = adPriceFloorPct != null && adPriceFloorPct > 0 ? Number(adPriceFloorPct) : 0;
-        const anchorPrice = Math.max(storedAnchor, currentPrice);
-        if (anchorPrice <= 0) {
-          await log("warn", "binance", `Ad ${adId} (fuente=competidor): sin precio de arranque -- escribí un precio inicial en "Precio fuente"`);
+        // Piso en puntos fijos (dic 2026, rediseño pedido explícito por el
+        // usuario -- reemplaza la versión anterior en %). botPriceFloorPct
+        // es "Precio inicial" y botSafeMarginPct es "Diferencia de puntos"
+        // (puntos fijos, ya NO un %). "Precio inicial" (la ancla) SOLO
+        // SUBE: cada ciclo se compara contra el precio que el bot termina
+        // fijando (targetPrice, más abajo) y se queda con el más alto de
+        // los dos -- igual que la ancla vieja, pero ahora ratcheando contra
+        // el precio que el BOT decide (no el precio en vivo del anuncio,
+        // que podía quedar pisado por una intervención externa). El piso
+        // real que se usa para competir es siempre (ancla - diferencia),
+        // recalculado en el momento -- no hace falta guardar el piso por
+        // separado, con tal de que la ancla (botPriceFloorPct) sí se
+        // persista en Neon cada vez que sube. Nunca baja solo -- si el
+        // mercado baja de verdad, el usuario resetea escribiendo un
+        // "Precio inicial" nuevo a mano.
+        const diferenciaPuntos = adSafeMarginPct != null && adSafeMarginPct > 0 ? Number(adSafeMarginPct) : 0;
+        let anchorPrice = adPriceFloorPct != null && adPriceFloorPct > 0 ? Number(adPriceFloorPct) : 0;
+        if (anchorPrice <= 0 || diferenciaPuntos <= 0) {
+          await log("warn", "binance", `Ad ${adId} (fuente=competidor): falta "Precio inicial" o "Diferencia de puntos" -- configuralos antes de activar el bot`);
           continue;
         }
-        if (anchorPrice > storedAnchor) {
-          // Sin guardar esto, la ancla "olvida" el nuevo máximo en el
-          // próximo ciclo y vuelve a comparar contra el viejo -- el ratchet
-          // necesita persistir en Neon, no solo en memoria.
-          await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { botPriceFloorPct: anchorPrice } }).catch(() => {});
-          await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla subió de ${storedAnchor} a ${anchorPrice.toFixed(4)} (siguiendo el precio real del anuncio)`);
-        }
-        // El piso (fórmula simplificada por el usuario, dic 2026 -- ya NO
-        // descuenta comisión, solo "Margen seguridad (%)" sobre la ancla):
-        // piso = ancla - margen de seguridad.
-        safeFloor = anchorPrice * (1 - adSafeMarginPct / 100);
+        safeFloor = anchorPrice - diferenciaPuntos;
 
         // Selección del competidor a perseguir para el precio REAL del
         // anuncio -- sin filtro de costo (no aplica acá), mismo mecanismo
@@ -1709,7 +1703,20 @@ async function runBinanceCycle(
         } else {
           targetPrice = Number(targetCompetitor.price) - targetDiff;
           if (targetPrice < safeFloor) targetPrice = safeFloor;
-          await log("debug", "binance", `Ad ${adId} (fuente=competidor): ancla=${anchorPrice.toFixed(4)} piso=${safeFloor.toFixed(4)} (margen seguridad ${adSafeMarginPct}%) competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): inicial=${anchorPrice} diferencia=${diferenciaPuntos} piso=${safeFloor.toFixed(4)} competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
+        }
+
+        // Ratchet de la ancla ("Precio inicial"): si el precio que vamos a
+        // fijar ahora es más alto que la ancla guardada, la ancla sube a
+        // ese valor y se persiste en Neon -- si no se guarda acá, el
+        // próximo ciclo "olvida" la subida y vuelve a comparar contra la
+        // ancla vieja. El piso (safeFloor) sube con ella en el mismo
+        // instante, ya que siempre es (ancla - diferencia).
+        if (targetPrice > anchorPrice) {
+          anchorPrice = targetPrice;
+          safeFloor = anchorPrice - diferenciaPuntos;
+          await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { botPriceFloorPct: anchorPrice } }).catch(() => {});
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): precio inicial subió a ${anchorPrice.toFixed(4)} -- piso ahora en ${safeFloor.toFixed(4)}`);
         }
       } else {
       const viable = competitors.filter((c: any) => {
