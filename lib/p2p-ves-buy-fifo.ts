@@ -67,7 +67,23 @@ export interface VesBuyFifoResult {
 
 export function computeVesBuyFifo(
   rawCapacities: VesCapacityInput[],
-  rawBuyOrders: VesBuyOrderInput[]
+  rawBuyOrders: VesBuyOrderInput[],
+  // Bug real confirmado en vivo (dic 2026, plata real afectada, primer
+  // capacity VES que se cerró): esta función SIEMPRE filtró los capacity
+  // "finished" de su propio reparto (no reciben más compras nuevas), pero
+  // nunca tuvo forma de saber que una compra YA se había usado para cerrar
+  // uno de esos capacity ahora congelados -- al no pasarle ese capacity
+  // finalizado (o al pasarlo pero filtrarlo acá adentro), la MISMA compra
+  // real se volvía a repartir desde cero contra el siguiente capacity
+  // activo, duplicando el gasto. Confirmado: el capacity #2 mostraba
+  // "Ganancia: -0,32 USDT" porque arrastraba 8 compras de hace días que en
+  // realidad ya habían cerrado al capacity #1. `lockedVesByOrder` (monto en
+  // Bs de CADA compra ya usado por un capacity finalizado) se resta del
+  // monto disponible de esa compra ANTES de repartirla -- mismo mecanismo
+  // que "lockedByOrder" ya usa calculateP2PCapacityStats() en el navegador
+  // para CLP. El caller arma este mapa sumando los buyParts/finalSaleParts
+  // de los capacity YA finalizados.
+  lockedVesByOrder?: Map<string, number>
 ): VesBuyFifoResult {
   const capacities = [...rawCapacities]
     .filter((c) => c.status !== "finished")
@@ -92,7 +108,8 @@ export function computeVesBuyFifo(
 
   for (const buy of buys) {
     const netUsdt = Math.max(buy.amount - buy.commission, 0);
-    let remainingVes = Math.max(buy.totalPrice, 0);
+    const locked = lockedVesByOrder?.get(buy.orderNumber) || 0;
+    let remainingVes = Math.max(buy.totalPrice - locked, 0);
     if (remainingVes <= 0) continue;
 
     for (const cap of working) {

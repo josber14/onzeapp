@@ -244,13 +244,33 @@ async function processVesCapacityEngineLocked(tenantId: number) {
     where: { tenantId },
     select: { p2pCapacityServerAuthority: true },
   });
-  const capacityRows = await prisma.p2PCapacity.findMany({
-    where: { tenantId, fiat: "VES", status: "active" },
+  // Bug real confirmado en vivo (dic 2026, plata real afectada, primer
+  // capacity VES que se cerró): acá solo se leían los capacity ACTIVOS --
+  // sin los ya finalizados, computeVesBuyFifo no tenía forma de saber qué
+  // compras reales ya habían cerrado a uno de ellos, y se las volvía a
+  // repartir desde cero al siguiente activo, duplicando el gasto. Ahora se
+  // leen TODOS (activos y finalizados) y se arma `lockedVesByOrder` (monto
+  // de cada compra ya usado por un finalizado) para pasárselo al cálculo --
+  // mismo mecanismo que ya usa /api/p2p/capacity (GET) para el panel.
+  const allCapacityRows = await prisma.p2PCapacity.findMany({
+    where: { tenantId, fiat: "VES" },
     orderBy: { id: "asc" },
   });
+  const capacityRows = allCapacityRows.filter((c) => c.status === "active");
   if (!capacityRows.length) return { tenantId, fiat: "VES", skipped: true };
 
   const buyPriceById = new Map(capacityRows.map((c) => [c.id, Number(c.buyPrice)]));
+
+  const lockedVesByOrder = new Map<string, number>();
+  for (const c of allCapacityRows) {
+    if (c.status !== "finished") continue;
+    const parts = Array.isArray(c.finalSaleParts) ? (c.finalSaleParts as any[]) : [];
+    for (const p of parts) {
+      const key = String(p.orderNumber || "");
+      if (!key) continue;
+      lockedVesByOrder.set(key, (lockedVesByOrder.get(key) || 0) + Number(p.assignedVes || 0));
+    }
+  }
 
   const vesBuyOrders = await prisma.p2PBotOrder.findMany({
     where: { tenantId, exchange: "binance", label: "ONZE", fiat: "VES", tradeType: "BUY", status: "COMPLETED" },
@@ -258,7 +278,7 @@ async function processVesCapacityEngineLocked(tenantId: number) {
   });
 
   const fifo = computeVesBuyFifo(
-    capacityRows.map((c) => ({
+    allCapacityRows.map((c) => ({
       id: c.id,
       capacityClp: Number(c.capacityClp),
       buyPrice: Number(c.buyPrice),
@@ -274,7 +294,8 @@ async function processVesCapacityEngineLocked(tenantId: number) {
       unitPrice: Number(o.unitPrice),
       commission: Number(o.commission || 0),
       executedAt: o.executedAt,
-    }))
+    })),
+    lockedVesByOrder
   );
 
   const authoritative = !!settings?.p2pCapacityServerAuthority;

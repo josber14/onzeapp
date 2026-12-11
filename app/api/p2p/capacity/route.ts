@@ -197,6 +197,23 @@ export async function GET(req: NextRequest) {
       },
       select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
     });
+    // Bug real confirmado en vivo (dic 2026, plata real afectada): un
+    // capacity VES finalizado ya "gastó" un conjunto de compras reales (ver
+    // finalSaleParts, mismo campo que usa CLP) -- sin esto, esas mismas
+    // compras se le volvían a repartir desde cero al siguiente capacity
+    // activo, duplicando el gasto y arruinando su ganancia calculada. Mismo
+    // mecanismo que "lockedByOrder" ya usa calculateP2PCapacityStats() en
+    // el navegador para CLP.
+    const lockedVesByOrder = new Map<string, number>();
+    for (const it of items) {
+      if (it.status !== "finished") continue;
+      const parts = Array.isArray(it.finalSaleParts) ? (it.finalSaleParts as any[]) : [];
+      for (const p of parts) {
+        const key = String(p.orderNumber || "");
+        if (!key) continue;
+        lockedVesByOrder.set(key, (lockedVesByOrder.get(key) || 0) + Number(p.assignedVes || 0));
+      }
+    }
     const fifo = computeVesBuyFifo(
       items.map((it) => ({
         id: it.id,
@@ -214,7 +231,8 @@ export async function GET(req: NextRequest) {
         unitPrice: Number(o.unitPrice),
         commission: Number(o.commission),
         executedAt: o.executedAt,
-      }))
+      })),
+      lockedVesByOrder
     );
     vesBuyConsumption = new Map(fifo.capacities.map((c) => [c.id, c]));
   }
