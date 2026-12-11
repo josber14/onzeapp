@@ -556,8 +556,23 @@ export async function getCounterpartyPaymentDetails(
     return { ok: true, details: existing.buyPaymentDetails as any };
   }
 
-  const res = await client.getUserOrderDetail(orderNumber);
-  const data = res?.data;
+  // Reintento corto (dic 2026): reportado en vivo que a veces, justo después
+  // de verificar, Binance todavía no tiene el método de pago seleccionado
+  // listo para ESTE endpoint puntual (getUserOrderDetail) -- mismo patrón de
+  // atraso entre endpoints de Binance ya confirmado antes en este proyecto
+  // (ver AGENTS.md, punto 8, el lag entre listUserOrderHistory y la lectura
+  // "en vivo"). Sin esto, un solo intento vacío hacía fallar toda la
+  // verificación (sin mandar NINGÚN mensaje) aunque el dato estuviera
+  // disponible 2 segundos después.
+  let data: any = null;
+  let payMethods: any[] = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
+    const res = await client.getUserOrderDetail(orderNumber);
+    data = res?.data;
+    payMethods = Array.isArray(data?.payMethods) ? data.payMethods : [];
+    if (payMethods.length > 0) break;
+  }
   if (!data) {
     return { ok: false, error: "Binance no devolvió el detalle de la orden" };
   }
@@ -569,7 +584,6 @@ export async function getCounterpartyPaymentDetails(
     `[VES Compra] ${orderNumber}: getUserOrderDetail crudo = ${JSON.stringify(data).slice(0, 2000)}`
   );
 
-  const payMethods: any[] = Array.isArray(data.payMethods) ? data.payMethods : [];
   const selectedPayId = data.selectedPayId;
   const selected =
     payMethods.find((m: any) => String(m.id ?? m.identifier ?? "") === String(selectedPayId)) ??
@@ -585,7 +599,14 @@ export async function getCounterpartyPaymentDetails(
   // mostraban los datos del método de pago, sin el monto de la orden.
   const totalPrice = Number(data.totalPrice ?? 0);
   if (totalPrice > 0) {
-    details.push({ label: "Monto a pagar", value: `${totalPrice.toLocaleString("es-VE")} ${data.fiatUnit || "VES"}` });
+    // Pedido explícito del usuario (dic 2026): siempre 2 decimales, TRUNCADO
+    // (no redondeado) -- un tercer decimal (ej. "60.812,429") no corresponde
+    // a como se paga en Bs reales.
+    const totalPriceTruncated = Math.floor(totalPrice * 100) / 100;
+    details.push({
+      label: "Monto a pagar",
+      value: `${totalPriceTruncated.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${data.fiatUnit || "VES"}`,
+    });
   }
   const skipKeys = new Set(["id", "identifier", "payId", "icon", "tradeMethodBgColor", "color"]);
   const knownLabels: Record<string, string> = {

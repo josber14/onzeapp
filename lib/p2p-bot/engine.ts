@@ -1383,9 +1383,18 @@ async function runBinanceCycle(
     }
 
     // 4. Process each managed ad
+    // Bug real confirmado en vivo (dic 2026): `managedAds` (arriba) se
+    // comparte sin filtrar entre este loop de VENTA y processBuyAds (loop de
+    // COMPRA) -- un anuncio de Compra VES con bot activado (tradeType:"BUY")
+    // pasaba por ESTE loop igual, nunca aparecía entre `ourSellAds` (porque
+    // es de compra, no de venta) y quedaba logueando "no encontrado (se
+    // saltó)" EN CADA CICLO para siempre -- puro ruido, no llegaba a tocar
+    // su precio mal (el `continue` lo salta sin acción), pero inundaba los
+    // logs y hacía más difícil encontrar un problema real en el medio.
+    const managedSellAds = managedAds.filter((ma: any) => ma.tradeType !== "BUY");
     let firstAdPrice = 0;
     let firstAdTarget = 0;
-    for (const managedAd of managedAds) {
+    for (const managedAd of managedSellAds) {
       const adId = managedAd.adId;
       const ourSellAd = ourSellAds.find((a: any) => String(a.id) === String(adId));
       if (!ourSellAd) {

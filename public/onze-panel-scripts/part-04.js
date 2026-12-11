@@ -4451,7 +4451,7 @@ function addP2PBotStyles(){
           <button class="btn small" type="button" style="font-size:10px;padding:3px 8px;background:#fcd535;border:none;color:#1e2329;font-weight:700;" onclick="window.botPanelMarkPaidOrder('${escHtml(o.orderNumber)}')">💰 Marcar pagado</button>` : ""}
           ${!isSell && o.fiat === "VES" && botSelectedExchange === "binance" && botIsOrderVerified(o.orderNumber, o.verified) ? `
           <button class="btn small ghost" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelShowVesPaymentDetails('${escHtml(o.orderNumber)}')">📋 Detalles</button>` : ""}
-          ${o.status === "paid" ? `
+          ${isSell && o.status === "paid" ? `
           <button class="btn small danger" type="button" style="font-size:10px;padding:3px 8px;" onclick="window.botPanelReleaseOrder('${escHtml(o.orderNumber)}')">Liberar</button>` : ""}
         </div>
         <span style="margin-left:auto;font-size:10px;color:#64748b;">${dateStr} ${timeStr}</span>
@@ -5924,8 +5924,14 @@ function addP2PBotStyles(){
     // sep 2026) -- reusa exactamente el mismo flujo de confirmación por
     // clave/huella que ya existe en la lista de órdenes, no un mecanismo
     // nuevo. Solo se muestra con status "paid", igual que Binance.
+    // Bug real confirmado en vivo (dic 2026): esto nunca chequeó tradeType --
+    // en una orden de COMPRA (nosotros somos el comprador, ej. Compra VES)
+    // "Liberar" no tiene ningún sentido (ahí solo "Marcar pagado" aplica,
+    // liberar el USDT es trabajo del VENDEDOR del otro lado). Ahora exige
+    // además tradeType==="SELL" (nosotros vendiendo, el único caso real
+    // donde ONZE libera activos).
     const releaseBtn = document.getElementById("botOrderChatReleaseBtn");
-    if(releaseBtn) releaseBtn.style.display = order?.status === "paid" ? "" : "none";
+    if(releaseBtn) releaseBtn.style.display = (order?.status === "paid" && order?.tradeType === "SELL") ? "" : "none";
 
     // Botón "Marcar pagado" (Compra VES: nosotros pagamos) -- solo mientras
     // la orden sigue pendiente de pago y ya está verificada (igual criterio
@@ -5998,7 +6004,7 @@ function addP2PBotStyles(){
           }
         }
         const releaseBtn2 = document.getElementById("botOrderChatReleaseBtn");
-        if(releaseBtn2) releaseBtn2.style.display = updatedOrder?.status === "paid" ? "" : "none";
+        if(releaseBtn2) releaseBtn2.style.display = (updatedOrder?.status === "paid" && updatedOrder?.tradeType === "SELL") ? "" : "none";
         const markPaidBtn2 = document.getElementById("botOrderChatMarkPaidBtn");
         if(markPaidBtn2){
           const showMarkPaid2 = updatedOrder?.tradeType === "BUY" && updatedOrder?.fiat === "VES" && updatedOrder?.status === "pending" && botIsOrderVerified(botPanelChatActiveOrder, updatedOrder?.verified);
