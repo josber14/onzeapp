@@ -4609,7 +4609,17 @@ function addP2PBotStyles(){
     div.id = "botOrderChatOverlay";
     div.style.cssText = "display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(2,6,23,.85);backdrop-filter:blur(8px);z-index:999999;border-radius:0;overflow:hidden;";
     div.innerHTML = '<div style="display:flex;flex-direction:column;height:100%;max-width:900px;margin:0 auto;">' +
-      '<div style="display:flex;align-items:center;gap:8px;padding:12px 20px;background:linear-gradient(180deg,rgba(20,28,48,.97),rgba(13,19,35,.97));border-bottom:1px solid rgba(148,163,184,.1);box-shadow:0 1px 0 rgba(255,255,255,.02) inset;">' +
+      // Bug real confirmado en vivo (dic 2026): en el chat acoplado de
+      // escritorio (400px, ver @media min-width:701px más arriba) esta fila
+      // trae MUCHOS botones (Detalles/Marcar pagado/Órdenes/Colapsar/
+      // Cerrar/Llamar) -- a 400px no entraban todos en una sola línea y los
+      // que sobraban se desbordaban FUERA del fondo sólido del header, hacia
+      // la zona transparente del overlay (a propósito transparente en
+      // escritorio para poder seguir viendo el resto del panel) -- ahí se
+      // veía "colado" el contenido de atrás (BOT/ANUNCIO, Balance, etc.).
+      // flex-wrap:wrap deja que los botones que no entran bajen a una
+      // segunda línea, siempre dentro del fondo sólido del header.
+      '<div style="display:flex;align-items:center;flex-wrap:wrap;row-gap:6px;gap:8px;padding:12px 20px;background:linear-gradient(180deg,rgba(20,28,48,.97),rgba(13,19,35,.97));border-bottom:1px solid rgba(148,163,184,.1);box-shadow:0 1px 0 rgba(255,255,255,.02) inset;">' +
         '<div style="flex:1;min-width:0;">' +
           '<div style="display:flex;align-items:center;gap:6px;">' +
             '<div style="font-size:15px;font-weight:700;color:#f1f5f9;" id="botOrderChatCounterparty">—</div>' +
