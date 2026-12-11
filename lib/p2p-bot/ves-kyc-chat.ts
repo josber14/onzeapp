@@ -149,6 +149,7 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
       for (let i = 0; i < msgs.length; i++) {
         if (i > 0) await humanDelay();
         const ok = await send(client, order.orderNumber, msgs[i], tenantId);
+        await logBot(tenantId, "debug", "binance", `[VES chat] ${order.orderNumber}: mensaje ${i + 1}/${msgs.length} (KYC) ${ok ? "ok" : "FALLÓ"}`, undefined, "ONZE");
         if (!ok) allOk = false;
       }
 
@@ -356,13 +357,23 @@ export async function sendVesAccountOnVerify(
     ? "Ya verificamos tu orden. ✅\n\nTe envío la cuenta para que copies y pegues en tu banco."
     : "¡Hola! Gracias por tu compra. 👋\n\nTe envío la cuenta para que copies y pegues en tu banco.\n\n⚠️ IMPORTANTE: NO SE ACEPTAN PAGOS DE TERCEROS NI PAGOS DE CUENTA EMPRESA.";
 
-  await send(client, orderNumber, greeting, tenantId);
+  // dic 2026: traza por cada mensaje (no solo el resumen final) -- reportado
+  // en vivo un caso donde solo llegaron 2 de los 4 mensajes (saludo + banco,
+  // sin número de cuenta ni cédula) y nunca quedó registrado un error ni el
+  // "cuenta enviada" final, así que no había forma de saber en qué mensaje
+  // se cortó. Con esto, si vuelve a pasar, el log muestra exactamente hasta
+  // dónde llegó.
+  const okGreeting = await send(client, orderNumber, greeting, tenantId);
+  await logBot(tenantId, "debug", "binance", `[VES chat] ${orderNumber}: mensaje 1/4 (saludo) ${okGreeting ? "ok" : "FALLÓ"}`, undefined, label);
   await humanDelay();
-  await send(client, orderNumber, bank.toUpperCase(), tenantId);
+  const okBank = await send(client, orderNumber, bank.toUpperCase(), tenantId);
+  await logBot(tenantId, "debug", "binance", `[VES chat] ${orderNumber}: mensaje 2/4 (banco) ${okBank ? "ok" : "FALLÓ"}`, undefined, label);
   await humanDelay();
-  await send(client, orderNumber, accountNumber, tenantId);
+  const okAccount = await send(client, orderNumber, accountNumber, tenantId);
+  await logBot(tenantId, "debug", "binance", `[VES chat] ${orderNumber}: mensaje 3/4 (número de cuenta) ${okAccount ? "ok" : "FALLÓ"}`, undefined, label);
   await humanDelay();
-  await send(client, orderNumber, cedula, tenantId);
+  const okCedula = await send(client, orderNumber, cedula, tenantId);
+  await logBot(tenantId, "debug", "binance", `[VES chat] ${orderNumber}: mensaje 4/4 (cédula) ${okCedula ? "ok" : "FALLÓ"}`, undefined, label);
 
   await logBot(tenantId, "info", "binance", `[VES chat] ${orderNumber}: cuenta enviada (${bank})`, undefined, label);
   return { ok: true };
