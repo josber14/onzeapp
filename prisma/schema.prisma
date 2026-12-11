@@ -1604,6 +1604,16 @@ model P2PVesOrderState {
   exchange      String    @default("binance")
   orderNumber   String
   kycSentAt     DateTime?
+  // dic 2026: kycSentAt se escribía ANTES de mandar los 3 mensajes (para que
+  // dos ciclos solapados no duplicaran el envío) -- pero si el ciclo se
+  // cortaba a la mitad (ej. el error intermitente -2015 de Binance en el
+  // chat, o la pestaña del panel perdiéndose), kycSentAt quedaba grabado
+  // igual aunque los mensajes nunca hubieran salido de verdad, y nunca se
+  // reintentaba. kycConfirmedAt ahora es la ÚNICA señal de "de verdad se
+  // mandaron los 3" -- se escribe solo después de confirmar que los 3 send()
+  // devolvieron ok. Mientras no esté seteado, el próximo ciclo reintenta
+  // solo, sin que el operador tenga que hacer nada.
+  kycConfirmedAt DateTime?
   accountSentAt DateTime?
   // Mensaje de cierre (agradecimiento / pedido de calificación) al
   // completarse la orden -- ver P2PVesBuyerCount para la lógica de

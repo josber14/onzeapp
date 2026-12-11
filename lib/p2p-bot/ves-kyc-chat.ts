@@ -103,12 +103,16 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
       const existing = await prisma.p2PVesOrderState.findUnique({
         where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
       });
-      if (existing?.kycSentAt) continue; // ya se mandó, nunca repetir
+      if (existing?.kycConfirmedAt) continue; // los 3 mensajes ya se confirmaron enviados -- nunca repetir
 
-      // Reservar el envío ANTES de mandar los mensajes (no después) -- si dos
-      // ciclos se solapan justo en este instante, el segundo encuentra la
-      // fila ya creada y no duplica el KYC. Mismo patrón de "reservar primero"
-      // que ya usa start/route.ts para el advisory lock de ciclos.
+      // kycSentAt ahora es solo una reserva CORTA (evita que dos ciclos
+      // solapados manden el KYC dos veces al mismo tiempo), no una garantía
+      // de envío real -- esa la da kycConfirmedAt, más abajo. Si la reserva
+      // tiene más de 3 minutos y todavía no hay confirmación, algo se cortó
+      // a la mitad (ciclo interrumpido, error intermitente de Binance) y hay
+      // que reintentar solo, sin esperar a que el operador haga nada.
+      if (existing?.kycSentAt && Date.now() - existing.kycSentAt.getTime() < 3 * 60 * 1000) continue;
+
       await prisma.p2PVesOrderState.upsert({
         where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
         update: { kycSentAt: new Date() },
@@ -116,11 +120,22 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
       });
 
       const msgs = kycMessages();
+      let allOk = true;
       for (let i = 0; i < msgs.length; i++) {
         if (i > 0) await humanDelay();
-        await send(client, order.orderNumber, msgs[i], tenantId);
+        const ok = await send(client, order.orderNumber, msgs[i], tenantId);
+        if (!ok) allOk = false;
       }
-      await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: KYC enviado (monto ${order.totalPrice} Bs)`, undefined, "ONZE");
+
+      if (allOk) {
+        await prisma.p2PVesOrderState.update({
+          where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+          data: { kycConfirmedAt: new Date() },
+        });
+        await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: KYC enviado y confirmado (monto ${order.totalPrice} Bs)`, undefined, "ONZE");
+      } else {
+        await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: KYC incompleto (algún mensaje falló) -- se reintentará solo en unos minutos`, undefined, "ONZE");
+      }
     } catch (e: any) {
       await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en flujo KYC: ${e.message}`, undefined, "ONZE");
     }
