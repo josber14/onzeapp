@@ -593,10 +593,38 @@ export async function getCounterpartyPaymentDetails(
     return { ok: false, error: "La orden no tiene ningún método de pago asociado todavía" };
   }
 
+  // Pedido explícito del usuario (dic 2026): quitar el volcado genérico de
+  // TODOS los campos de Binance (incluía basura como "ICONURLCOLOR", una URL
+  // de ícono sin ningún uso real) -- ahora es una lista blanca fija de 4
+  // datos, en este orden exacto: Número de cuenta, Cédula de identidad,
+  // Nombre, Monto a pagar. Binance nombra estos campos distinto según el
+  // banco (ej. "ACCOUNT NUMBER", "ID NUMBER", "FULL NAME OF RECEIVER"), así
+  // que se buscan por patrón, no por nombre exacto, tanto en `fields` (lista
+  // de la UI de Binance) como en los campos planos del método de pago.
+  const rawFields: any[] = Array.isArray(selected.fields) ? selected.fields : [];
+  const findByPattern = (patterns: RegExp[]): string | null => {
+    for (const f of rawFields) {
+      const name = String(f.fieldName ?? f.name ?? f.label ?? "");
+      const value = f.fieldValue ?? f.value;
+      if (value == null || value === "") continue;
+      if (patterns.some((p) => p.test(name))) return String(value);
+    }
+    for (const [key, rawValue] of Object.entries(selected)) {
+      if (rawValue == null || rawValue === "" || typeof rawValue === "object") continue;
+      if (patterns.some((p) => p.test(key))) return String(rawValue);
+    }
+    return null;
+  };
+
+  const accountNumber = findByPattern([/account\s*number/i, /^accountno$/i, /^payAccount$/i]);
+  const idNumber = findByPattern([/id\s*number/i, /c[eé]dula/i, /identity/i]);
+  const fullName = findByPattern([/full\s*name/i, /nombre/i, /receiver/i]);
+
   const details: { label: string; value: string }[] = [];
-  // Pedido explícito del usuario (dic 2026): el monto a pagar es el primer
-  // dato que necesita ver, junto con los datos bancarios -- antes solo se
-  // mostraban los datos del método de pago, sin el monto de la orden.
+  if (accountNumber) details.push({ label: "Número de cuenta", value: accountNumber });
+  if (idNumber) details.push({ label: "Cédula de identidad", value: idNumber });
+  if (fullName) details.push({ label: "Nombre", value: fullName });
+
   const totalPrice = Number(data.totalPrice ?? 0);
   if (totalPrice > 0) {
     // Pedido explícito del usuario (dic 2026): siempre 2 decimales, TRUNCADO
@@ -607,34 +635,6 @@ export async function getCounterpartyPaymentDetails(
       label: "Monto a pagar",
       value: `${totalPriceTruncated.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${data.fiatUnit || "VES"}`,
     });
-  }
-  const skipKeys = new Set(["id", "identifier", "payId", "icon", "tradeMethodBgColor", "color"]);
-  const knownLabels: Record<string, string> = {
-    payType: "Tipo de pago",
-    payBank: "Banco",
-    paySubBank: "Sub-banco",
-    payAccount: "Cuenta / identificador",
-    accountNo: "Número de cuenta",
-    mobile: "Teléfono",
-    phone: "Teléfono",
-  };
-
-  for (const [key, rawValue] of Object.entries(selected)) {
-    if (skipKeys.has(key)) continue;
-    if (key === "fields" || key === "tradeMethodShortName") continue;
-    if (rawValue == null || rawValue === "") continue;
-    if (typeof rawValue === "object") continue;
-    details.push({ label: knownLabels[key] ?? key, value: String(rawValue) });
-  }
-
-  if (Array.isArray(selected.fields)) {
-    for (const f of selected.fields) {
-      const label = f.fieldName ?? f.name ?? f.label;
-      const value = f.fieldValue ?? f.value;
-      if (label && value != null && value !== "") {
-        details.push({ label: String(label), value: String(value) });
-      }
-    }
   }
 
   if (details.length === 0) {
