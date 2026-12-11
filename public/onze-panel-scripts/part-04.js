@@ -1777,7 +1777,10 @@ function addP2PBotStyles(){
     if(modal) modal.remove();
     modal = document.createElement("div");
     modal.id = "relevoActivateModal";
-    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
+    // z-index subido (dic 2026): el panel de "Órdenes" y el overlay del chat
+    // usan 999998/999999 -- con 9999 este modal (ej. "Datos de pago del
+    // vendedor") quedaba tapado detrás de ellos, confirmado en vivo.
+    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
     modal.addEventListener("click", function(e){ if(e.target === modal) modal.remove(); });
     modal.innerHTML = `
       <div style="background:#0d2137;border:1px solid #2a4a6a;border-radius:16px;padding:24px;max-width:420px;width:90%;">
@@ -7133,7 +7136,10 @@ function addP2PBotStyles(){
     if(modal) modal.remove();
     modal = document.createElement("div");
     modal.id = id;
-    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
+    // z-index subido (dic 2026): el panel de "Órdenes" y el overlay del chat
+    // usan 999998/999999 -- con 9999 este modal (ej. "Datos de pago del
+    // vendedor") quedaba tapado detrás de ellos, confirmado en vivo.
+    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
     modal.innerHTML = `
       <div style="background:#0d2137;border:1px solid #2a4a6a;border-radius:16px;padding:24px;max-width:420px;width:90%;">
         <h3 style="color:#00d4ff;margin-bottom:8px;">${titleHtml}</h3>

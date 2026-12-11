@@ -580,6 +580,13 @@ export async function getCounterpartyPaymentDetails(
   }
 
   const details: { label: string; value: string }[] = [];
+  // Pedido explícito del usuario (dic 2026): el monto a pagar es el primer
+  // dato que necesita ver, junto con los datos bancarios -- antes solo se
+  // mostraban los datos del método de pago, sin el monto de la orden.
+  const totalPrice = Number(data.totalPrice ?? 0);
+  if (totalPrice > 0) {
+    details.push({ label: "Monto a pagar", value: `${totalPrice.toLocaleString("es-VE")} ${data.fiatUnit || "VES"}` });
+  }
   const skipKeys = new Set(["id", "identifier", "payId", "icon", "tradeMethodBgColor", "color"]);
   const knownLabels: Record<string, string> = {
     payType: "Tipo de pago",
