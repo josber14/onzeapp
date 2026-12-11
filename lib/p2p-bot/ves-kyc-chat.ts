@@ -107,11 +107,12 @@ export async function processVesKycAutoSend(tenantId: number, client: any, label
 
       // kycSentAt ahora es solo una reserva CORTA (evita que dos ciclos
       // solapados manden el KYC dos veces al mismo tiempo), no una garantía
-      // de envío real -- esa la da kycConfirmedAt, más abajo. Si la reserva
-      // tiene más de 3 minutos y todavía no hay confirmación, algo se cortó
-      // a la mitad (ciclo interrumpido, error intermitente de Binance) y hay
-      // que reintentar solo, sin esperar a que el operador haga nada.
-      if (existing?.kycSentAt && Date.now() - existing.kycSentAt.getTime() < 3 * 60 * 1000) continue;
+      // de envío real -- esa la da kycConfirmedAt, más abajo. 60s alcanza de
+      // sobra para los 3 mensajes en un ciclo normal (~15-35s con los delays
+      // humanos); pedido explícito del usuario (dic 2026, "se deben enviar
+      // rapidos") de no hacer esperar más de lo necesario si algo se corta a
+      // la mitad -- antes era 3 min, que se sentía demasiado lento en vivo.
+      if (existing?.kycSentAt && Date.now() - existing.kycSentAt.getTime() < 60 * 1000) continue;
 
       await prisma.p2PVesOrderState.upsert({
         where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
