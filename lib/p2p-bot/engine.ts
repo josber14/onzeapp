@@ -1376,10 +1376,23 @@ async function runBinanceCycle(
     // Binance, y se va actualizando con el precio objetivo de cada anuncio a
     // medida que el ciclo avanza — asi el siguiente anuncio de este mismo
     // ciclo ya lo tiene en cuenta y no vuelven a chocar entre si.
-    const ownAdPrices = new Map<string, number>();
+    // Dic 2026 (paralelización CLP/VES, pedido explícito del usuario: que
+    // VES deje de esperar atrás de CLP en el mismo ciclo): antes era un Map
+    // chato (adId -> precio) comparado SIN mirar la moneda -- un anuncio de
+    // Venta CLP (precios ~900-1050) podía terminar comparado contra uno de
+    // Venta VES (precios en rangos parecidos, ~1090-1100) como si fueran el
+    // mismo par, cuando la regla real de Binance ("≥0.1% entre anuncios
+    // propios en la misma dirección") es por PAR de moneda, no de cuenta
+    // completa. Ahora cada entrada guarda también su moneda, y el chequeo de
+    // más abajo solo compara contra otros anuncios de la MISMA moneda --
+    // necesario además para que correr el grupo CLP y el grupo VES en
+    // paralelo (dos loops a la vez) no dependa de en qué orden termine cada
+    // red, que antes no importaba porque todo corría en un único loop
+    // estrictamente secuencial.
+    const ownAdPrices = new Map<string, { fiat: string; price: number }>();
     for (const ma of managedAds) {
       const sellAd = ourSellAds.find((a: any) => String(a.id) === String(ma.adId));
-      if (sellAd) ownAdPrices.set(String(ma.adId), Number(sellAd.price));
+      if (sellAd) ownAdPrices.set(String(ma.adId), { fiat: String((ma as any).fiat || "CLP").toUpperCase(), price: Number(sellAd.price) });
     }
 
     // 4. Process each managed ad
@@ -1394,7 +1407,18 @@ async function runBinanceCycle(
     const managedSellAds = managedAds.filter((ma: any) => ma.tradeType !== "BUY");
     let firstAdPrice = 0;
     let firstAdTarget = 0;
-    for (const managedAd of managedSellAds) {
+    // Dic 2026 (pedido explícito del usuario): separar Venta CLP de Venta
+    // VES (o cualquier otra moneda) para correrlas EN PARALELO más abajo --
+    // hoy un ciclo entero procesa todos los anuncios de venta uno por uno,
+    // con 1s de pausa entre cada uno, así que un anuncio VES que viene
+    // después de los de CLP en este array tiene que esperar a que TODOS los
+    // de CLP terminen antes de que el bot lo mire. Convertir el loop en una
+    // función que recibe el grupo de anuncios permite correr "CLP" y
+    // "todo lo demás" (VES) como dos loops independientes al mismo tiempo,
+    // sin tocar en nada la lógica de cada anuncio individual (el cuerpo del
+    // loop queda exactamente igual, solo cambia la fuente de iteración).
+    async function processSellAdsGroup(sellAdsGroup: any[]) {
+    for (const managedAd of sellAdsGroup) {
       const adId = managedAd.adId;
       const ourSellAd = ourSellAds.find((a: any) => String(a.id) === String(adId));
       if (!ourSellAd) {
@@ -1835,8 +1859,9 @@ async function runBinanceCycle(
       // precio objetivo queda demasiado cerca de otro anuncio propio, se aleja
       // lo mínimo necesario, sin bajar nunca del piso de seguridad.
       if (adMinAdPriceDiffPct > 0) {
-        for (const [otherId, otherPrice] of ownAdPrices) {
-          if (otherId === String(adId) || !otherPrice) continue;
+        for (const [otherId, otherEntry] of ownAdPrices) {
+          if (otherId === String(adId) || !otherEntry.price || otherEntry.fiat !== adFiatForCapacity) continue;
+          const otherPrice = otherEntry.price;
           const gapPct = (Math.abs(targetPrice - otherPrice) / otherPrice) * 100;
           if (gapPct < adMinAdPriceDiffPct) {
             const requiredGap = otherPrice * (adMinAdPriceDiffPct / 100);
@@ -1848,7 +1873,7 @@ async function runBinanceCycle(
           }
         }
       }
-      ownAdPrices.set(String(adId), targetPrice);
+      ownAdPrices.set(String(adId), { fiat: adFiatForCapacity, price: targetPrice });
 
       if (firstAdTarget === 0) firstAdTarget = targetPrice;
 
@@ -2025,10 +2050,27 @@ async function runBinanceCycle(
       // de sync de cantidad (más arriba, "5s de separación entre intentos de
       // sync de cantidad") queda intacto a propósito, el usuario pidió
       // explícitamente no tocar nada de lectura/actualización de saldo.
-      if (managedAds.length > 1 && managedAds.indexOf(managedAd) < managedAds.length - 1) {
+      if (sellAdsGroup.length > 1 && sellAdsGroup.indexOf(managedAd) < sellAdsGroup.length - 1) {
         await new Promise(r => setTimeout(r, 1000));
       }
     }
+    } // fin de processSellAdsGroup
+
+    // Dic 2026 (pedido explícito del usuario): CLP y "otra moneda" (hoy
+    // VES) se separan en dos grupos y corren AL MISMO TIEMPO (Promise.all),
+    // en vez de un único loop secuencial donde VES tenía que esperar a que
+    // TODOS los anuncios de CLP terminaran (red + el 1s de pausa de cada
+    // uno) antes de que el bot lo mirara. Importante: esto NO cambia en
+    // absolutamente nada el comportamiento de CLP -- sigue procesando sus
+    // propios anuncios uno por uno, en el mismo orden, con la misma pausa de
+    // 1s entre ellos, exactamente igual que antes; solo deja de esperar a
+    // VES (ni VES a CLP). El límite real de velocidad de cuenta de Binance
+    // (no revelado, ver AGENTS.md) sigue compartido entre los dos a través
+    // del mismo rate limiter (canCallPriority/canCallNonUrgent), así que
+    // esto no hace que el bot le pida más a Binance en total -- solo deja de
+    // perder tiempo esperando una moneda a la otra sin ninguna razón real.
+    const managedSellAdsClp = managedSellAds.filter((ma: any) => String((ma as any).fiat || "CLP").toUpperCase() === "CLP");
+    const managedSellAdsOtherFiat = managedSellAds.filter((ma: any) => String((ma as any).fiat || "CLP").toUpperCase() !== "CLP");
 
     // ── Anuncios de Compra (Parte 2, sep 2026) ──
     // Espejo del bloque de Venta de arriba, en función aparte
@@ -2036,12 +2078,33 @@ async function runBinanceCycle(
     // de la lógica de Venta ya probada. Usa managedAds (el mismo query de
     // arriba, sin filtrar por lado) y cruza contra myAds/ourBuyAds en vivo --
     // así funciona sin importar si la columna tradeType de un anuncio
-    // guardado quedó desactualizada.
-    try {
-      await processBuyAds(tenantId, config, client, myAds, managedAds, bs, rateLimitKey, label, log, actions, activeCapacityBuyPriceByFiat);
-    } catch (e: any) {
-      await log("error", "binance", `Error en ciclo de Compra: ${e.message}`);
-    }
+    // guardado quedó desactualizada. Ahora corre EN PARALELO con los dos
+    // grupos de Venta (antes esperaba a que el loop de Venta completo --
+    // CLP + VES -- terminara primero), por el mismo pedido de arriba: la
+    // Compra VES no tiene por qué esperar a la Venta de ningún lado.
+    await Promise.all([
+      (async () => {
+        try {
+          await processSellAdsGroup(managedSellAdsClp);
+        } catch (e: any) {
+          await log("error", "binance", `Error en ciclo de Venta (CLP): ${e.message}`);
+        }
+      })(),
+      (async () => {
+        try {
+          await processSellAdsGroup(managedSellAdsOtherFiat);
+        } catch (e: any) {
+          await log("error", "binance", `Error en ciclo de Venta (otra moneda): ${e.message}`);
+        }
+      })(),
+      (async () => {
+        try {
+          await processBuyAds(tenantId, config, client, myAds, managedAds, bs, rateLimitKey, label, log, actions, activeCapacityBuyPriceByFiat);
+        } catch (e: any) {
+          await log("error", "binance", `Error en ciclo de Compra: ${e.message}`);
+        }
+      })(),
+    ]);
 
     // 5. Sync orders -- extraída a syncBinanceOrdersOnly() (también se llama
     // de forma independiente desde executeBotCycle, sin importar si el bot
