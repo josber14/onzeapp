@@ -68,35 +68,62 @@ export async function GET(req: NextRequest) {
 // ONZE. Pedido explícito del usuario: "lo que entre por bybit que sea por
 // zinple no se puede reflejar en onze y viceversa". Ahora usa siempre el
 // label real con el que se cargó la venta.
-async function syncManualSaleToActiveCycle(tenantId: number, exchange: string, label: string, orderNumber: string, totalPrice: number) {
-  try {
-    const cycleLabel = label;
-    const cycle = await prisma.p2PCycle.findFirst({
-      where: { tenantId, exchange, label: cycleLabel, side: "SELL", status: "active" },
-    });
-    if (!cycle) return;
+// Dic 2026 (pedido explícito del usuario, investigación en vivo: "en
+// ocasiones si se suben y en ocasiones no"): se cruzaron las 91 ventas
+// manuales Binance de los últimos 14 días contra los ciclos abiertos en el
+// instante exacto de cada una -- 8 fallaron, y en 6 de esas 8 SÍ había un
+// ciclo activo válido para la cuenta correcta en ese momento (no era un
+// problema de elegir mal la cuenta ni de estar justo en el límite de cierre
+// de un ciclo). Esto descarta "no había ciclo" como causa y apunta a un
+// fallo transitorio de conexión a la base de datos en este paso en
+// particular (que hace 3 consultas seguidas: buscar el ciclo, upsert, sumar
+// total) -- esta función nunca reintentaba, y el error quedaba solo en un
+// console.warn que el usuario nunca ve. Ahora reintenta hasta 3 veces (con
+// una pausa corta entre intentos) y DEVUELVE si logró sumarse o no, para que
+// quien llama pueda avisar al usuario en vez de fallar en silencio.
+//
+// Importante: "no hay ningún ciclo activo para esta cuenta" NO es un error
+// -- es un estado normal y esperado (ej. vendiendo por Bybit sin tener
+// todavía un ciclo abierto para ese exchange). Solo se reporta `false`
+// cuando SÍ había un ciclo al que sumar y la escritura en sí falló tras
+// agotar los reintentos.
+async function syncManualSaleToActiveCycle(tenantId: number, exchange: string, label: string, orderNumber: string, totalPrice: number): Promise<boolean> {
+  const MAX_ATTEMPTS = 3;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const cycleLabel = label;
+      const cycle = await prisma.p2PCycle.findFirst({
+        where: { tenantId, exchange, label: cycleLabel, side: "SELL", status: "active" },
+      });
+      if (!cycle) return true;
 
-    const concept = `Venta manual ${exchange}`;
-    await prisma.p2PCycleManualSale.upsert({
-      where: { sourceManualSaleId: orderNumber },
-      update: { amountClp: totalPrice, concept },
-      create: { cycleId: cycle.id, concept, amountClp: totalPrice, sourceManualSaleId: orderNumber },
-    });
+      const concept = `Venta manual ${exchange}`;
+      await prisma.p2PCycleManualSale.upsert({
+        where: { sourceManualSaleId: orderNumber },
+        update: { amountClp: totalPrice, concept },
+        create: { cycleId: cycle.id, concept, amountClp: totalPrice, sourceManualSaleId: orderNumber },
+      });
 
-    const totalManualClp = await prisma.p2PCycleManualSale.aggregate({
-      where: { cycleId: cycle.id },
-      _sum: { amountClp: true },
-    });
-    await prisma.p2PCycle.update({
-      where: { id: cycle.id },
-      data: { totalManualClp: totalManualClp._sum.amountClp || 0 },
-    });
-  } catch (e: any) {
-    console.warn("[P2P manual-sale] No se pudo sumar al ciclo activo:", e?.message);
-    // No bloquear el guardado de la venta manual por esto -- la venta ya
-    // quedó guardada (lo que importa para ganancia/capacity); el ciclo se
-    // puede sumar a mano como respaldo si esto llegara a fallar.
+      const totalManualClp = await prisma.p2PCycleManualSale.aggregate({
+        where: { cycleId: cycle.id },
+        _sum: { amountClp: true },
+      });
+      await prisma.p2PCycle.update({
+        where: { id: cycle.id },
+        data: { totalManualClp: totalManualClp._sum.amountClp || 0 },
+      });
+      return true;
+    } catch (e: any) {
+      console.warn(`[P2P manual-sale] No se pudo sumar al ciclo activo (intento ${attempt}/${MAX_ATTEMPTS}):`, e?.message);
+      if (attempt < MAX_ATTEMPTS) {
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
+    }
   }
+  // No bloquear el guardado de la venta manual por esto -- la venta ya
+  // quedó guardada (lo que importa para ganancia/capacity); se avisa al
+  // que llama para que el usuario pueda sumarla a mano como respaldo.
+  return false;
 }
 
 // Borra, si existe, la entrada de ciclo que se había creado automáticamente
@@ -158,7 +185,7 @@ export async function POST(req: NextRequest) {
     create: { id: String(item.orderNumber), ...data },
   });
 
-  await syncManualSaleToActiveCycle(tenantId, data.exchange, String(item.label || "ONZE"), String(item.orderNumber), data.totalPrice);
+  const cycleSynced = await syncManualSaleToActiveCycle(tenantId, data.exchange, String(item.label || "ONZE"), String(item.orderNumber), data.totalPrice);
 
   // Pedido explícito del usuario (oct 2026): un capacity que se completa al
   // 100% con esta venta no puede quedar "Activo" esperando hasta 30 min al
@@ -167,7 +194,7 @@ export async function POST(req: NextRequest) {
   // acto si corresponde.
   await triggerCapacityEngineNow(tenantId);
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, cycleSynced });
 }
 
 export async function DELETE(req: NextRequest) {

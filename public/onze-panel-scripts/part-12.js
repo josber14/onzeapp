@@ -129,6 +129,12 @@
     .then(async res => {
       const data = await res.json().catch(()=>null);
       if(!res.ok || !data?.ok) throw new Error(data?.error || res.statusText || "Error servidor");
+      // Dic 2026: el servidor ahora avisa si pudo sumar esta venta al Ciclo
+      // de Ventas activo (con reintentos de su lado) -- se guarda acá para
+      // que el submit handler pueda avisar al usuario sin bloquear el
+      // guardado de la venta en sí (eso ya quedó bien, lo único que pudo
+      // fallar es el paso de sumarla al ciclo).
+      window.__lastManualSaleCycleSynced = data?.cycleSynced !== false;
       return true;
     })
     .catch(e => {
@@ -7003,6 +7009,13 @@
           if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "Registrar venta"; }
           onzeAlert("No se pudo guardar la venta en el servidor (revisa tu conexión) -- no se registró en ningún lado. Intenta de nuevo.");
           return;
+        }
+        // Dic 2026: la venta en sí ya quedó guardada (cuenta para
+        // ganancia/capacity) -- esto solo avisa si el paso aparte de sumarla
+        // al Ciclo de Ventas activo falló tras reintentar del lado del
+        // servidor, para que no quede "perdida" en silencio como antes.
+        if(window.__lastManualSaleCycleSynced === false){
+          onzeAlert("La venta se guardó bien, pero no se pudo sumar automáticamente al Ciclo de Ventas activo (fallo de conexión pasajero). Sumala a mano con \"+ Venta Manual\" en esa pantalla.");
         }
 
         if(exVal === "bybit"){

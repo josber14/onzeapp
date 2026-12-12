@@ -145,18 +145,40 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      // Dic 2026 (pedido explícito del usuario: VES reacciona cada ~20s en
+      // vez de cada ~1s cuando nadie tiene el panel abierto, porque esta
+      // vuelta procesaba cada cuenta UNA POR UNA, en fila -- 5 cuentas
+      // seguidas (de varios tenants) antes de volver a la primera). La
+      // demora real de cada cuenta es esperar la respuesta de Binance, no
+      // CPU -- así que correrlas TODAS en paralelo (en vez de en fila) hace
+      // que cada vuelta tarde lo que tarda la más lenta, no la suma de
+      // todas, sin pedirle más CPU al servidor ni sumar ningún llamado/cron
+      // nuevo (mismo disparo de Vercel, mismo RUN_BUDGET_MS de siempre).
+      // Requiere que el estado en memoria de cada cuenta esté separado por
+      // tenantId+label (ver binanceStates en engine.ts, arreglado en esta
+      // misma sesión) -- antes de este fix, dos labels del mismo tenant
+      // corriendo a la vez podían pisarse datos a mitad de ciclo.
+      const toRun: { tenantId: number; label: string }[] = [];
       for (const { tenantId, label, lastCycleAt } of byPair.values()) {
-        if (Date.now() - startedAt >= RUN_BUDGET_MS) break;
         if (lastCycleAt && Date.now() - lastCycleAt.getTime() < SKIP_IF_CYCLED_WITHIN_MS) {
           cyclesSkipped++;
           continue;
         }
-        try {
-          await executeBotCycle(tenantId, label);
-          cyclesRun++;
-        } catch (e: any) {
-          errors.push(`tenant ${tenantId} (${label}): ${e?.message || e}`);
-        }
+        toRun.push({ tenantId, label });
+      }
+
+      if (toRun.length > 0) {
+        const results = await Promise.allSettled(
+          toRun.map(({ tenantId, label }) => executeBotCycle(tenantId, label))
+        );
+        results.forEach((r, i) => {
+          if (r.status === "fulfilled") {
+            cyclesRun++;
+          } else {
+            const { tenantId, label } = toRun[i];
+            errors.push(`tenant ${tenantId} (${label}): ${r.reason?.message || r.reason}`);
+          }
+        });
       }
 
       rounds++;

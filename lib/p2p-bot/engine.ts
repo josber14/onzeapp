@@ -62,7 +62,21 @@ interface BinanceState {
   // cache -- y el filtro de más abajo -- asumían CLP siempre).
   buyCompetitorCacheByFiat: Record<string, CompetitorCacheEntry>;
 }
-const binanceStates = new Map<number, BinanceState>();
+// Dic 2026: antes la clave era SOLO tenantId -- ONZE y ZINPLE de un mismo
+// tenant (que sí corren con cuentas de Binance distintas) compartían el
+// mismo "cajón" en memoria (anuncios propios cacheados, caché de
+// competidores, adStates). Nunca causó un bug real porque el cron de
+// respaldo (bot-cycle-cron) siempre procesó las cuentas una por una, en fila
+// -- un label nunca se ejecutaba mientras el otro seguía corriendo, así que
+// nunca llegaban a pisarse. Se vuelve necesario arreglarlo AHORA porque el
+// paso siguiente (paralelizar ese mismo cron, pedido explícito del usuario
+// para que VES reaccione más rápido sin sumar un segundo llamado/costo)
+// haría que ONZE y ZINPLE corran de verdad al mismo tiempo por primera vez
+// -- sin esto, uno podría sobrescribir el `cachedMyAds`/caché de competidores
+// del otro a mitad de ciclo y calcular un precio con datos de la cuenta
+// equivocada. Clave ahora: "tenantId:label", igual que ya usan
+// lastFullCycleAt/rateLimitKey/etc.
+const binanceStates = new Map<string, BinanceState>();
 
 // Freno mínimo entre ciclos completos reales por cuenta+exchange (ver uso en
 // executeBotCycle) -- clave "tenantId:label:exchange" para no mezclar ONZE
@@ -98,8 +112,9 @@ const BUY_AUTO_CLOSE_CHECK_GAP_MS = 60_000;
 // jul 2026: un comprador esperó ~2 min por su respuesta con solo 5
 // conversaciones activas). Ver chat-lock.ts para el mecanismo del lock.
 
-function getBinanceState(tenantId: number): BinanceState {
-  let s = binanceStates.get(tenantId);
+function getBinanceState(tenantId: number, label: string): BinanceState {
+  const key = `${tenantId}:${label}`;
+  let s = binanceStates.get(key);
   if (!s) {
     s = {
       competitorCacheByFiat: {},
@@ -107,7 +122,7 @@ function getBinanceState(tenantId: number): BinanceState {
       adStates: new Map(),
       buyCompetitorCacheByFiat: {},
     };
-    binanceStates.set(tenantId, s);
+    binanceStates.set(key, s);
   }
   return s;
 }
@@ -564,7 +579,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
 
       if (isDisabled && !chatEnabled && !force) {
         await l( "info", exchange, `Bot ${exchange} deshabilitado en su sesión`);
-        if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+        if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
         continue;
       }
 
@@ -580,7 +595,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
       const cycleGateKey = `${tenantId}:${label}:${exchange}`;
       const lastFullCycleAtMs = lastFullCycleAt.get(cycleGateKey) || 0;
       if (!force && Date.now() - lastFullCycleAtMs < MIN_CYCLE_GAP_MS) {
-        if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+        if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
         continue;
       }
 
@@ -607,7 +622,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
           })
           .catch(() => null);
         if (dbLastCycle?.lastCycleAt && Date.now() - dbLastCycle.lastCycleAt.getTime() < CROSS_TAB_CYCLE_GAP_MS) {
-          if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+          if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
           continue;
         }
       }
@@ -637,7 +652,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
         });
         if (!creds) {
           await l("warn", "binance", "Sin credenciales Binance configuradas");
-          cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+          cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
           continue;
         }
 
@@ -648,13 +663,13 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
           binancePromises.push((async () => {
             try {
               const result = await runBinanceCycle(tenantId, activeConfig, creds.apiKey, creds.secretKey, label);
-              cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+              cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
               if (result.actions.length > 0) {
                 actions.push(...result.actions);
                 await l( "info", "binance", `${result.actions.length} acción(es) ejecutada(s)`, { actions: result.actions });
               }
             } catch (e: any) {
-              cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+              cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
               await l( "error", "binance", `Error en ciclo Binance: ${e.message}`);
             }
           })());
@@ -703,7 +718,7 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
         }
 
         if (binancePromises.length > 0) await Promise.all(binancePromises);
-        if (cycleState.binance === undefined) cycleState.binance = await buildBinanceState(getBinanceState(tenantId), `${tenantId}:${label}`);
+        if (cycleState.binance === undefined) cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
       } else if (exchange === "bybit") {
         // Pedido explícito del usuario (dic 2026): "todos los exchange se
         // van a usar pero con distintas cuentas... lo que entre por bybit
@@ -1037,7 +1052,7 @@ async function runBinanceCycle(
 ): Promise<{ actions: BotAction[] }> {
   const actions: BotAction[] = [];
   const client = new BinanceP2PClient(apiKey, secretKey);
-  const bs = getBinanceState(tenantId);
+  const bs = getBinanceState(tenantId, label);
   const rateLimitKey = `${tenantId}:${label}`;
   const log = (level: string, exchange: string | null, message: string, details?: any): Promise<void> =>
     logBot(tenantId, level, exchange, message, details, label);
