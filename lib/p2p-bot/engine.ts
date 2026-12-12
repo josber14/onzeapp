@@ -892,11 +892,24 @@ async function createVesAutoCapacity(tenantId: number, orderId: string, order: {
   commission: number;
   unitPrice: number;
   executedAt: Date;
+  totalPrice: number;
 }) {
-  const netUsdt = Math.max(order.amount - order.commission, 0);
+  // Pedido explícito del usuario (dic 2026, plata real -- confirmado contra
+  // su banco real): la comisión de Binance al VENDER se cobra en USDT, NUNCA
+  // le quita VES al monto que de verdad entra al banco. Antes acá se restaba
+  // la comisión del USDT (netUsdt) y ESE usdt neto se usaba para calcular el
+  // tamaño en VES del capacity (capacityClp = netUsdt * buyPrice) -- eso
+  // inflaba el "gasto" en VES por una comisión que en realidad nunca salió
+  // de VES, dejando el "Saldo de cuenta" (vendido - comprado) más bajo que
+  // el saldo real del banco. Ahora el capacity usa el monto COMPLETO (bruto)
+  // tanto en VES (order.totalPrice, lo que el comprador pagó de verdad) como
+  // en USDT (order.amount) -- la comisión sigue intacta y disponible en
+  // P2PBotOrder.commission (en USDT) para cualquier cálculo de ganancia que
+  // la necesite, solo deja de restarse del tamaño del capacity.
+  const grossUsdt = order.amount;
   const buyPrice = order.unitPrice;
-  if (netUsdt <= 0 || buyPrice <= 0) return;
-  const capacityClp = netUsdt * buyPrice;
+  if (grossUsdt <= 0 || buyPrice <= 0) return;
+  const capacityClp = order.totalPrice > 0 ? order.totalPrice : grossUsdt * buyPrice;
   const id = `cap_ves_auto_${orderId}`;
   const date = chileDayKeyEngine(order.executedAt) || chileDayKeyEngine(new Date());
   const data = {
@@ -905,7 +918,7 @@ async function createVesAutoCapacity(tenantId: number, orderId: string, order: {
     provider: "Auto (venta Binance)",
     capacityClp,
     buyPrice,
-    usdtAmount: netUsdt,
+    usdtAmount: grossUsdt,
     date,
     status: "active",
   };
@@ -1027,7 +1040,7 @@ async function syncBinanceOrdersOnly(
       }
       if (becameCompletedNow) {
         try {
-          await createVesAutoCapacity(tenantId, orderId, { amount: amountUsdt, commission: commissionUsdt, unitPrice, executedAt });
+          await createVesAutoCapacity(tenantId, orderId, { amount: amountUsdt, commission: commissionUsdt, unitPrice, executedAt, totalPrice: Number(o.totalPrice ?? o.totalAmount ?? 0) });
         } catch (e: any) {
           await log("warn", "binance", `Orden ${orderId}: no se pudo crear el capacity automático de VES (${e.message})`);
         }
