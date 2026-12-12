@@ -115,13 +115,15 @@
       if(skipoContent) skipoContent.style.display = "none";
     }
     if(!window.HAS_ONZE_CORE_BUSINESS){
-      // Pedido explícito del usuario (ago 2026): Noticias, AKI TRANSFERS y
-      // Clientes USDT son líneas de negocio de ONZE que no tienen que ver
-      // con el bot P2P vendible -- se ocultan por completo para cualquier
-      // tenant sin negocio ONZE. Inicio SÍ se mantiene visible (pedido
-      // explícito del usuario, ago 2026 -- no es específico de ONZE).
+      // Pedido explícito del usuario (ago 2026): Noticias y Clientes USDT
+      // son líneas de negocio de ONZE que no tienen que ver con el bot P2P
+      // vendible -- se ocultan por completo para cualquier tenant sin
+      // negocio ONZE. Inicio SÍ se mantiene visible (pedido explícito del
+      // usuario, ago 2026 -- no es específico de ONZE). AKI TRANSFERS (antes
+      // acá también) se eliminó por completo (dic 2026, pedido explícito del
+      // usuario -- esa línea de negocio ya no se usa).
       const hiddenNav = document.querySelectorAll(
-        '[data-view-target="noticias"], [data-view-target="socio-bn"], [data-view-target="usdt-clients"]'
+        '[data-view-target="noticias"], [data-view-target="usdt-clients"]'
       );
       let wasOnHiddenView = false;
       hiddenNav.forEach(el => {
@@ -129,7 +131,7 @@
         el.style.display = "none";
         el.setAttribute("aria-hidden", "true");
       });
-      ["view-noticias", "view-socio-bn", "view-usdt-clients"].forEach(id => {
+      ["view-noticias", "view-usdt-clients"].forEach(id => {
         const view = document.getElementById(id);
         if(view && view.classList.contains("active")){
           wasOnHiddenView = true;
