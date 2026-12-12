@@ -5434,7 +5434,7 @@
   window.downloadVesBuyDetailCsv = function downloadVesBuyDetailCsv(){
     const stats = calculateP2PCapacityStats("VES");
     const rows = getVesBuyDetailRows(stats).slice().reverse(); // más vieja primero, como una planilla normal
-    const header = ["Capacity", "Tasa de venta (VES/USDT)", "Fecha compra", "Orden", "USDT comprado", "VES pagado", "Lo que costaria comprar ese USDT a tasa costo (VES)", "Ganancia (VES)", "Ganancia (USDT)"];
+    const header = ["Capacity", "Tasa de venta (VES/USDT)", "Fecha compra", "Orden", "USDT comprado", "VES pagado", "Debia costar (VES)", "Ganancia (VES)", "Ganancia (USDT)"];
     const lines = [header.join(";")];
     let totalUsdt = 0, totalVes = 0, totalProfitVes = 0, totalProfitUsdt = 0;
     rows.forEach(r => {
