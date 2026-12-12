@@ -5132,6 +5132,16 @@
     const avgBuyUsed = data.soldUsdt > 0 ? data.costClp / data.soldUsdt : 0;
     const sign = data.profitUsdt >= 0 ? "+" : "-";
     const dailyBreakdown = getP2PDailyBreakdownFromCapacity(stats, range, modalExchange);
+    // Soporte Venezuela (dic 2026, pedido explícito del usuario): este modal
+    // ("Estadísticas") tenía TODA la moneda hardcodeada en "CLP", incluso
+    // viendo la pestaña VES -- y además mostraba los montos en moneda local
+    // (VES/CLP) sin decimales (igual que CLP, que no usa centavos reales en
+    // este negocio), cuando las órdenes VES reales SÍ tienen decimales (ver
+    // "totalPrice"/unitPrice de P2PBotOrder). Ahora la etiqueta de moneda y
+    // la cantidad de decimales siguen a modalFiat, igual que ya hace el
+    // resto del dashboard (ver calculateP2PCapacityStats/fiat).
+    const fiat = modalFiat;
+    const moneyDec = fiat === "VES" ? 2 : 0;
 
     content.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
@@ -5182,19 +5192,19 @@
           const GREEN = "#34d399", RED = "#fb7185", WHITE = "#f8fafc";
           const profitColor = data.profitUsdt >= 0 ? GREEN : RED;
           const cards = [
-            p2pDashCard(`CLP recibido ${exLabel}`, p2pCapMoney(data.clpReceived, 0) + " CLP", { main: true, color: GREEN }),
+            p2pDashCard(`${fiat} recibido ${exLabel}`, p2pCapMoney(data.clpReceived, moneyDec) + ` ${fiat}`, { main: true, color: GREEN }),
             p2pDashCard(`USDT vendido ${exLabel}`, p2pCapMoney(data.soldUsdt, 2) + " USDT", { color: GREEN }),
             p2pDashCard(
               "Ganancia (ya con comisión descontada)",
               sign + p2pCapMoney(Math.abs(data.profitUsdt), 2) + " USDT",
-              { color: profitColor, sub: sign + p2pCapMoney(Math.abs(data.profitClp), 0) + " CLP", subColor: profitColor }
+              { color: profitColor, sub: sign + p2pCapMoney(Math.abs(data.profitClp), moneyDec) + ` ${fiat}`, subColor: profitColor }
             ),
             p2pDashCard("Ganancia %", p2pCapMoney(data.profitPct, 2) + "%", { color: profitColor }),
             p2pDashCard(`Comisión ${exLabel}`, p2pCapMoney(data.commissionUsdt, 2) + " USDT", { color: WHITE }),
             p2pDashCard(
               "Tasas promedio",
-              `<span style="font-size:13px;">Tasa promedio venta: <strong style="color:${GREEN};">${p2pCapMoney(avgSellPrice, 2)} CLP</strong></span>`,
-              { color: WHITE, sub: `Tasa promedio compra: <strong style="color:#38bdf8;">${p2pCapMoney(avgBuyUsed, 2)} CLP</strong>` }
+              `<span style="font-size:13px;">Tasa promedio venta: <strong style="color:${GREEN};">${p2pCapMoney(avgSellPrice, 2)} ${fiat}</strong></span>`,
+              { color: WHITE, sub: `Tasa promedio compra: <strong style="color:#38bdf8;">${p2pCapMoney(avgBuyUsed, 2)} ${fiat}</strong>` }
             ),
             p2pDashCard(
               "Capital P2P",
@@ -5203,11 +5213,11 @@
             ),
             p2pDashCard(
               "PPM a pagar (SII)",
-              p2pHasPpmPct ? p2pCapMoney(p2pPpmClp, 0) + " CLP" : "Configura el %",
+              p2pHasPpmPct ? p2pCapMoney(p2pPpmClp, moneyDec) + ` ${fiat}` : "Configura el %",
               {
                 color: "#fbbf24",
                 sub: p2pHasPpmPct
-                  ? `${p2pPpmUsdt !== null ? p2pCapMoney(p2pPpmUsdt, 2) + " USDT · " : ""}${p2pCapMoney(p2pPpmPct, 2)}% del CLP recibido — click para editar`
+                  ? `${p2pPpmUsdt !== null ? p2pCapMoney(p2pPpmUsdt, 2) + " USDT · " : ""}${p2pCapMoney(p2pPpmPct, 2)}% del ${fiat} recibido — click para editar`
                   : "Click para definir el % (pendiente con tu contadora)",
                 onClick: "window.p2pOpenPpmModal()", title: "Click para editar el % de PPM",
               }
@@ -5286,7 +5296,7 @@
               cards.push(`<div class="p2p-dashboard-card">
                 <div class="p2p-dashboard-label">Ganancia neta a repartir</div>
                 <div style="font-size:16px;font-weight:900;color:${colorN};">
-                  ${signN}${p2pCapMoney(netoUsdt, 2)} USDT <span style="color:#8aa0ba;font-weight:700;">· ${signN}${p2pCapMoney(netoClp, 0)} CLP</span>
+                  ${signN}${p2pCapMoney(netoUsdt, 2)} USDT <span style="color:#8aa0ba;font-weight:700;">· ${signN}${p2pCapMoney(netoClp, moneyDec)} ${fiat}</span>
                 </div>
                 ${personRowP2P("Hector")}
                 ${personRowP2P("Josber")}
@@ -5308,8 +5318,8 @@
                 const dProfitUsdt = d.avgBuyPrice > 0 ? d.profitClp / d.avgBuyPrice : null;
                 return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
                   <span style="color:#f8fafc;">${d.date}</span>
-                  <span style="color:#8aa0ba;">${p2pCapMoney(d.clpReceived, 0)} CLP</span>
-                  <span style="color:${dColor};text-align:right;">${dSign}${p2pCapMoney(Math.abs(d.profitClp), 0)} CLP${dProfitUsdt !== null ? `<br><span style="font-size:11px;">${dSign}${p2pCapMoney(Math.abs(dProfitUsdt), 2)} USDT</span>` : ""}</span>
+                  <span style="color:#8aa0ba;">${p2pCapMoney(d.clpReceived, moneyDec)} ${fiat}</span>
+                  <span style="color:${dColor};text-align:right;">${dSign}${p2pCapMoney(Math.abs(d.profitClp), moneyDec)} ${fiat}${dProfitUsdt !== null ? `<br><span style="font-size:11px;">${dSign}${p2pCapMoney(Math.abs(dProfitUsdt), 2)} USDT</span>` : ""}</span>
                 </div>`;
               }).join("")
             : `<div class="p2p-dashboard-empty">Sin ventas en este rango.</div>`}
