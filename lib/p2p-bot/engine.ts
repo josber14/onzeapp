@@ -1112,6 +1112,20 @@ async function runBinanceCycle(
           let syncedAny = false;
           for (const ma of managedAds) {
             if (!ma.adId) continue;
+            // Pedido explícito del usuario (dic 2026): este sync existe para
+            // que un anuncio de VENTA siempre pueda ofrecer el saldo REAL
+            // disponible (no puede vender USDT que no tiene) -- pero para un
+            // anuncio de COMPRA (hoy solo existe el de VES) esta misma lógica
+            // no tiene sentido: la cantidad que se puede COMPRAR depende de
+            // cuánto VES/fiat tiene para pagar, no de cuánto USDT ya tiene en
+            // la wallet. Antes esto bajaba el límite del anuncio de Compra
+            // cada vez que el saldo de USDT bajaba por OTRO motivo (ej. una
+            // venta manual aparte), impidiendo que alguien pudiera venderle
+            // más de lo que el saldo de ese momento permitía, aunque el
+            // usuario hubiera puesto a propósito un límite más alto en
+            // Binance. El límite de un anuncio de Compra se fija a mano en
+            // Binance y el bot ya no lo toca.
+            if (String(ma.tradeType || "SELL").toUpperCase() === "BUY") continue;
             const adInAds = myAds.find((a: any) => a?.id === ma.adId);
             const currQty = Number(adInAds?.lastQuantity ?? adInAds?.quantity ?? 0);
             const needed = balance - currQty;
@@ -2381,7 +2395,7 @@ async function processBuyAds(
       targetPrice = Math.min(fixedPrice, ceiling);
       await log("debug", "binance", `Ad Compra ${adId}: estrategia precio fijo — fixedPrice=${fixedPrice} ceiling=${ceiling.toFixed(4)} targetPrice=${targetPrice.toFixed(4)}`);
     } else {
-      let competitors: any[];
+      let competitors: any[] = [];
       let needsPaymentFilter = true;
       const adTransAmount = managedAd.botCompeteTransAmount ? Number(managedAd.botCompeteTransAmount) : null;
 
@@ -2416,18 +2430,52 @@ async function processBuyAds(
           // páginas (100 competidores) para que un método menos común tenga
           // margen real de aparecer antes del filtro local (mismo arreglo
           // que el lado de Venta).
+          // Dic 2026 (pedido explícito del usuario, caso real: anuncio
+          // "Mercantil" pegado en el techo durante horas mientras DIOSESBUENO
+          // y Criptochela competían a mejor precio en vivo en la app). Se
+          // probó en vivo, 2 veces, pedirle el filtro directo a Binance con
+          // estos mismos parámetros -- al revés de lo que decía el hallazgo
+          // anterior (devolvía 0 siempre), esta vez devolvió resultados
+          // reales y correctos las 2 veces (coincidiendo con la app real,
+          // nombre por nombre). Como esa investigación anterior fue
+          // específicamente desde el SERVIDOR de producción (acá se probó
+          // desde otro entorno), no se puede descartar del todo que Binance
+          // trate distinto esa llamada según de dónde venga -- por eso esto
+          // NO reemplaza el fetch sin filtro de abajo, se intenta PRIMERO y
+          // si no trae nada (0 resultados o error), se cae exactamente al
+          // mismo camino de siempre (fetch sin filtro + filtro local), sin
+          // perder nada si el hallazgo viejo resulta ser cierto desde Vercel.
+          let filteredByApi = false;
           try {
-            const pages = await Promise.all(
+            const pagesFiltered = await Promise.all(
               [1, 2, 3, 4, 5].map((page) =>
-                client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) })
+                client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page, payTypes, ...(adTransAmount ? { transAmount: adTransAmount } : {}) })
               )
             );
-            const combined = pages.flatMap((p) => p?.data ?? []);
-            competitors = combined.map(normalizeBinanceAd);
-            await log("debug", "binance", `Ad Compra ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
+            const combinedFiltered = pagesFiltered.flatMap((p) => p?.data ?? []);
+            if (combinedFiltered.length > 0) {
+              competitors = combinedFiltered.map(normalizeBinanceAd);
+              needsPaymentFilter = false;
+              filteredByApi = true;
+              await log("debug", "binance", `Ad Compra ${adId}: fetch CON filtro payTypes=${JSON.stringify(payTypes)} devolvió ${competitors.length} competidores`);
+            }
           } catch (e: any) {
-            await log("warn", "binance", `Ad Compra ${adId}: error en fetch, usando cache: ${e.message}`);
-            competitors = [...rawBuyCompetitors];
+            await log("debug", "binance", `Ad Compra ${adId}: fetch con filtro payTypes falló (${e.message}), probando sin filtro`);
+          }
+          if (!filteredByApi) {
+            try {
+              const pages = await Promise.all(
+                [1, 2, 3, 4, 5].map((page) =>
+                  client.getOnlineAds({ asset: "USDT", fiat: adFiat, tradeType: "SELL", rows: 20, page, payTypes: [], ...(adTransAmount ? { transAmount: adTransAmount } : {}) })
+                )
+              );
+              const combined = pages.flatMap((p) => p?.data ?? []);
+              competitors = combined.map(normalizeBinanceAd);
+              await log("debug", "binance", `Ad Compra ${adId}: fetch sin filtro devolvió ${competitors.length} competidores (se filtra localmente por payTypes=${JSON.stringify(payTypes)})${adTransAmount ? ` transAmount=${adTransAmount}` : ""}`);
+            } catch (e: any) {
+              await log("warn", "binance", `Ad Compra ${adId}: error en fetch, usando cache: ${e.message}`);
+              competitors = [...rawBuyCompetitors];
+            }
           }
         } else {
           competitors = [...rawBuyCompetitors];
