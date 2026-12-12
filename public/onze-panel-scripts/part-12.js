@@ -383,6 +383,10 @@
       // Ver getP2PCapacityBaselineTs() -- fecha de inicio ÚNICA para todos
       // los dispositivos, en vez de que cada navegador se invente la suya.
       window.__p2pServerResetCutoff = Number(data?.resetCutoff || 0) || 0;
+      // Compras VES sin capacity que las cubra (sobreventa de Bs, dic
+      // 2026) -- ver computeVesBuyFifo, lib/p2p-ves-buy-fifo.ts. Solo viene
+      // no-vacío en la respuesta de VES.
+      window.__p2pVesUnassignedBuys = Array.isArray(dataVes?.unassignedBuys) ? dataVes.unassignedBuys : [];
       if (data?.ok && Array.isArray(data.items)) {
         // Siempre que el usuario haya indicado limpieza manual (flag persistente),
         // ignorar datos del servidor y borrar registros remotos para que no resuciten.
@@ -914,6 +918,64 @@
         };
       }
 
+      // VES finalizado (dic 2026, pedido explícito del usuario: "prefiero
+      // que muestre el histórico acumulado, hazlo"). La rama de arriba (VES
+      // activo) nunca corre acá porque exige status !== "finished" -- sin
+      // esto, en cuanto TODOS los capacity VES quedan finalizados (ej. se
+      // sobrevendieron Bs y no queda ninguno activo), este capacity caía al
+      // cálculo genérico de más abajo (pensado para CLP), que a su vez
+      // también excluye "finished" de los totales globales -- el resumen
+      // completo (Capital P2P, USDT comprados, etc.) se veía en 0 pese a
+      // que el historial real (finalSoldUsdt/finalClpReceived, ya guardado
+      // en Neon al cerrar el capacity) sigue intacto. Usa los mismos campos
+      // YA normalizados arriba en capacities.map (item.usedUsdt/clpReceived/
+      // commissionUsdt/commissionClp son finalSoldUsdt/finalClpReceived/
+      // finalCommissionUsdt/finalCommissionClp) -- no depende de que el
+      // servidor recalcule el FIFO para un capacity finalizado (no lo hace,
+      // ver computeVesBuyFifo: filtra status==="finished" a propósito).
+      // También expone buyParts desde item.saleParts (=finalSaleParts, las
+      // compras reales que cerraron este capacity) para que
+      // getP2PRangeStatsFromCapacity pueda seguir contando "Hoy"/"Este mes"
+      // sobre compras de un capacity ya finalizado.
+      if(fiat === "VES" && item.status === "finished"){
+        const capTotalClp = Number(item.totalCost || item.capacityClp || 0);
+        const capTotalUsdt = Number(item.usdtAmount || 0);
+        const vesPaid = Number(item.clpReceived || 0);
+        const vesBoughtUsdt = Number(item.usedUsdt || 0);
+        const vesCommissionUsdt = Number(item.commissionUsdt || 0);
+        const vesCommissionClp = Number(item.commissionClp || 0);
+        const vesRemainingUsdtTarget = Math.max(capTotalUsdt - vesBoughtUsdt, 0);
+        const vesRemaining = Math.max(capTotalClp - vesPaid, 0);
+        const vesProfit = vesBoughtUsdt * price - vesPaid;
+
+        totalCapacityUsdt += capTotalUsdt;
+        totalCapacityCostClp += capTotalClp;
+        smartReceivedUsdt += vesBoughtUsdt;
+        smartRemainingUsdt += vesRemainingUsdtTarget;
+        smartCoveredClp += vesPaid;
+        usedCostClp += vesBoughtUsdt * price;
+        allocatedClpReceived += vesPaid;
+        allocatedCommissionUsdt += vesCommissionUsdt;
+        allocatedCommissionClp += vesCommissionClp;
+
+        return {
+          ...item,
+          usedCost: vesBoughtUsdt * price,
+          usedUsdt: vesBoughtUsdt,
+          clpReceived: vesPaid,
+          commissionUsdt: vesCommissionUsdt,
+          commissionClp: vesCommissionClp,
+          remainingUsdt: vesRemainingUsdtTarget,
+          pendingClp: vesRemaining,
+          profitClp: vesProfit,
+          profitUsdt: price > 0 ? vesProfit / price : 0,
+          avgSellPriceCap: price,
+          commissionPct: vesBoughtUsdt > 0 ? (vesCommissionUsdt / vesBoughtUsdt) * 100 : 0,
+          profitPct: vesPaid > 0 ? (vesProfit / vesPaid) * 100 : 0,
+          buyParts: Array.isArray(item.saleParts) ? item.saleParts : [],
+        };
+      }
+
       // paidClp se registra al crear el capacity. manualPaymentsClp se
       // registra al completar saldo parcial (pago directo al proveedor,
       // fuera de Binance). Pedido explícito del usuario (ago 2026): ya NO
@@ -1032,7 +1094,24 @@
       unassignedSaleUsdt,
       unassignedSaleClp,
       unassignedCommissionUsdt,
-      unassignedSaleDetail
+      unassignedSaleDetail,
+      // Compras VES que exceden TODOS los capacity activos (sobreventa de
+      // Bs, dic 2026, pedido explícito del usuario: "quiero que me de un
+      // aviso cuando se venda bs demas de cuantos ves estan pendiente por
+      // asignar"). El servidor ya calcula esto (computeVesBuyFifo,
+      // lib/p2p-ves-buy-fifo.ts) -- syncP2PCapacityFromServer lo guarda en
+      // window.__p2pVesUnassignedBuys en cada sync, acá solo se expone para
+      // que el panel pueda avisar. El motor ya lo absorbe solo en cuanto
+      // se registre un capacity VES nuevo, esto es puramente informativo.
+      unassignedBuyVes: fiat === "VES" && Array.isArray(window.__p2pVesUnassignedBuys)
+        ? window.__p2pVesUnassignedBuys.reduce((sum, u) => sum + Number(u.ves || 0), 0)
+        : 0,
+      unassignedBuyUsdt: fiat === "VES" && Array.isArray(window.__p2pVesUnassignedBuys)
+        ? window.__p2pVesUnassignedBuys.reduce((sum, u) => sum + Number(u.usdt || 0), 0)
+        : 0,
+      unassignedBuyDetail: fiat === "VES" && Array.isArray(window.__p2pVesUnassignedBuys)
+        ? window.__p2pVesUnassignedBuys
+        : []
     };
   }
 
@@ -3242,6 +3321,47 @@
                         return `<div class="p2p-capacity-meta" style="font-family:monospace;font-size:12px;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
                           <span>${dateStr} · ${d.exchange}${d.isManual ? " (manual)" : ""} · ${p2pCapMoney(d.usdt, 2)} USDT / ${p2pCapMoney(d.clp, 0)} ${fiat} · orden: ${d.orderNumber || "(sin número)"}</span>
                           ${canDelete ? `<button class="btn small danger" type="button" onclick="window.deleteP2PUnassignedManualSale('${d.orderNumber}','${d.exchange}',${d.isManual ? 'true' : 'false'})" title="Borrar este registro (ej: si es basura sin monto real)" style="padding:2px 6px;font-size:12px;line-height:1;flex-shrink:0;">🗑️</button>` : ""}
+                        </div>`;
+                      }).join("")}
+                    </div>`
+                  : ""
+              }
+            </div>`
+          : ""
+      }
+
+      ${
+        // Compras VES que exceden TODOS los capacity activos (sobreventa de
+        // Bs, dic 2026, pedido explícito del usuario: "quiero que me de un
+        // aviso cuando se venda bs demas de cuantos ves estan pendiente por
+        // asignar"). A diferencia del aviso CLP de arriba, acá no hace
+        // falta "resolver" nada a mano -- el motor (computeVesBuyFifo) ya
+        // asigna este sobrante solo en cuanto se registre un capacity VES
+        // nuevo. El botón solo abre el mismo modal de "Registrar capacity".
+        fiat === "VES" && Number(stats.unassignedBuyVes || 0) > 0
+          ? `<div class="p2p-capacity-card" style="margin-top:12px;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.07);">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <div class="p2p-capacity-title" style="color:#fbbf24;">Compras sin capacity que las cubra (sobreventa de Bs)</div>
+                  <div class="p2p-capacity-meta" style="margin-top:5px;">
+                    Vendiste más Bs de los que tenías en capacity activo -- hay ${p2pCapMoney(stats.unassignedBuyVes, 0)} VES (≈ ${p2pCapMoney(stats.unassignedBuyUsdt, 2)} USDT) de compras ya hechas que todavía no tienen un capacity que las cubra.
+                  </div>
+                  <div class="p2p-capacity-meta" style="margin-top:7px;color:#facc15;">
+                    No hace falta hacer nada a mano: en cuanto registres un capacity VES nuevo, este sobrante se asigna solo. Este aviso es solo para que lo tengas presente.
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                  <button class="btn" type="button" onclick="openP2PCapacityModal()">Registrar capacity</button>
+                </div>
+              </div>
+              ${
+                Array.isArray(stats.unassignedBuyDetail) && stats.unassignedBuyDetail.length
+                  ? `<div style="margin-top:12px;border-top:1px solid rgba(251,191,36,.2);padding-top:10px;">
+                      <div class="p2p-capacity-meta" style="color:#facc15;margin-bottom:6px;">Compra(s) sin asignar (${stats.unassignedBuyDetail.length}):</div>
+                      ${stats.unassignedBuyDetail.slice(0, 20).map(d => {
+                        const dateStr = d.executedAt ? new Date(d.executedAt).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "(sin fecha)";
+                        return `<div class="p2p-capacity-meta" style="font-family:monospace;font-size:12px;margin-top:3px;">
+                          ${dateStr} · ${p2pCapMoney(d.ves, 0)} VES / ${p2pCapMoney(d.usdt, 2)} USDT · orden: ${d.orderNumber || "(sin número)"}
                         </div>`;
                       }).join("")}
                     </div>`

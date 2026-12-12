@@ -185,6 +185,11 @@ export async function GET(req: NextRequest) {
   // p2p-capacity-fifo.ts), nunca se toca ni se reusa ese código. Si
   // fiatFilter no es "VES" (el caso de CLP), este bloque ni siquiera corre.
   let vesBuyConsumption: Map<string, ReturnType<typeof computeVesBuyFifo>["capacities"][number]> | null = null;
+  // Compras VES que exceden a TODOS los capacity activos (sobreventa de Bs,
+  // dic 2026, pedido explícito del usuario) -- se exponen al panel para
+  // avisar "cuánto está pendiente de asignar", mismo dato que ya usa este
+  // motor para decidir qué repartir en cuanto se registre un capacity nuevo.
+  let vesUnassignedBuys: ReturnType<typeof computeVesBuyFifo>["unassignedBuys"] = [];
   if (fiatFilter === "VES") {
     const vesBuyOrders = await prisma.p2PBotOrder.findMany({
       where: {
@@ -235,6 +240,7 @@ export async function GET(req: NextRequest) {
       lockedVesByOrder
     );
     vesBuyConsumption = new Map(fifo.capacities.map((c) => [c.id, c]));
+    vesUnassignedBuys = fifo.unassignedBuys;
   }
 
   const currentMonthKey = chileMonthKey(new Date());
@@ -319,6 +325,17 @@ export async function GET(req: NextRequest) {
     // panel) -- ver getP2PCapacityBaselineTs() en onze-panel.html, que ahora
     // lee este valor en vez de auto-generar uno.
     resetCutoff: settings?.p2pResetCutoff ? Number(settings.p2pResetCutoff) : null,
+    // Compras VES que exceden TODOS los capacity activos (sobreventa de Bs,
+    // dic 2026) -- queda a la espera de un capacity nuevo para asignarse
+    // solo (ver lib/p2p-ves-buy-fifo.ts). El panel lo usa para avisar al
+    // usuario cuánto VES está pendiente de asignar en ese momento. Solo
+    // viene no-vacío cuando fiatFilter === "VES".
+    unassignedBuys: vesUnassignedBuys.map((u) => ({
+      orderNumber: u.orderNumber,
+      ves: u.ves,
+      usdt: u.usdt,
+      executedAt: u.executedAt instanceof Date ? u.executedAt.toISOString() : u.executedAt,
+    })),
   });
 }
 
