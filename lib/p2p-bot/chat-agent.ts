@@ -154,23 +154,52 @@ export async function processChats(
     });
     await logMsg(tenantId, exchange, `[Chat] estados pendientes en DB: ${pendingStates.length}`);
 
+    // Bug real confirmado en vivo (dic 2026, causó mensajes duplicados en
+    // órdenes de CLP reales): este barrido no tenía ningún límite de edad --
+    // una orden que Binance ya no devuelve en vivo (ej. vencida/cancelada
+    // hace meses) se reintentaba PARA SIEMPRE, en cada ciclo, usando el
+    // fallback de abajo con datos vacíos (unitPrice:0, totalPrice:0). Se
+    // encontraron 4 conversaciones de jul/ago/sep 2026 así, nunca cerradas.
+    // Con el ciclo corriendo miles de veces al día, cada una de esas 4
+    // consumía su propio cupo de hasta 35s (ver processOrderLocked) EN CADA
+    // CICLO, acumulando overlaps que saturaban el candado por orden
+    // (acquireChatLock) -- y eso sí afectaba órdenes reales de CLP en curso
+    // al mismo tiempo. Una orden de verdad siempre se resuelve en horas, no
+    // meses -- 48h es margen de sobra incluso para un caso raro, y si de
+    // verdad sigue pendiente después de eso, cerrarla acá no pierde nada:
+    // simplemente deja de insistirle a un comprador que ya se fue.
+    const STALE_PENDING_MS = 48 * 60 * 60 * 1000;
+    // Hoisted fuera del for -- antes se pedía esta MISMA lista completa de
+    // órdenes en vivo una vez POR CADA estado pendiente (7 estados = 14
+    // llamadas a Binance idénticas en cada corrida de este barrido).
+    let liveOrders: any[] | null = null;
+    try {
+      const [sellRes, buyRes] = await Promise.all([
+        client.getOrders({ page: 1, rows: 100, tradeType: "SELL" }),
+        client.getOrders({ page: 1, rows: 100, tradeType: "BUY" }),
+      ]);
+      liveOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
+    } catch {}
+
     for (const ps of pendingStates) {
       if (seenOrders.has(ps.orderNumber)) continue; // Already processed in main loop
 
-      // Try to fetch the actual order from the API to get real status
-      try {
-        const [sellRes, buyRes] = await Promise.all([
-          client.getOrders({ page: 1, rows: 100, tradeType: "SELL" }),
-          client.getOrders({ page: 1, rows: 100, tradeType: "BUY" }),
-        ]);
-        const allOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
-        const rawOrder = allOrders.find((o: any) => (o.orderNumber ?? o.orderNo ?? o.id) === ps.orderNumber);
-        if (rawOrder) {
-          const order = normalizeOrder(rawOrder, "binance");
-          await processOrder(tenantId, exchange, client, order, activeAds, label);
-          continue;
-        }
-      } catch {}
+      const rawOrder = liveOrders?.find((o: any) => (o.orderNumber ?? o.orderNo ?? o.id) === ps.orderNumber);
+      if (rawOrder) {
+        const order = normalizeOrder(rawOrder, "binance");
+        await processOrder(tenantId, exchange, client, order, activeAds, label);
+        continue;
+      }
+
+      const ageMs = Date.now() - new Date(ps.createdAt).getTime();
+      if (ageMs > STALE_PENDING_MS) {
+        await prisma.p2PChatState.update({
+          where: { id: ps.id },
+          data: { state: "closed" },
+        });
+        await logMsg(tenantId, exchange, `[Chat] ${ps.orderNumber}: estado "${ps.state}" sin aparecer en vivo hace más de 48h -- se cierra, deja de reintentarse`);
+        continue;
+      }
 
       // Fallback: use stored data but with a longer payTime for 5-min warning
       await processOrder(tenantId, exchange, client, {
