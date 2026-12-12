@@ -2518,19 +2518,19 @@ function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-// Delay antes de contestar para que no se sienta como una respuesta
-// instantánea de máquina — una persona real tarda en leer y escribir.
+// Pedido explícito del usuario (dic 2026): antes se priorizaba que la
+// respuesta "se sintiera humana" (2-5s de espera); ahora se prioriza la
+// velocidad -- la gente quiere respuestas rápidas. Bajado a casi
+// instantáneo, sin eliminarlo del todo.
 async function humanDelay(): Promise<void> {
-  const ms = 2000 + Math.floor(Math.random() * 3000); // 2-5s
+  const ms = 300 + Math.floor(Math.random() * 500); // 0.3-0.8s
   await new Promise(r => setTimeout(r, ms));
 }
 
-// Pausa corta entre mensajes de UNA MISMA ráfaga (ej. los 3 mensajes de
-// sendAccountWithErutNote) — una persona real no espera 2-5s completos
-// entre cada parte de algo que ya estaba escribiendo, solo entre una
-// respuesta nueva y el mensaje anterior del comprador.
+// Pausa corta entre mensajes de UNA MISMA ráfaga -- reducida en la misma
+// proporción que humanDelay (dic 2026).
 async function shortDelay(): Promise<void> {
-  const ms = 700 + Math.floor(Math.random() * 600); // 0.7-1.3s
+  const ms = 100 + Math.floor(Math.random() * 150); // 0.1-0.25s
   await new Promise(r => setTimeout(r, ms));
 }
 

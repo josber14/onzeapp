@@ -45,11 +45,11 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Mismo criterio humano que ya usa el chat de CLP (ver humanDelay en
-// chat-agent.ts) -- varios mensajes seguidos sin ninguna pausa se ven como
-// un bot, no como una persona escribiendo.
+// Pedido explícito del usuario (dic 2026, mismo cambio que humanDelay en
+// chat-agent.ts): se prioriza la velocidad de respuesta sobre que "se
+// sienta humana" -- bajado a casi instantáneo.
 function humanDelay(): Promise<void> {
-  return delay(1800 + Math.random() * 1800);
+  return delay(300 + Math.random() * 500);
 }
 
 async function send(client: any, orderNumber: string, message: string, tenantId: number): Promise<boolean> {
