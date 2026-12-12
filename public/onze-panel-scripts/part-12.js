@@ -5395,6 +5395,15 @@
         const costAtSellRate = assignedUsdt * buyPrice;
         const profitVes = costAtSellRate - assignedVes;
         const profitUsdt = buyPrice > 0 ? profitVes / buyPrice : 0;
+        // Comisión de ESTA orden puntual (dic 2026, pedido explícito del
+        // usuario): ya está descontada de assignedUsdt (ver nota en
+        // lib/p2p-ves-buy-fifo.ts, netUsdt = amount - commission), esto es
+        // solo para MOSTRARLA aparte -- en USDT (lo que cobró Binance) y su
+        // equivalente en VES a la tasa REAL de esa orden (part.unitPrice,
+        // no la tasa de venta del capacity).
+        const commissionUsdt = Number(part.commissionUsdt || 0);
+        const unitPrice = Number(part.unitPrice || 0);
+        const commissionVes = commissionUsdt * unitPrice;
         rows.push({
           capacityId: cap.id,
           buyPrice,
@@ -5403,6 +5412,8 @@
           assignedUsdt,
           assignedVes,
           costAtSellRate,
+          commissionUsdt,
+          commissionVes,
           profitVes,
           profitUsdt,
         });
@@ -5470,12 +5481,14 @@
     const range = window.__p2pVesBuyRange || "total";
     const stats = calculateP2PCapacityStats("VES");
     const rows = getVesBuyDetailRows(stats).filter(r => isVesBuyRowInRange(r.executedAt, range)).slice().reverse(); // más vieja primero, como una planilla normal
-    const header = ["Capacity", "Tasa de venta (VES/USDT)", "Fecha compra", "Orden", "USDT comprado", "VES pagado", "Debia costar (VES)", "Ganancia (VES)", "Ganancia (USDT)"];
+    const header = ["Capacity", "Tasa de costo (VES/USDT)", "Fecha compra", "Orden", "USDT comprado", "VES pagado", "Debia costar (VES)", "Comision (USDT)", "Comision (VES)", "Ganancia (VES)", "Ganancia (USDT)"];
     const lines = [header.join(";")];
-    let totalUsdt = 0, totalVes = 0, totalProfitVes = 0, totalProfitUsdt = 0;
+    let totalUsdt = 0, totalVes = 0, totalCommUsdt = 0, totalCommVes = 0, totalProfitVes = 0, totalProfitUsdt = 0;
     rows.forEach(r => {
       totalUsdt += r.assignedUsdt;
       totalVes += r.assignedVes;
+      totalCommUsdt += r.commissionUsdt;
+      totalCommVes += r.commissionVes;
       totalProfitVes += r.profitVes;
       totalProfitUsdt += r.profitUsdt;
       const dateStr = new Date(r.executedAt).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -5487,12 +5500,14 @@
         p2pCapMoney(r.assignedUsdt, 4),
         p2pCapMoney(r.assignedVes, 2),
         p2pCapMoney(r.costAtSellRate, 2),
+        p2pCapMoney(r.commissionUsdt, 4),
+        p2pCapMoney(r.commissionVes, 2),
         p2pCapMoney(r.profitVes, 2),
         p2pCapMoney(r.profitUsdt, 4),
       ].join(";"));
     });
     lines.push("");
-    lines.push(["TOTAL", "", "", "", p2pCapMoney(totalUsdt, 4), p2pCapMoney(totalVes, 2), "", p2pCapMoney(totalProfitVes, 2), p2pCapMoney(totalProfitUsdt, 4)].join(";"));
+    lines.push(["TOTAL", "", "", "", p2pCapMoney(totalUsdt, 4), p2pCapMoney(totalVes, 2), "", p2pCapMoney(totalCommUsdt, 4), p2pCapMoney(totalCommVes, 2), p2pCapMoney(totalProfitVes, 2), p2pCapMoney(totalProfitUsdt, 4)].join(";"));
     const csv = "﻿" + lines.join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -5637,30 +5652,36 @@
           ${
             rows.length
               ? (() => {
-                  // Pedido explícito del usuario (dic 2026): "como un excel",
-                  // con separación clara entre órdenes y cada dato con su
-                  // propio nombre en su propia línea -- el párrafo corrido de
-                  // antes se leía todo pegado y confundía. Cada orden es
-                  // ahora una tarjeta con una grilla de celdas etiquetadas
-                  // (fecha/orden/USDT/VES/etc), igual de legible que una fila
-                  // de planilla aunque no sea un <table> HTML real.
-                  const vesCell = (label, value, color) => `
-                    <div>
-                      <div style="font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;">${label}</div>
-                      <div style="font-size:13px;font-weight:800;color:${color || "#f1f5f9"};margin-top:2px;">${value}</div>
+                  // Pedido explícito del usuario (dic 2026): la grilla
+                  // auto-fit de antes se rompía con el número de orden (20
+                  // dígitos sin espacios no entra en una celda de 130px, así
+                  // que se montaba encima de la celda vecina) y "Ganancia
+                  // USDT" quedaba lejos de "Ganancia VES" en otra fila.
+                  // Ahora cada orden es una lista de filas etiqueta/valor
+                  // (como una mini tabla de 2 columnas apiladas) -- un valor
+                  // largo simplemente empuja esa fila, nunca se monta sobre
+                  // otra. También se agregan Tasa de costo y Comisión
+                  // (pedidas por el usuario) y una sola fila final de
+                  // "Ganancia total" con VES y USDT juntos, en vez de dos
+                  // filas sueltas.
+                  const vesRow = (label, value, color) => `
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:5px 0;border-bottom:1px solid rgba(148,163,184,.08);">
+                      <span style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;flex-shrink:0;">${label}</span>
+                      <span style="font-size:13px;font-weight:800;color:${color || "#f1f5f9"};text-align:right;min-width:0;overflow-wrap:anywhere;">${value}</span>
                     </div>
                   `;
                   return rows.map(r => {
                     const sign = r.profitVes >= 0 ? "+" : "";
                     const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
-                    return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;padding:12px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(15,23,42,.4);">
-                      ${vesCell("Fecha", fmtDate(r.executedAt))}
-                      ${vesCell("Orden", r.orderNumber || "(sin número)")}
-                      ${vesCell("USDT comprado", p2pCapMoney(r.assignedUsdt, 4) + " USDT")}
-                      ${vesCell("VES pagado", p2pCapMoney(r.assignedVes, 2) + " VES")}
-                      ${vesCell("Debía costar", p2pCapMoney(r.costAtSellRate, 2) + " VES")}
-                      ${vesCell("Ganancia VES", sign + p2pCapMoney(r.profitVes, 2) + " VES", color)}
-                      ${vesCell("Ganancia USDT", sign + p2pCapMoney(r.profitUsdt, 4) + " USDT", color)}
+                    return `<div style="padding:10px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(15,23,42,.4);">
+                      ${vesRow("Fecha", fmtDate(r.executedAt))}
+                      ${vesRow("Orden", r.orderNumber || "(sin número)")}
+                      ${vesRow("USDT comprado (neto)", p2pCapMoney(r.assignedUsdt, 4) + " USDT")}
+                      ${vesRow("VES pagado", p2pCapMoney(r.assignedVes, 2) + " VES")}
+                      ${vesRow("Tasa de costo", p2pCapMoney(r.buyPrice, 4) + " VES/USDT")}
+                      ${vesRow("Debía costar", p2pCapMoney(r.costAtSellRate, 2) + " VES")}
+                      ${vesRow("Comisión", p2pCapMoney(r.commissionUsdt, 4) + " USDT (" + p2pCapMoney(r.commissionVes, 2) + " VES)")}
+                      ${vesRow("Ganancia total", sign + p2pCapMoney(r.profitVes, 2) + " VES · " + sign + p2pCapMoney(r.profitUsdt, 4) + " USDT", color)}
                     </div>`;
                   }).join("");
                 })()
