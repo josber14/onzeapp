@@ -1116,75 +1116,84 @@ async function runBinanceCycle(
       if (managedAds.length < 2) {
         await log( "info", "binance", `Sync skip: solo ${managedAds.length} anuncio(s) gestionado(s)`);
       } else {
-        const balanceRes = await client.getBalance("USDT");
-        const balance = Number(balanceRes?.balance ?? 0);
-        if (balance <= 0) {
-          await log( "info", "binance", `Sync skip: balance USDT = ${balance}`);
-        } else {
-          let anyNeeded = false;
-          let syncedAny = false;
-          for (const ma of managedAds) {
-            if (!ma.adId) continue;
-            // Pedido explícito del usuario (dic 2026): este sync existe para
-            // que un anuncio de VENTA siempre pueda ofrecer el saldo REAL
-            // disponible (no puede vender USDT que no tiene) -- pero para un
-            // anuncio de COMPRA (hoy solo existe el de VES) esta misma lógica
-            // no tiene sentido: la cantidad que se puede COMPRAR depende de
-            // cuánto VES/fiat tiene para pagar, no de cuánto USDT ya tiene en
-            // la wallet. Antes esto bajaba el límite del anuncio de Compra
-            // cada vez que el saldo de USDT bajaba por OTRO motivo (ej. una
-            // venta manual aparte), impidiendo que alguien pudiera venderle
-            // más de lo que el saldo de ese momento permitía, aunque el
-            // usuario hubiera puesto a propósito un límite más alto en
-            // Binance. El límite de un anuncio de Compra se fija a mano en
-            // Binance y el bot ya no lo toca.
-            if (String(ma.tradeType || "SELL").toUpperCase() === "BUY") continue;
-            const adInAds = myAds.find((a: any) => a?.id === ma.adId);
-            const currQty = Number(adInAds?.lastQuantity ?? adInAds?.quantity ?? 0);
-            const needed = balance - currQty;
-            if (Math.abs(needed) <= 0.5) continue;
-            anyNeeded = true;
-            const as = getAdState(bs, ma.adId);
-            if (as.qtySyncCooldownUntil > Date.now()) {
-              const remainingS = Math.round((as.qtySyncCooldownUntil - Date.now()) / 1000);
-              await log( "info", "binance", `Ad ${ma.adId}: sync de cantidad en cooldown (${remainingS}s más) tras 187049 — saltando`);
-              continue;
-            }
-            // Autolímite propio (36/min real de Binance por cuenta, confirmado
-            // por soporte jul 2026) — el sync de cantidad es prioritario (no es
-            // una "persecución" de precio hacia abajo), así que solo se frena si
-            // de verdad no queda ningún cupo.
-            if (!(await canCallPriority(rateLimitKey))) {
-              const u0 = await getUsage(rateLimitKey);
-              await log( "info", "binance", `Ad ${ma.adId}: sync de cantidad esperando cupo (autolímite ${u0.used}/${u0.cap} por minuto) — saltando este ciclo`);
-              continue;
-            }
-            // 5s de separación entre intentos de sync de cantidad de distintos
-            // anuncios en el mismo ciclo (igual que ya existe para precio) —
-            // evita mandar varias llamadas de escritura a Binance en ráfaga
-            // cuando el saldo cambia de golpe (ej. una orden grande), que es
-            // justo el patrón que más choca con el límite de velocidad de
-            // cuenta no revelado por Binance (confirmado en vivo: fallo de
-            // cantidad y fallo de precio del otro anuncio a 5s de distancia).
-            if (syncedAny) {
-              await new Promise(r => setTimeout(r, 5000));
-            }
-            try {
-              await recordCall(rateLimitKey);
-              await client.updateAdQuantity(ma.adId, balance);
-              as.qtySyncCooldownUntil = 0;
-              await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${balance} (wallet balance, antes ${currQty})`);
-            } catch (e2: any) {
-              if (String(e2.message).includes("187049")) {
-                as.qtySyncCooldownUntil = Date.now() + QTY_SYNC_COOLDOWN_MS;
-              }
-              await log( "warn", "binance", `Sync fallo ad ${ma.adId}: ${e2.message}`);
-            }
-            syncedAny = true;
+        let balance = 0;
+        try {
+          const balanceRes = await client.getBalance("USDT");
+          balance = Number(balanceRes?.balance ?? 0);
+        } catch (eBal: any) {
+          await log( "warn", "binance", `Error leyendo balance USDT para sync de cantidad: ${eBal.message}`);
+        }
+        let anyNeeded = false;
+        let syncedAny = false;
+        for (const ma of managedAds) {
+          if (!ma.adId) continue;
+          const isBuyAd = String(ma.tradeType || "SELL").toUpperCase() === "BUY";
+          let targetQty: number;
+          if (isBuyAd) {
+            // Pedido explícito del usuario (dic 2026): un anuncio de VENTA
+            // siempre ofrece el saldo REAL disponible (no puede vender USDT
+            // que no tiene) -- pero para COMPRA (hoy solo existe en VES) esta
+            // misma lógica no tiene sentido: cuánto se puede comprar depende
+            // de cuánto fiat hay para pagar, no de cuánto USDT ya hay en la
+            // wallet. Seguir el saldo bajaba el límite del anuncio cada vez
+            // que el saldo bajaba por OTRO motivo (ej. una venta manual
+            // aparte), impidiendo que alguien comprara más de lo que el
+            // usuario quería permitir. Ahora sigue la "Cantidad USDT a
+            // comprar" que el usuario configura a mano en el panel
+            // (P2PBotAd.amount, reusado -- sin uso real antes para Compra).
+            // Sin configurar (0 o vacío), no se toca nada.
+            const manualTarget = Number(ma.amount || 0);
+            if (String(ma.fiat || "CLP").toUpperCase() !== "VES" || manualTarget <= 0) continue;
+            targetQty = manualTarget;
+          } else {
+            if (balance <= 0) continue;
+            targetQty = balance;
           }
-          if (!anyNeeded) {
-            await log( "info", "binance", `Quantity sync: todos los anuncios ya en ${balance} USDT (sin cambios)`);
+          const adInAds = myAds.find((a: any) => a?.id === ma.adId);
+          const currQty = Number(adInAds?.lastQuantity ?? adInAds?.quantity ?? 0);
+          const needed = targetQty - currQty;
+          if (Math.abs(needed) <= 0.5) continue;
+          anyNeeded = true;
+          const as = getAdState(bs, ma.adId);
+          if (as.qtySyncCooldownUntil > Date.now()) {
+            const remainingS = Math.round((as.qtySyncCooldownUntil - Date.now()) / 1000);
+            await log( "info", "binance", `Ad ${ma.adId}: sync de cantidad en cooldown (${remainingS}s más) tras 187049 — saltando`);
+            continue;
           }
+          // Autolímite propio (36/min real de Binance por cuenta, confirmado
+          // por soporte jul 2026) — el sync de cantidad es prioritario (no es
+          // una "persecución" de precio hacia abajo), así que solo se frena si
+          // de verdad no queda ningún cupo.
+          if (!(await canCallPriority(rateLimitKey))) {
+            const u0 = await getUsage(rateLimitKey);
+            await log( "info", "binance", `Ad ${ma.adId}: sync de cantidad esperando cupo (autolímite ${u0.used}/${u0.cap} por minuto) — saltando este ciclo`);
+            continue;
+          }
+          // 5s de separación entre intentos de sync de cantidad de distintos
+          // anuncios en el mismo ciclo (igual que ya existe para precio) —
+          // evita mandar varias llamadas de escritura a Binance en ráfaga
+          // cuando el saldo cambia de golpe (ej. una orden grande), que es
+          // justo el patrón que más choca con el límite de velocidad de
+          // cuenta no revelado por Binance (confirmado en vivo: fallo de
+          // cantidad y fallo de precio del otro anuncio a 5s de distancia).
+          if (syncedAny) {
+            await new Promise(r => setTimeout(r, 5000));
+          }
+          try {
+            await recordCall(rateLimitKey);
+            await client.updateAdQuantity(ma.adId, targetQty);
+            as.qtySyncCooldownUntil = 0;
+            await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${targetQty} (${isBuyAd ? "cantidad configurada" : "wallet balance"}, antes ${currQty})`);
+          } catch (e2: any) {
+            if (String(e2.message).includes("187049")) {
+              as.qtySyncCooldownUntil = Date.now() + QTY_SYNC_COOLDOWN_MS;
+            }
+            await log( "warn", "binance", `Sync fallo ad ${ma.adId}: ${e2.message}`);
+          }
+          syncedAny = true;
+        }
+        if (!anyNeeded) {
+          await log( "info", "binance", `Quantity sync: sin cambios necesarios`);
         }
       }
     } catch (e: any) {

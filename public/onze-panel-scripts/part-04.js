@@ -2146,14 +2146,21 @@ function addP2PBotStyles(){
           <label>Capital min competidor (USDT)
             <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
           </label>
-          ${(isBuy && String(a.fiat||'').toUpperCase()==='VES') ? `<label>Límite mínimo (${a.fiat||'VES'})
-            <input id="adCfg_${realId}_MinAmount" type="text" inputmode="numeric" value="${a.minAmount!=null && Number(a.minAmount)>0 ? Number(a.minAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 50.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','minAmount',this.value.replace(/[^\\d]/g,''))">
-            <span class="help-text">Lo que pongas acá se manda a Binance como el límite real del anuncio (mínimo por transacción) -- no solo acá en el panel.</span>
-          </label>
-          <label>Límite máximo (${a.fiat||'VES'})
-            <input id="adCfg_${realId}_MaxAmount" type="text" inputmode="numeric" value="${a.maxAmount!=null && Number(a.maxAmount)>0 ? Number(a.maxAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 900.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','maxAmount',this.value.replace(/[^\\d]/g,''))">
-            <span class="help-text">Idem, pero el máximo por transacción.</span>
-          </label>` : ''}
+          ${(isBuy && String(a.fiat||'').toUpperCase()==='VES') ? `<div style="grid-column:1/-1;border:1px solid rgba(96,165,250,.25);border-radius:10px;padding:10px 12px;background:rgba(96,165,250,.05);">
+            <div style="font-size:11px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Límite y cantidad del anuncio (VES)</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+              <label>Límite mínimo (${a.fiat||'VES'})
+                <input id="adCfg_${realId}_MinAmount" type="text" inputmode="numeric" value="${a.minAmount!=null && Number(a.minAmount)>0 ? Number(a.minAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 50.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','minAmount',this.value.replace(/[^\\d]/g,''))">
+              </label>
+              <label>Límite máximo (${a.fiat||'VES'})
+                <input id="adCfg_${realId}_MaxAmount" type="text" inputmode="numeric" value="${a.maxAmount!=null && Number(a.maxAmount)>0 ? Number(a.maxAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 900.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','maxAmount',this.value.replace(/[^\\d]/g,''))">
+              </label>
+              <label>Cantidad a comprar (USDT)
+                <input id="adCfg_${realId}_BuyQtyAmount" type="text" inputmode="numeric" value="${a.amount!=null && Number(a.amount)>0 ? Number(a.amount).toLocaleString('es-CL') : ''}" placeholder="Ej: 910" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','amount',this.value.replace(/[^\\d]/g,''))">
+              </label>
+            </div>
+            <span class="help-text" style="display:block;margin-top:6px;">Estos 3 valores se mandan directo a Binance como la config real del anuncio -- el límite por transacción (mínimo/máximo) y cuánto USDT ofrece el anuncio para comprar. Ya NO sigue el saldo de la wallet (eso bajaba el límite solo cuando el saldo cambiaba por otro motivo) -- queda fijo en lo que pongas acá hasta que lo cambies vos.</span>
+          </div>` : ''}
           <label>Competir en lista de monto (${a.fiat||'CLP'})
             <input id="adCfg_${realId}_CompeteTransAmount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','botCompeteTransAmount',this.value.replace(/[^\\d]/g,''))">
             <span class="help-text">Solo compite contra anuncios que aceptarían este monto (ej. 50.000). Vacío = como ahora, contra toda la lista.</span>
