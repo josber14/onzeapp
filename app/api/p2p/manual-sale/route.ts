@@ -185,7 +185,14 @@ export async function POST(req: NextRequest) {
     create: { id: String(item.orderNumber), ...data },
   });
 
-  const cycleSynced = await syncManualSaleToActiveCycle(tenantId, data.exchange, String(item.label || "ONZE"), String(item.orderNumber), data.totalPrice);
+  // Bybit y OKX son exclusivos de ZINPLE (ONZE nunca tiene credenciales de
+  // esos dos) -- blindaje server-side del mismo bug real confirmado en el
+  // panel (dic 2026): si por cualquier motivo llega un label distinto para
+  // estos exchanges, se ignora y se usa ZINPLE siempre, para que la venta
+  // nunca quede sin sumarse a ningún ciclo real por buscar una combinación
+  // (ej. ONZE+okx) que no existe.
+  const cycleLabel = (data.exchange === "bybit" || data.exchange === "okx") ? "ZINPLE" : String(item.label || "ONZE");
+  const cycleSynced = await syncManualSaleToActiveCycle(tenantId, data.exchange, cycleLabel, String(item.orderNumber), data.totalPrice);
 
   // Pedido explícito del usuario (oct 2026): un capacity que se completa al
   // 100% con esta venta no puede quedar "Activo" esperando hasta 30 min al

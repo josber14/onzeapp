@@ -6998,7 +6998,19 @@
           // syncManualSaleToActiveCycle) de la cuenta que esté activa ahora
           // mismo -- aplica a Binance, Bybit y OKX por igual, nunca se mezcla
           // ONZE con ZINPLE.
-          label: localStorage.getItem("botActiveLabel") || "ONZE",
+          //
+          // Bug real confirmado en vivo (dic 2026, plata real): esto leía
+          // SIEMPRE la pestaña activa en pantalla (botActiveLabel), pero
+          // Bybit y OKX son EXCLUSIVOS de ZINPLE -- ONZE jamás tiene
+          // credenciales de esas dos. Si el usuario registraba una venta
+          // manual de OKX/Bybit mientras miraba la pestaña ONZE, se mandaba
+          // label="ONZE", el servidor buscaba un ciclo ONZE+okx (que nunca
+          // existe) y la venta quedaba guardada pero sin sumarse a ningún
+          // ciclo real -- 5 ventas reales (dic 12 2026) se perdieron así del
+          // resumen hasta que se detectó y se vincularon a mano. Para esos
+          // dos exchanges no hay ninguna cuenta ambigua: siempre es ZINPLE,
+          // sin importar qué pestaña esté mirando el usuario en ese momento.
+          label: (exVal === "bybit" || exVal === "okx") ? "ZINPLE" : (localStorage.getItem("botActiveLabel") || "ONZE"),
         };
 
         // Pedido explícito del usuario (dic 2026): "las ventas una vez se
