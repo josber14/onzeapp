@@ -5431,9 +5431,45 @@
     return Array.from(byDay.values()).sort((a, b) => b.date.localeCompare(a.date));
   }
 
+  // Filtro de rango propio de este modal (dic 2026, pedido explícito del
+  // usuario: "quiero que tenga rango de fecha para descargar"). No reusa
+  // isP2PInRange("custom", ...) tal cual para el caso "custom" -- esa rama
+  // lee window.__p2pCustomFrom/__p2pCustomTo, que son los mismos globals
+  // que ya usa el modal de Estadísticas (openP2PRangeDetailModal) -- si
+  // este modal los compartiera, cambiar la fecha acá desincronizaría el
+  // rango del otro modal sin que el usuario lo note. Variables propias:
+  // __p2pVesBuyFrom/__p2pVesBuyTo.
+  function isVesBuyRowInRange(executedAt, range){
+    if(range === "custom"){
+      const day = p2pChileDayKey(executedAt);
+      if(!day) return false;
+      const from = window.__p2pVesBuyFrom || "0000-01-01";
+      const to = window.__p2pVesBuyTo || "9999-12-31";
+      return day >= from && day <= to;
+    }
+    return isP2PInRange(executedAt, range);
+  }
+
+  function vesBuyDetailFilterButton(range, activeRange, label){
+    const active = range === activeRange;
+    return `
+      <button type="button" onclick="window.renderVesBuyDetailContent('${range}')" style="
+        border:1px solid ${active ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
+        background:${active ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+        color:${active ? "#34d399" : "#cbd5e1"};
+        border-radius:999px;
+        padding:7px 12px;
+        font-size:12.5px;
+        font-weight:950;
+        cursor:pointer;
+      ">${label}</button>
+    `;
+  }
+
   window.downloadVesBuyDetailCsv = function downloadVesBuyDetailCsv(){
+    const range = window.__p2pVesBuyRange || "total";
     const stats = calculateP2PCapacityStats("VES");
-    const rows = getVesBuyDetailRows(stats).slice().reverse(); // más vieja primero, como una planilla normal
+    const rows = getVesBuyDetailRows(stats).filter(r => isVesBuyRowInRange(r.executedAt, range)).slice().reverse(); // más vieja primero, como una planilla normal
     const header = ["Capacity", "Tasa de venta (VES/USDT)", "Fecha compra", "Orden", "USDT comprado", "VES pagado", "Debia costar (VES)", "Ganancia (VES)", "Ganancia (USDT)"];
     const lines = [header.join(";")];
     let totalUsdt = 0, totalVes = 0, totalProfitVes = 0, totalProfitUsdt = 0;
@@ -5462,29 +5498,180 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ganancia_ves_compras_${p2pChileDayKey(new Date())}.csv`;
+    a.download = `ganancia_ves_compras_${p2pRangeLabel(range).toLowerCase().replace(/\s+/g, "_")}_${p2pChileDayKey(new Date())}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   };
 
-  window.openVesBuyDetailModal = function openVesBuyDetailModal(){
-    let modal = document.getElementById("p2pVesBuyDetailModal");
-    if(modal) modal.remove();
+  window.applyVesBuyCustomRange = function applyVesBuyCustomRange(){
+    const fromEl = document.getElementById("p2pVesBuyFrom");
+    const toEl = document.getElementById("p2pVesBuyTo");
+    window.__p2pVesBuyFrom = fromEl?.value || "";
+    window.__p2pVesBuyTo = toEl?.value || "";
+    window.renderVesBuyDetailContent("custom");
+  };
+
+  // Pedido explícito del usuario (dic 2026), con ejemplo numérico propio:
+  // "vendi 500 usdt y recibi 600.000 bs [...] luego compre 500 usdt y
+  // equivalen a yo pagar 500.000 bs ahi debe decir que el saldo de la
+  // cuenta es 100.000 ves y si pague bs demas tambien debe decirlo luego
+  // ese saldo se ajusta cuando entren bs nuevamente". El "saldo de cuenta"
+  // es SIEMPRE acumulado de toda la vida (no se filtra por el rango de
+  // fecha elegido abajo -- un saldo de banco no es "de este mes", es a
+  // HOY) = lo que queda disponible en capacity activo (stats.pendingProviderClp,
+  // ya ≥0) MENOS lo pagado de más sin capacity que lo cubra
+  // (stats.unassignedBuyVes). Ambos ya existían (ver AGENTS.md, aviso de
+  // sobreventa) -- acá solo se combinan en un solo número con signo, que es
+  // justo lo que pidió el usuario. El reajuste automático al entrar un
+  // capacity nuevo, y que la ganancia de esas compras use la tasa del
+  // capacity NUEVO, ya lo hace solo el motor (computeVesBuyFifo) -- no hace
+  // falta ningún cálculo nuevo para eso, solo explicarlo en el texto.
+  window.renderVesBuyDetailContent = function renderVesBuyDetailContent(range){
+    window.__p2pVesBuyRange = range;
+    const content = document.getElementById("p2pVesBuyDetailContent");
+    if(!content) return;
 
     const stats = calculateP2PCapacityStats("VES");
-    const rows = getVesBuyDetailRows(stats);
+    const allRows = getVesBuyDetailRows(stats);
+    const rows = allRows.filter(r => isVesBuyRowInRange(r.executedAt, range));
     const daily = getVesBuyDailyBreakdown(rows);
 
     const totalSoldVes = Number(stats.totalCapacityCostClp || 0);
     const totalBoughtVes = Number(stats.smartCoveredClp || 0);
     const remainingVes = Number(stats.pendingProviderClp || 0);
-    const totalProfitVes = rows.reduce((sum, r) => sum + r.profitVes, 0);
-    const totalProfitUsdt = rows.reduce((sum, r) => sum + r.profitUsdt, 0);
     const unassignedVes = Number(stats.unassignedBuyVes || 0);
     const unassignedUsdt = Number(stats.unassignedBuyUsdt || 0);
     const unassignedDetail = Array.isArray(stats.unassignedBuyDetail) ? stats.unassignedBuyDetail : [];
+    const saldoVes = remainingVes - unassignedVes;
+    const saldoColor = saldoVes >= 0 ? "#34d399" : "#fb7185";
+    const saldoSign = saldoVes >= 0 ? "+" : "";
+
+    const rangeProfitVes = rows.reduce((sum, r) => sum + r.profitVes, 0);
+    const rangeProfitUsdt = rows.reduce((sum, r) => sum + r.profitUsdt, 0);
+
+    const fmtDate = (iso) => {
+      try { return new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+      catch { return "(sin fecha)"; }
+    };
+
+    content.innerHTML = `
+      <div class="p2p-capacity-card" style="margin-bottom:16px;border-color:${saldoVes >= 0 ? "rgba(52,211,153,.35)" : "rgba(251,113,133,.35)"};background:${saldoVes >= 0 ? "rgba(52,211,153,.07)" : "rgba(251,113,133,.07)"};">
+        <div class="p2p-capacity-title">Saldo de cuenta (a hoy, acumulado de siempre)</div>
+        <div style="font-size:26px;font-weight:1000;color:${saldoColor};margin-top:6px;">${saldoSign}${p2pCapMoney(saldoVes, 2)} VES</div>
+        <div class="p2p-capacity-meta" style="margin-top:6px;">
+          ${
+            saldoVes >= 0
+              ? `Esto es lo que debería quedar disponible en el banco para seguir comprando USDT (vendido ${p2pCapMoney(totalSoldVes, 2)} VES − comprado ${p2pCapMoney(totalBoughtVes, 2)} VES).`
+              : `Pagaste ${p2pCapMoney(Math.abs(saldoVes), 2)} VES de más -- no hay capacity que lo cubra todavía. Esta diferencia se ajusta sola en cuanto registres un capacity nuevo, y la ganancia de esas compras se recalcula con la tasa de ESE capacity nuevo.`
+          }
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${vesBuyDetailFilterButton("today", range, "Hoy")}
+          ${vesBuyDetailFilterButton("yesterday", range, "Ayer")}
+          ${vesBuyDetailFilterButton("7d", range, "Últimos 7 días")}
+          ${vesBuyDetailFilterButton("month", range, "Este mes")}
+          ${vesBuyDetailFilterButton("total", range, "Todo")}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
+            Desde
+            <input type="date" id="p2pVesBuyFrom" value="${window.__p2pVesBuyFrom || ""}" style="background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
+          </label>
+          <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
+            Hasta
+            <input type="date" id="p2pVesBuyTo" value="${window.__p2pVesBuyTo || ""}" style="background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
+          </label>
+          <button type="button" onclick="window.applyVesBuyCustomRange()" style="
+            border:1px solid ${range === "custom" ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
+            background:${range === "custom" ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+            color:${range === "custom" ? "#34d399" : "#cbd5e1"};
+            border-radius:999px;padding:6px 14px;font-size:12px;font-weight:950;cursor:pointer;
+          ">Ver</button>
+        </div>
+      </div>
+
+      <div class="p2p-dashboard-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:16px;">
+        <div class="p2p-capacity-mini"><span>USDT comprado (${p2pRangeLabel(range)})</span><strong>${p2pCapMoney(rows.reduce((s, r) => s + r.assignedUsdt, 0), 2)} USDT</strong></div>
+        <div class="p2p-capacity-mini"><span>VES pagado (${p2pRangeLabel(range)})</span><strong>${p2pCapMoney(rows.reduce((s, r) => s + r.assignedVes, 0), 2)} VES</strong></div>
+        <div class="p2p-capacity-mini"><span>Ganancia (${p2pRangeLabel(range)})</span><strong style="color:${rangeProfitVes >= 0 ? "#34d399" : "#fb7185"};">${rangeProfitVes >= 0 ? "+" : ""}${p2pCapMoney(rangeProfitVes, 2)} VES</strong><div class="p2p-capacity-meta" style="margin-top:4px;">${rangeProfitUsdt >= 0 ? "+" : ""}${p2pCapMoney(rangeProfitUsdt, 4)} USDT</div></div>
+      </div>
+
+      ${
+        unassignedVes > 0
+          ? `<div class="p2p-capacity-card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.07);">
+              <div class="p2p-capacity-title" style="color:#fbbf24;">Sobreventa sin capacity que la cubra</div>
+              <div class="p2p-capacity-meta" style="margin-top:5px;">
+                Hay ${p2pCapMoney(unassignedVes, 0)} VES (≈ ${p2pCapMoney(unassignedUsdt, 2)} USDT) de compras ya hechas sin un capacity que las cubra todavía -- se asignan solas en cuanto registres un capacity nuevo.
+              </div>
+            </div>`
+          : ""
+      }
+
+      <details class="p2p-collapsible" open>
+        <summary>Desglose por día (${daily.length})</summary>
+        <div class="p2p-collapsible-body">
+          ${
+            daily.length
+              ? daily.map(d => {
+                  const sign = d.profitVes >= 0 ? "+" : "";
+                  const color = d.profitVes >= 0 ? "#34d399" : "#fb7185";
+                  return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
+                    <span style="color:#f8fafc;">${d.date} <span style="color:#64748b;">(${d.count})</span></span>
+                    <span style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</span>
+                    <span style="color:${color};text-align:right;">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></span>
+                  </div>`;
+                }).join("")
+              : `<div class="p2p-dashboard-empty">Sin compras en este rango.</div>`
+          }
+        </div>
+      </details>
+
+      <details class="p2p-collapsible" style="margin-top:10px;">
+        <summary>Detalle por orden (${rows.length})</summary>
+        <div class="p2p-collapsible-body">
+          ${
+            rows.length
+              ? rows.map(r => {
+                  const sign = r.profitVes >= 0 ? "+" : "";
+                  const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
+                  return `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:12.5px;font-family:monospace;">
+                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                      <span style="color:#cbd5e1;">${fmtDate(r.executedAt)} · orden ${r.orderNumber || "(sin número)"}</span>
+                      <span style="color:${color};">${sign}${p2pCapMoney(r.profitVes, 2)} VES (${sign}${p2pCapMoney(r.profitUsdt, 4)} USDT)</span>
+                    </div>
+                    <div style="color:#64748b;margin-top:2px;">
+                      compró ${p2pCapMoney(r.assignedUsdt, 4)} USDT pagando ${p2pCapMoney(r.assignedVes, 2)} VES · a tasa costo (${p2pCapMoney(r.buyPrice, 4)}) habría costado ${p2pCapMoney(r.costAtSellRate, 2)} VES
+                    </div>
+                  </div>`;
+                }).join("")
+              : `<div class="p2p-dashboard-empty">Sin compras en este rango.</div>`
+          }
+        </div>
+      </details>
+
+      ${
+        unassignedDetail.length
+          ? `<details class="p2p-collapsible" style="margin-top:10px;">
+              <summary>Compras sin asignar (${unassignedDetail.length})</summary>
+              <div class="p2p-collapsible-body">
+                ${unassignedDetail.map(u => `<div class="p2p-capacity-meta" style="font-family:monospace;font-size:12px;margin-top:3px;">
+                  ${fmtDate(u.executedAt)} · ${p2pCapMoney(u.ves, 2)} VES / ${p2pCapMoney(u.usdt, 4)} USDT · orden: ${u.orderNumber || "(sin número)"}
+                </div>`).join("")}
+              </div>
+            </details>`
+          : ""
+      }
+    `;
+  };
+
+  window.openVesBuyDetailModal = function openVesBuyDetailModal(){
+    let modal = document.getElementById("p2pVesBuyDetailModal");
+    if(modal) modal.remove();
 
     modal = document.createElement("div");
     modal.id = "p2pVesBuyDetailModal";
@@ -5500,11 +5687,6 @@
       background:rgba(2,6,23,.76);
       backdrop-filter:blur(10px);
     `;
-
-    const fmtDate = (iso) => {
-      try { return new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
-      catch { return "(sin fecha)"; }
-    };
 
     modal.innerHTML = `
       <div style="
@@ -5532,82 +5714,12 @@
           </div>
         </div>
 
-        <div class="p2p-dashboard-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:16px;">
-          <div class="p2p-capacity-mini"><span>VES vendido (total)</span><strong>${p2pCapMoney(totalSoldVes, 2)} VES</strong></div>
-          <div class="p2p-capacity-mini"><span>VES comprado de vuelta</span><strong>${p2pCapMoney(totalBoughtVes, 2)} VES</strong></div>
-          <div class="p2p-capacity-mini"><span>VES restante por comprar</span><strong>${p2pCapMoney(remainingVes, 2)} VES</strong></div>
-          <div class="p2p-capacity-mini"><span>Ganancia total</span><strong style="color:${totalProfitVes >= 0 ? "#34d399" : "#fb7185"};">${totalProfitVes >= 0 ? "+" : ""}${p2pCapMoney(totalProfitVes, 2)} VES</strong><div class="p2p-capacity-meta" style="margin-top:4px;">${totalProfitUsdt >= 0 ? "+" : ""}${p2pCapMoney(totalProfitUsdt, 4)} USDT</div></div>
-        </div>
-
-        ${
-          unassignedVes > 0
-            ? `<div class="p2p-capacity-card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.07);">
-                <div class="p2p-capacity-title" style="color:#fbbf24;">Sobreventa sin capacity que la cubra</div>
-                <div class="p2p-capacity-meta" style="margin-top:5px;">
-                  Hay ${p2pCapMoney(unassignedVes, 0)} VES (≈ ${p2pCapMoney(unassignedUsdt, 2)} USDT) de compras ya hechas sin un capacity que las cubra todavía -- se asignan solas en cuanto registres un capacity nuevo.
-                </div>
-              </div>`
-            : ""
-        }
-
-        <details class="p2p-collapsible" open>
-          <summary>Desglose por día (${daily.length})</summary>
-          <div class="p2p-collapsible-body">
-            ${
-              daily.length
-                ? daily.map(d => {
-                    const sign = d.profitVes >= 0 ? "+" : "";
-                    const color = d.profitVes >= 0 ? "#34d399" : "#fb7185";
-                    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
-                      <span style="color:#f8fafc;">${d.date} <span style="color:#64748b;">(${d.count})</span></span>
-                      <span style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</span>
-                      <span style="color:${color};text-align:right;">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></span>
-                    </div>`;
-                  }).join("")
-                : `<div class="p2p-dashboard-empty">Sin compras todavía.</div>`
-            }
-          </div>
-        </details>
-
-        <details class="p2p-collapsible" style="margin-top:10px;">
-          <summary>Detalle por orden (${rows.length})</summary>
-          <div class="p2p-collapsible-body">
-            ${
-              rows.length
-                ? rows.map(r => {
-                    const sign = r.profitVes >= 0 ? "+" : "";
-                    const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
-                    return `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:12.5px;font-family:monospace;">
-                      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                        <span style="color:#cbd5e1;">${fmtDate(r.executedAt)} · orden ${r.orderNumber || "(sin número)"}</span>
-                        <span style="color:${color};">${sign}${p2pCapMoney(r.profitVes, 2)} VES (${sign}${p2pCapMoney(r.profitUsdt, 4)} USDT)</span>
-                      </div>
-                      <div style="color:#64748b;margin-top:2px;">
-                        compró ${p2pCapMoney(r.assignedUsdt, 4)} USDT pagando ${p2pCapMoney(r.assignedVes, 2)} VES · a tasa costo (${p2pCapMoney(r.buyPrice, 4)}) habría costado ${p2pCapMoney(r.costAtSellRate, 2)} VES
-                      </div>
-                    </div>`;
-                  }).join("")
-                : `<div class="p2p-dashboard-empty">Sin compras todavía.</div>`
-            }
-          </div>
-        </details>
-
-        ${
-          unassignedDetail.length
-            ? `<details class="p2p-collapsible" style="margin-top:10px;">
-                <summary>Compras sin asignar (${unassignedDetail.length})</summary>
-                <div class="p2p-collapsible-body">
-                  ${unassignedDetail.map(u => `<div class="p2p-capacity-meta" style="font-family:monospace;font-size:12px;margin-top:3px;">
-                    ${fmtDate(u.executedAt)} · ${p2pCapMoney(u.ves, 2)} VES / ${p2pCapMoney(u.usdt, 4)} USDT · orden: ${u.orderNumber || "(sin número)"}
-                  </div>`).join("")}
-                </div>
-              </details>`
-            : ""
-        }
+        <div id="p2pVesBuyDetailContent"></div>
       </div>
     `;
 
     document.body.appendChild(modal);
+    window.renderVesBuyDetailContent(window.__p2pVesBuyRange || "month");
   };
 
   window.openP2PRangeDetailModal = function openP2PRangeDetailModal(range, exchange){
