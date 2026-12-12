@@ -281,7 +281,7 @@ export class BinanceP2PClient {
   // no puede corregir el precio por el límite de velocidad de Binance, para
   // no dejarlo expuesto tomando órdenes a un precio desactualizado.
   async updateAd(params: Record<string, any>) {
-    const { adId, price, visible } = params;
+    const { adId, price, visible, minSingleTransAmount, maxSingleTransAmount } = params;
     const detailRes = await this.getAdDetail(String(adId));
     const detail = detailRes?.data;
     if (!detail) throw new Error(`No se pudo leer el detalle del anuncio ${adId} antes de actualizar`);
@@ -304,8 +304,12 @@ export class BinanceP2PClient {
       isStarTraderAdditionalKycExclusion: false,
       isStarTraderCounterpartyConditionsExclusion: false,
       launchCountry: [],
-      maxSingleTransAmount: detail.maxSingleTransAmount,
-      minSingleTransAmount: detail.minSingleTransAmount,
+      // Pedido explícito del usuario (dic 2026, Compra VES): poder fijar el
+      // límite real del anuncio desde el panel (P2PBotAd.minAmount/maxAmount)
+      // en vez de dejarlo solo a lo que ya tenía Binance -- si no se manda
+      // override, se preserva el comportamiento de siempre (detail.*).
+      maxSingleTransAmount: maxSingleTransAmount != null ? String(maxSingleTransAmount) : detail.maxSingleTransAmount,
+      minSingleTransAmount: minSingleTransAmount != null ? String(minSingleTransAmount) : detail.minSingleTransAmount,
       onlineDelayTime: 0,
       onlineNow: true,
       payTimeLimit: detail.payTimeLimit,
@@ -335,7 +339,7 @@ export class BinanceP2PClient {
   // libre — hay que preservar (initAmount - surplusAmount), que representa lo ya
   // vendido. Para llevar surplusAmount a un valor nuevo:
   //   initAmount_after = initAmount_before + (surplusAmount_after - surplusAmount_before)
-  async updateAdQuantity(adId: string, targetSurplusAmount: number) {
+  async updateAdQuantity(adId: string, targetSurplusAmount: number, limitOverride?: { minSingleTransAmount?: number | string; maxSingleTransAmount?: number | string }) {
     const detailRes = await this.getAdDetail(String(adId));
     const detail = detailRes?.data;
     if (!detail) throw new Error(`No se pudo leer el detalle del anuncio ${adId} antes de sincronizar cantidad`);
@@ -369,8 +373,11 @@ export class BinanceP2PClient {
       isStarTraderAdditionalKycExclusion: false,
       isStarTraderCounterpartyConditionsExclusion: false,
       launchCountry: [],
-      maxSingleTransAmount: detail.maxSingleTransAmount,
-      minSingleTransAmount: detail.minSingleTransAmount,
+      // Mismo override que updateAd() (ver comentario ahí) -- se repite acá
+      // para que el límite elegido en el panel no se pierda cuando el ciclo
+      // de sincronización de cantidad corre DESPUÉS del update de precio.
+      maxSingleTransAmount: limitOverride?.maxSingleTransAmount != null ? String(limitOverride.maxSingleTransAmount) : detail.maxSingleTransAmount,
+      minSingleTransAmount: limitOverride?.minSingleTransAmount != null ? String(limitOverride.minSingleTransAmount) : detail.minSingleTransAmount,
       onlineDelayTime: 0,
       onlineNow: true,
       payTimeLimit: detail.payTimeLimit,

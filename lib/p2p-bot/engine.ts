@@ -2679,6 +2679,18 @@ async function processBuyAds(
     try {
       const payload: any = { adId, price: targetPrice };
       if (as.hiddenAt > 0) payload.visible = 1;
+      // Pedido explícito del usuario (dic 2026, Compra VES): el límite
+      // mínimo/máximo que se configura en el panel ("Límite mínimo/máximo")
+      // se manda SIEMPRE que se actualiza el anuncio, para que el límite
+      // real en Binance sea el que el usuario eligió, no el que quedó de
+      // antes. Alcance acotado a pedido explícito del usuario: solo Compra
+      // VES, no Venta ni otros fiat.
+      if (adFiat === "VES") {
+        const cfgMin = Number(managedAd.minAmount || 0);
+        const cfgMax = Number(managedAd.maxAmount || 0);
+        if (cfgMin > 0) payload.minSingleTransAmount = cfgMin;
+        if (cfgMax > 0) payload.maxSingleTransAmount = cfgMax;
+      }
       await recordCall(rateLimitKey);
       as.lastRetryAttemptAt = Date.now();
       await log("info", "binance",
