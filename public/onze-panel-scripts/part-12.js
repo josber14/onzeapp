@@ -5494,10 +5494,10 @@
       const dateStr = new Date(r.executedAt).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
       lines.push([
         r.capacityId,
-        p2pCapMoney(r.buyPrice, 4),
+        p2pCapMoney(r.buyPrice, 3),
         dateStr,
         r.orderNumber,
-        p2pCapMoney(r.assignedUsdt, 4),
+        p2pCapMoney(r.assignedUsdt, 2),
         p2pCapMoney(r.assignedVes, 2),
         p2pCapMoney(r.costAtSellRate, 2),
         p2pCapMoney(r.commissionUsdt, 4),
@@ -5635,10 +5635,17 @@
               ? daily.map(d => {
                   const sign = d.profitVes >= 0 ? "+" : "";
                   const color = d.profitVes >= 0 ? "#34d399" : "#fb7185";
-                  return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
-                    <span style="color:#f8fafc;">${d.date} <span style="color:#64748b;">(${d.count})</span></span>
-                    <span style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</span>
-                    <span style="color:${color};text-align:right;">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></span>
+                  const dailyLabel = (text) => `<div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;">${text}</div>`;
+                  return `<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
+                    <span style="color:#f8fafc;align-self:center;">${d.date} <span style="color:#64748b;">(${d.count})</span></span>
+                    <span style="text-align:center;">
+                      ${dailyLabel("USDT comprado · VES pagado")}
+                      <span style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</span>
+                    </span>
+                    <span style="text-align:right;">
+                      ${dailyLabel("Ganancia total")}
+                      <span style="color:${color};">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></span>
+                    </span>
                   </div>`;
                 }).join("")
               : `<div class="p2p-dashboard-empty">Sin compras en este rango.</div>`
@@ -5676,9 +5683,9 @@
                     return `<div style="padding:10px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(15,23,42,.4);">
                       ${vesRow("Fecha", fmtDate(r.executedAt))}
                       ${vesRow("Orden", r.orderNumber || "(sin número)")}
-                      ${vesRow("USDT comprado (neto)", p2pCapMoney(r.assignedUsdt, 4) + " USDT")}
+                      ${vesRow("USDT comprado (neto)", p2pCapMoney(r.assignedUsdt, 2) + " USDT")}
                       ${vesRow("VES pagado", p2pCapMoney(r.assignedVes, 2) + " VES")}
-                      ${vesRow("Tasa de costo", p2pCapMoney(r.buyPrice, 4) + " VES/USDT")}
+                      ${vesRow("Tasa de costo", p2pCapMoney(r.buyPrice, 3) + " VES/USDT")}
                       ${vesRow("Debía costar", p2pCapMoney(r.costAtSellRate, 2) + " VES")}
                       ${vesRow("Comisión", p2pCapMoney(r.commissionUsdt, 4) + " USDT (" + p2pCapMoney(r.commissionVes, 2) + " VES)")}
                       ${vesRow("Ganancia total", sign + p2pCapMoney(r.profitVes, 2) + " VES · " + sign + p2pCapMoney(r.profitUsdt, 4) + " USDT", color)}
