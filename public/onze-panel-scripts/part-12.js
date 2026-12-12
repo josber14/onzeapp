@@ -5636,19 +5636,34 @@
         <div class="p2p-collapsible-body">
           ${
             rows.length
-              ? rows.map(r => {
-                  const sign = r.profitVes >= 0 ? "+" : "";
-                  const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
-                  return `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:12.5px;font-family:monospace;">
-                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                      <span style="color:#cbd5e1;">${fmtDate(r.executedAt)} · orden ${r.orderNumber || "(sin número)"}</span>
-                      <span style="color:${color};">${sign}${p2pCapMoney(r.profitVes, 2)} VES (${sign}${p2pCapMoney(r.profitUsdt, 4)} USDT)</span>
+              ? (() => {
+                  // Pedido explícito del usuario (dic 2026): "como un excel",
+                  // con separación clara entre órdenes y cada dato con su
+                  // propio nombre en su propia línea -- el párrafo corrido de
+                  // antes se leía todo pegado y confundía. Cada orden es
+                  // ahora una tarjeta con una grilla de celdas etiquetadas
+                  // (fecha/orden/USDT/VES/etc), igual de legible que una fila
+                  // de planilla aunque no sea un <table> HTML real.
+                  const vesCell = (label, value, color) => `
+                    <div>
+                      <div style="font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;">${label}</div>
+                      <div style="font-size:13px;font-weight:800;color:${color || "#f1f5f9"};margin-top:2px;">${value}</div>
                     </div>
-                    <div style="color:#64748b;margin-top:2px;">
-                      compró ${p2pCapMoney(r.assignedUsdt, 4)} USDT pagando ${p2pCapMoney(r.assignedVes, 2)} VES · a tasa costo (${p2pCapMoney(r.buyPrice, 4)}) habría costado ${p2pCapMoney(r.costAtSellRate, 2)} VES
-                    </div>
-                  </div>`;
-                }).join("")
+                  `;
+                  return rows.map(r => {
+                    const sign = r.profitVes >= 0 ? "+" : "";
+                    const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
+                    return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;padding:12px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(15,23,42,.4);">
+                      ${vesCell("Fecha", fmtDate(r.executedAt))}
+                      ${vesCell("Orden", r.orderNumber || "(sin número)")}
+                      ${vesCell("USDT comprado", p2pCapMoney(r.assignedUsdt, 4) + " USDT")}
+                      ${vesCell("VES pagado", p2pCapMoney(r.assignedVes, 2) + " VES")}
+                      ${vesCell("Debía costar", p2pCapMoney(r.costAtSellRate, 2) + " VES")}
+                      ${vesCell("Ganancia VES", sign + p2pCapMoney(r.profitVes, 2) + " VES", color)}
+                      ${vesCell("Ganancia USDT", sign + p2pCapMoney(r.profitUsdt, 4) + " USDT", color)}
+                    </div>`;
+                  }).join("");
+                })()
               : `<div class="p2p-dashboard-empty">Sin compras en este rango.</div>`
           }
         </div>
