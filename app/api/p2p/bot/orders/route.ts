@@ -205,7 +205,22 @@ export async function POST(req: NextRequest) {
       // nunca se ejecuta para esta orden. Si no es VES (no se encuentra bajo
       // ONZE, o es VES pero de otra cuenta, o es CLP), cae intacto al
       // comportamiento de siempre.
-      if (action === "verify" && label === "ONZE") {
+      //
+      // Bug real confirmado en vivo (dic 2026): esto antes solo se intentaba
+      // si el panel mandaba label==="ONZE" en el mismo request. Si el usuario
+      // verificaba una orden de Compra VES justo cuando el panel tenía otra
+      // cuenta seleccionada (botActiveLabel en el navegador, que puede
+      // quedar desincronizado -- mismo patrón ya documentado en AGENTS.md
+      // punto 7b), este chequeo se saltaba ENTERO y la orden caía al flujo
+      // genérico de abajo, que SIEMPRE responde éxito (atrapa el error de
+      // verifyOrder y sigue) sin haber guardado ningún dato de pago --
+      // el botón quedaba marcado "✓ Verificado" en el panel pero "Detalles"
+      // fallaba porque el servidor nunca guardó nada. Se quita la condición
+      // de label acá: este bloque ya usa SIEMPRE las credenciales propias de
+      // ONZE (ver el `label: "ONZE"` fijo de la consulta de abajo), así que
+      // no depende para nada de qué label mandó el panel -- solo decide si
+      // intentar, nunca con qué credenciales.
+      if (action === "verify") {
         try {
           const vesCreds = await prisma.binanceCredentials.findFirst({
             where: { tenantId, label: "ONZE", isActive: true },

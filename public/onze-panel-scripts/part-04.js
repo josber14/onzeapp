@@ -4411,7 +4411,7 @@ function addP2PBotStyles(){
         <!-- Cantidad -->
         <div style="display:flex;align-items:center;padding:2px 0;font-size:12px;">
           <span style="color:#64748b;">Cantidad</span>
-          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${window.fmtInt(o.totalPrice)} ${o.fiat || "CLP"}</span>
+          <span style="margin-left:auto;color:#e2e8f0;font-weight:600;">$${String(o.fiat||"CLP").toUpperCase()==="VES" ? window.fmt(o.totalPrice, 2) : window.fmtInt(o.totalPrice)} ${o.fiat || "CLP"}</span>
         </div>
         <!-- Precio -->
         <div style="display:flex;align-items:center;padding:2px 0;font-size:12px;">
