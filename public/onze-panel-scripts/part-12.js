@@ -4499,6 +4499,15 @@
   };
 
   function p2pChileDayKey(raw){
+    // Bug real confirmado en vivo (dic 2026): cap.date de un capacity VES se
+    // guarda como texto simple "YYYY-MM-DD" (sin hora) -- new Date() de un
+    // string así lo interpreta como medianoche UTC, que en huso horario de
+    // Chile (UTC-3/-4) cae la NOCHE ANTERIOR. Eso corría el capacity de HOY
+    // al día de "ayer" para efecto de "Venta" en el resumen, mientras
+    // "Compra" (que usa timestamps completos de cada orden, con hora real)
+    // no tenía el problema. Si ya viene como "YYYY-MM-DD", es ya una fecha
+    // de calendario inequívoca -- se devuelve tal cual, sin reinterpretarla.
+    if(typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
     const d = raw ? new Date(raw) : new Date();
     if(Number.isNaN(d.getTime())) return "";
 
