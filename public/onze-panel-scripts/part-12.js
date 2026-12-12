@@ -5635,17 +5635,17 @@
               ? daily.map(d => {
                   const sign = d.profitVes >= 0 ? "+" : "";
                   const color = d.profitVes >= 0 ? "#34d399" : "#fb7185";
-                  const dailyLabel = (text) => `<div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;">${text}</div>`;
-                  return `<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
-                    <span style="color:#f8fafc;align-self:center;">${d.date} <span style="color:#64748b;">(${d.count})</span></span>
-                    <span style="text-align:center;">
+                  const dailyLabel = (text) => `<div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">${text}</div>`;
+                  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:22px;padding:12px 0;border-bottom:1px solid rgba(148,163,184,.1);font-size:13px;">
+                    <div style="color:#f8fafc;">${d.date} <span style="color:#64748b;">(${d.count})</span></div>
+                    <div style="text-align:center;">
                       ${dailyLabel("USDT comprado · VES pagado")}
-                      <span style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</span>
-                    </span>
-                    <span style="text-align:right;">
+                      <div style="color:#8aa0ba;">${p2pCapMoney(d.usdt, 2)} USDT · ${p2pCapMoney(d.ves, 2)} VES</div>
+                    </div>
+                    <div style="text-align:center;">
                       ${dailyLabel("Ganancia total")}
-                      <span style="color:${color};">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></span>
-                    </span>
+                      <div style="color:${color};">${sign}${p2pCapMoney(d.profitVes, 2)} VES<br><span style="font-size:11px;">${sign}${p2pCapMoney(d.profitUsdt, 4)} USDT</span></div>
+                    </div>
                   </div>`;
                 }).join("")
               : `<div class="p2p-dashboard-empty">Sin compras en este rango.</div>`
