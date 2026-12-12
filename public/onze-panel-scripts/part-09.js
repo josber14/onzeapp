@@ -123,7 +123,7 @@
       }
       .p2p-dashboard-pair-row{
         display:flex;
-        align-items:baseline;
+        align-items:center;
         gap:8px;
         flex-wrap:wrap;
       }
