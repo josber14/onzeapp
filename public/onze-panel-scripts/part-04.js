@@ -5977,7 +5977,7 @@ function addP2PBotStyles(){
 
     // Fetch real chat messages from Binance API
     try{
-      const r = await fetch("/api/p2p/bot/chat?orderNo=" + encodeURIComponent(orderNumber) + "&exchange=" + botSelectedExchange, { credentials:"include" });
+      const r = await fetch("/api/p2p/bot/chat?orderNo=" + encodeURIComponent(orderNumber) + "&exchange=" + botSelectedExchange + "&label=" + encodeURIComponent(botActiveLabel || "ONZE"), { credentials:"include" });
       const d = await r.json();
       if(d?.ok && d?.messages?.length){
         msgContainer.innerHTML = d.messages.map(renderChatMessageHtml).join("");
@@ -6017,7 +6017,7 @@ function addP2PBotStyles(){
         }
 
         // Fetch all messages and replace entire content (avoids filtering/sync issues)
-        const r2 = await fetch("/api/p2p/bot/chat?orderNo=" + encodeURIComponent(botPanelChatActiveOrder) + "&exchange=" + botSelectedExchange, { credentials:"include" });
+        const r2 = await fetch("/api/p2p/bot/chat?orderNo=" + encodeURIComponent(botPanelChatActiveOrder) + "&exchange=" + botSelectedExchange + "&label=" + encodeURIComponent(botActiveLabel || "ONZE"), { credentials:"include" });
         const d2 = await r2.json();
         if(!d2?.ok || !d2?.messages?.length) return;
         const container = document.getElementById("botOrderChatMessages");

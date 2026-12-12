@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
 import { createHmac } from "crypto";
 import { getBybitCredentials, BybitP2PClient } from "@/lib/p2p-bot/bybit-adapter";
+import { getBinanceCredentials } from "@/lib/p2p-bot/binance-adapter";
 import { binanceApiBase, binanceFetch } from "@/lib/p2p-bot/binance-proxy";
 
 export const runtime = "nodejs";
@@ -50,9 +50,7 @@ export async function GET(req: NextRequest) {
       return Response.json({ ok: false, error: "Chat solo disponible para Binance y Bybit" });
     }
 
-    const creds = await prisma.binanceCredentials.findFirst({
-      where: { tenantId: session.tenantId, isActive: true },
-    });
+    const creds = await getBinanceCredentials(session.tenantId, label);
     if (!creds) {
       return Response.json({ ok: false, error: "Sin credenciales Binance" }, { status: 400 });
     }
