@@ -5623,36 +5623,46 @@
     const buyCount = Number(today.vesBuyCount || 0);
     const avgBuyPrice = Number(today.avgBuyPrice || 0);
 
-    // Pedido explícito del usuario (dic 2026): no alcanza con un número
-    // grande (venta) + una letra chica gris (compra) -- en VES casi toda la
-    // actividad real es de COMPRA, así que esa "letra chica" escondía el
-    // dato que de verdad importa. Ahora, en VES, el valor de Compra se ve
-    // con el MISMO tamaño/peso que el de Venta (misma clase que el valor
-    // principal), ambos con su propia etiqueta "Venta"/"Compra" -- en CLP
-    // no cambia nada (sigue con la letra chica de siempre).
-    const setP2PDualValue = (subEl, isDual, label, value) => {
-      if(!subEl) return;
-      if(isDual){
-        subEl.className = "p2p-dashboard-value green";
-        subEl.style.cssText = "margin-top:6px;";
-        subEl.textContent = `${label}: ${value}`;
-      } else {
-        subEl.className = "p2p-dashboard-small";
-        subEl.style.cssText = "";
-      }
+    // Pedido explícito del usuario (dic 2026): la primera versión (dos
+    // números verdes idénticos, uno abajo del otro, solo con "Venta:"/
+    // "Compra:" como texto plano pegado adelante) se veía "ordinaria" --
+    // ahora cada fila tiene una etiqueta chica tipo chip (mayúscula, con su
+    // propio color) arriba/al lado del número, y Compra usa un acento
+    // celeste distinto al verde de Venta -- se leen como dos datos
+    // distintos de un vistazo, no un duplicado del mismo número. En CLP no
+    // cambia nada (sigue el número grande + letra chica de siempre).
+    const renderP2PPairRow = (el, tag, value, isBuy) => {
+      if(!el) return;
+      el.className = "p2p-dashboard-pair-row" + (isBuy ? " buy" : "");
+      el.style.cssText = "";
+      el.innerHTML =
+        `<span class="p2p-dashboard-pair-tag">${tag}</span>` +
+        `<span class="p2p-dashboard-pair-num">${value}</span>`;
+    };
+    const resetP2PHero = (el, value) => {
+      if(!el) return;
+      el.className = "p2p-dashboard-value green";
+      el.style.cssText = "";
+      el.textContent = value;
+    };
+    const resetP2PSub = (el) => {
+      if(!el) return;
+      el.className = "p2p-dashboard-small";
+      el.style.cssText = "";
+      el.textContent = "";
     };
 
-    if(soldEl){
-      soldEl.textContent = (isVes ? "Venta: " : "") + `${p2pCapMoney(soldUsdt, 2)} USDT`;
+    if(isVes){
+      renderP2PPairRow(soldEl, "Venta", `${p2pCapMoney(soldUsdt, 2)} USDT`, false);
+      renderP2PPairRow(soldSubEl, "Compra", `${p2pCapMoney(buyUsdt, 2)} USDT`, true);
+      renderP2PPairRow(clpEl, "Venta", `${p2pCapMoney(clpReceived, 0)} ${fiat}`, false);
+      renderP2PPairRow(clpSubEl, "Compra", `${p2pCapMoney(paidVes, 0)} VES`, true);
+    } else {
+      resetP2PHero(soldEl, `${p2pCapMoney(soldUsdt, 2)} USDT`);
+      resetP2PSub(soldSubEl);
+      resetP2PHero(clpEl, `${p2pCapMoney(clpReceived, 0)} ${fiat}`);
+      resetP2PSub(clpSubEl);
     }
-    setP2PDualValue(soldSubEl, isVes, "Compra", `${p2pCapMoney(buyUsdt, 2)} USDT`);
-    if(!isVes && soldSubEl) soldSubEl.textContent = "";
-
-    if(clpEl){
-      clpEl.textContent = (isVes ? "Venta: " : "") + `${p2pCapMoney(clpReceived, 0)} ${fiat}`;
-    }
-    setP2PDualValue(clpSubEl, isVes, "Compra", `${p2pCapMoney(paidVes, 0)} VES`);
-    if(!isVes && clpSubEl) clpSubEl.textContent = "";
 
     if(realProfitEl){
       const signUsdt = profitUsdt >= 0 ? "+" : "-";
@@ -5682,23 +5692,30 @@
       updateP2PCapitalCard(stats, fiat);
     }
 
-    if(salesCountEl){
-      salesCountEl.textContent = (isVes ? "Ventas: " : "") + String(salesCount);
-    }
-    setP2PDualValue(salesCountSubEl, isVes, "Compras", String(buyCount));
-    if(!isVes && salesCountSubEl) salesCountSubEl.textContent = "";
-
-    if(avgEl){
-      const sellVal = avgSellPrice > 0 ? p2pCapMoney(avgSellPrice, 2) : "0,00";
-      avgEl.textContent = (isVes ? "Venta: " : "") + `${sellVal} ${fiat}`;
+    if(isVes){
+      renderP2PPairRow(salesCountEl, "Ventas", String(salesCount), false);
+      renderP2PPairRow(salesCountSubEl, "Compras", String(buyCount), true);
+    } else {
+      resetP2PHero(salesCountEl, String(salesCount));
+      resetP2PSub(salesCountSubEl);
     }
 
     if(isVes){
-      setP2PDualValue(avgSubEl, true, "Compra", `${avgBuyPrice > 0 ? p2pCapMoney(avgBuyPrice, 2) : "0,00"} VES`);
-    } else if(avgSubEl){
-      avgSubEl.className = "p2p-dashboard-small";
-      avgSubEl.style.cssText = "";
-      avgSubEl.textContent = `Rentabilidad: ${p2pCapMoney(profitPct, 2)}%`;
+      const sellVal = avgSellPrice > 0 ? p2pCapMoney(avgSellPrice, 2) : "0,00";
+      renderP2PPairRow(avgEl, "Venta", `${sellVal} ${fiat}`, false);
+      renderP2PPairRow(avgSubEl, "Compra", `${avgBuyPrice > 0 ? p2pCapMoney(avgBuyPrice, 2) : "0,00"} VES`, true);
+    } else {
+      if(avgEl){
+        avgEl.className = "p2p-dashboard-value green";
+        avgEl.style.cssText = "";
+        const sellVal = avgSellPrice > 0 ? p2pCapMoney(avgSellPrice, 2) : "0,00";
+        avgEl.textContent = `${sellVal} ${fiat}`;
+      }
+      if(avgSubEl){
+        avgSubEl.className = "p2p-dashboard-small";
+        avgSubEl.style.cssText = "";
+        avgSubEl.textContent = `Rentabilidad: ${p2pCapMoney(profitPct, 2)}%`;
+      }
     }
 
     ensureP2PDetailButton();

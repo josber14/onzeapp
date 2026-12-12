@@ -109,6 +109,56 @@
         margin-top:8px;
       }
 
+      /* Par Venta/Compra (VES, dic 2026) -- reemplaza el truco anterior de
+         reusar .p2p-dashboard-value dos veces (dos números idénticos en
+         tamaño y color, uno abajo del otro, se veía repetido y plano).
+         Cada fila es una etiqueta chica mayúscula + su número, con su
+         propio acento de color -- venta en el verde de siempre, compra en
+         celeste (mismo tono que ya usa el header del dashboard) para que
+         se lean como dos datos distintos de un vistazo, no un duplicado. */
+      .p2p-dashboard-pair{
+        display:flex;
+        flex-direction:column;
+        gap:10px;
+      }
+      .p2p-dashboard-pair-row{
+        display:flex;
+        align-items:baseline;
+        gap:8px;
+        flex-wrap:wrap;
+      }
+      .p2p-dashboard-pair-row + .p2p-dashboard-pair-row{
+        padding-top:10px;
+        border-top:1px solid rgba(148,163,184,.14);
+      }
+      .p2p-dashboard-pair-tag{
+        font-size:10px;
+        font-weight:900;
+        letter-spacing:.09em;
+        text-transform:uppercase;
+        padding:2px 7px;
+        border-radius:999px;
+        white-space:nowrap;
+        background:rgba(52,211,153,.14);
+        color:var(--p2p-green);
+        border:1px solid rgba(52,211,153,.28);
+      }
+      .p2p-dashboard-pair-row.buy .p2p-dashboard-pair-tag{
+        background:rgba(56,189,248,.14);
+        color:#38bdf8;
+        border-color:rgba(56,189,248,.28);
+      }
+      .p2p-dashboard-pair-num{
+        font-size:21px;
+        font-weight:950;
+        line-height:1.15;
+        color:var(--p2p-green);
+        overflow-wrap:anywhere;
+      }
+      .p2p-dashboard-pair-row.buy .p2p-dashboard-pair-num{
+        color:#38bdf8;
+      }
+
       .p2p-dashboard-two{
         display:grid;
         grid-template-columns:1fr;
