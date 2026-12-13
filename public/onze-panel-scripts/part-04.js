@@ -2243,7 +2243,6 @@ function addP2PBotStyles(){
                   return '<button type="button" class="bot-points-chip" data-value="' + v + '" onclick="window.botSetPointsDiffPreset(\'' + realId + '\', \'' + v + '\', this)" style="padding:5px 10px;border-radius:16px;border:1px solid ' + (isActive ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (isActive ? '#2563eb' : 'rgba(15,23,42,.4)') + ';color:' + (isActive ? '#fff' : '#cbd5e1') + ';font-size:11px;cursor:pointer;">' + v + '</button>';
                 }).join('')}
               </div>
-              <span class="help-text">Precio inicial − esto = precio mínimo actual (el piso hasta donde el anuncio puede bajar)</span>
               ` : ''}
               <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;margin-top:10px;">Alertar si diferencia supera (%)
                 <input id="adExplore_${realId}_AlertAt" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreAlertAt') || '0.5')}" onchange="localStorage.setItem('botExploreAlertAt', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
@@ -2252,14 +2251,12 @@ function addP2PBotStyles(){
             <div id="adExploreAdvanced_${realId}" style="display:none;">
               <label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#e2e8f0;font-weight:700;">2️⃣ ¿Cuántos USDT vas a vender?
                 <input id="adExplore_${realId}_TargetUsdt" type="number" step="0.01" placeholder="Ej: 910" onfocus="this.select()" style="padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
-                <span class="help-text" style="font-weight:400;">El bot lo convierte a ${a.fiat||'CLP'} con el precio actual del anuncio, para buscar la estrategia. Vacío = usa el mínimo del paso 3</span>
               </label>
               <div style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#e2e8f0;font-weight:700;margin-top:12px;">3️⃣ Límite mínimo y máximo del anuncio (lo que va a ver el comprador en Binance)
                 <div style="display:flex;gap:8px;margin-top:4px;">
                   <input id="adExplore_${realId}_VentaMin" type="text" inputmode="numeric" placeholder="Mínimo" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
                   <input id="adExplore_${realId}_VentaMax" type="text" inputmode="numeric" placeholder="Máximo" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
                 </div>
-                <span class="help-text" style="font-weight:400;">El explorador busca competidores en AMBOS puntos (al mínimo y al máximo) para que veas cómo cambia el margen en toda tu rango -- no hace falta elegir límites de Venta a mano.</span>
               </div>
               <div style="font-size:12px;color:#e2e8f0;font-weight:700;margin-top:12px;margin-bottom:6px;">4️⃣ Elegí los límites que querés ver para la Compra (${a.fiat||'CLP'})</div>
               <div id="adExploreLimitChips_${realId}" style="display:flex;flex-wrap:wrap;gap:4px;">
@@ -2271,8 +2268,6 @@ function addP2PBotStyles(){
                 <input id="adExplore_${realId}_CustomLimit" type="text" inputmode="numeric" placeholder="Otro límite..." onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
                 <button type="button" class="btn small ghost" onclick="window.botAddCustomLimitChip('${realId}')" style="font-size:12px;">+ Agregar</button>
               </div>
-              <button type="button" class="btn small" onclick="window.botRunMarketExploreAdvanced('${realId}', ${isBuy})" style="margin-top:12px;font-size:12px;">🔎 Buscar estrategias</button>
-              <div id="adExplore_${realId}_AdvResult"></div>
               <details style="margin-top:14px;">
                 <summary style="cursor:pointer;color:#64748b;font-size:11px;font-weight:600;">⚙️ Filtros opcionales (capital mínimo del competidor)</summary>
                 <div class="bot-explore-sides" style="margin-top:8px;">
@@ -2290,6 +2285,8 @@ function addP2PBotStyles(){
                   </div>
                 </div>
               </details>
+              <button type="button" class="btn small" onclick="window.botRunMarketExploreAdvanced('${realId}', ${isBuy})" style="margin-top:12px;font-size:12px;">🔎 Buscar estrategias</button>
+              <div id="adExplore_${realId}_AdvResult"></div>
             </div>
           </div>
         </div>
