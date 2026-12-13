@@ -1999,6 +1999,18 @@ async function runBinanceCycle(
         // soporta y que los competidores sí usan.
         const payload: any = { adId, price: targetPrice };
         if (as.hiddenAt > 0) payload.visible = 1; // restaurar visibilidad junto con el precio corregido
+        // Pedido explícito del usuario (dic 2026, Venta VES): mismo
+        // mecanismo ya usado en Compra VES -- el límite mínimo/máximo que
+        // se configura en el panel ("Límite mínimo/máximo") se manda
+        // SIEMPRE que se actualiza el precio, para que el límite real del
+        // anuncio en Binance sea siempre el que el usuario eligió. Alcance
+        // acotado a VES (no toca CLP ni otros fiat).
+        if (String(managedAd.fiat || "CLP").toUpperCase() === "VES") {
+          const cfgMin = Number((managedAd as any).minAmount || 0);
+          const cfgMax = Number((managedAd as any).maxAmount || 0);
+          if (cfgMin > 0) payload.minSingleTransAmount = cfgMin;
+          if (cfgMax > 0) payload.maxSingleTransAmount = cfgMax;
+        }
         await recordCall(rateLimitKey);
         as.lastRetryAttemptAt = Date.now();
         await log( "info", "binance",

@@ -2146,20 +2146,20 @@ function addP2PBotStyles(){
           <label>Capital min competidor (USDT)
             <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
           </label>
-          ${(isBuy && String(a.fiat||'').toUpperCase()==='VES') ? `<div style="grid-column:1/-1;border:1px solid rgba(96,165,250,.25);border-radius:10px;padding:10px 12px;background:rgba(96,165,250,.05);">
-            <div style="font-size:11px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Límite y cantidad del anuncio (VES)</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+          ${(String(a.fiat||'').toUpperCase()==='VES') ? `<div style="grid-column:1/-1;border:1px solid rgba(96,165,250,.25);border-radius:10px;padding:10px 12px;background:rgba(96,165,250,.05);">
+            <div style="font-size:11px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Límite${isBuy?' y cantidad':''} del anuncio (VES)</div>
+            <div style="display:grid;grid-template-columns:${isBuy?'1fr 1fr 1fr':'1fr 1fr'};gap:12px;">
               <label>Límite mínimo (${a.fiat||'VES'})
                 <input id="adCfg_${realId}_MinAmount" type="text" inputmode="numeric" value="${a.minAmount!=null && Number(a.minAmount)>0 ? Number(a.minAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 50.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','minAmount',this.value.replace(/[^\\d]/g,''))">
               </label>
               <label>Límite máximo (${a.fiat||'VES'})
                 <input id="adCfg_${realId}_MaxAmount" type="text" inputmode="numeric" value="${a.maxAmount!=null && Number(a.maxAmount)>0 ? Number(a.maxAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 900.000" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','maxAmount',this.value.replace(/[^\\d]/g,''))">
               </label>
-              <label>Cantidad a comprar (USDT)
+              ${isBuy ? `<label>Cantidad a comprar (USDT)
                 <input id="adCfg_${realId}_BuyQtyAmount" type="text" inputmode="numeric" value="${a.amount!=null && Number(a.amount)>0 ? Number(a.amount).toLocaleString('es-CL') : ''}" placeholder="Ej: 910" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','amount',this.value.replace(/[^\\d]/g,''))">
-              </label>
+              </label>` : ''}
             </div>
-            <span class="help-text" style="display:block;margin-top:6px;">Límite mínimo/máximo: se reafirman solos en cada ciclo, para que el límite real del anuncio sea siempre el que pongas acá. Cantidad a comprar: se muestra EN VIVO (baja sola a medida que entran órdenes, igual que en la app de Binance) -- el bot NUNCA la vuelve a subir solo. Si escribís un número nuevo acá, se lo mandamos a Binance una sola vez (para reponer el anuncio); si no tocás el campo, se deja que baje natural.</span>
+            <span class="help-text" style="display:block;margin-top:6px;">Límite mínimo/máximo: se reafirman solos en cada ciclo, para que el límite real del anuncio sea siempre el que pongas acá.${isBuy ? ' Cantidad a comprar: se muestra EN VIVO (baja sola a medida que entran órdenes, igual que en la app de Binance) -- el bot NUNCA la vuelve a subir solo. Si escribís un número nuevo acá, se lo mandamos a Binance una sola vez (para reponer el anuncio); si no tocás el campo, se deja que baje natural.' : ''}</span>
           </div>` : ''}
           <label>Competir en lista de monto (${a.fiat||'CLP'})
             <input id="adCfg_${realId}_CompeteTransAmount" type="text" inputmode="numeric" value="${competeTransAmount !== '' ? Number(competeTransAmount).toLocaleString('es-CL') : ''}" placeholder="Todos los montos" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','botCompeteTransAmount',this.value.replace(/[^\\d]/g,''))">
