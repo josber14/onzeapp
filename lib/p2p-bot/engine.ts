@@ -1127,28 +1127,22 @@ async function runBinanceCycle(
         let syncedAny = false;
         for (const ma of managedAds) {
           if (!ma.adId) continue;
-          const isBuyAd = String(ma.tradeType || "SELL").toUpperCase() === "BUY";
-          let targetQty: number;
-          if (isBuyAd) {
-            // Pedido explícito del usuario (dic 2026): un anuncio de VENTA
-            // siempre ofrece el saldo REAL disponible (no puede vender USDT
-            // que no tiene) -- pero para COMPRA (hoy solo existe en VES) esta
-            // misma lógica no tiene sentido: cuánto se puede comprar depende
-            // de cuánto fiat hay para pagar, no de cuánto USDT ya hay en la
-            // wallet. Seguir el saldo bajaba el límite del anuncio cada vez
-            // que el saldo bajaba por OTRO motivo (ej. una venta manual
-            // aparte), impidiendo que alguien comprara más de lo que el
-            // usuario quería permitir. Ahora sigue la "Cantidad USDT a
-            // comprar" que el usuario configura a mano en el panel
-            // (P2PBotAd.amount, reusado -- sin uso real antes para Compra).
-            // Sin configurar (0 o vacío), no se toca nada.
-            const manualTarget = Number(ma.amount || 0);
-            if (String(ma.fiat || "CLP").toUpperCase() !== "VES" || manualTarget <= 0) continue;
-            targetQty = manualTarget;
-          } else {
-            if (balance <= 0) continue;
-            targetQty = balance;
-          }
+          // Pedido explícito del usuario (dic 2026): este sync existe para
+          // que un anuncio de VENTA siempre pueda ofrecer el saldo REAL
+          // disponible (no puede vender USDT que no tiene) -- pero para un
+          // anuncio de COMPRA (hoy solo existe en VES) esta misma lógica no
+          // tiene sentido: la "Cantidad a comprar (USDT)" que el usuario
+          // configura a mano debe ir BAJANDO SOLA a medida que entran
+          // órdenes (igual que se ve en vivo en la app de Binance), nunca
+          // volver a subir sola al número configurado. El push de esa
+          // cantidad a Binance pasa UNA SOLA VEZ, al guardar el campo en el
+          // panel (ver PUT /api/p2p/bot/ads) -- nunca en este ciclo
+          // periódico, que de otro modo pelearía cada pocos segundos contra
+          // la baja natural de Binance y la cantidad jamás bajaría de
+          // verdad.
+          if (String(ma.tradeType || "SELL").toUpperCase() === "BUY") continue;
+          if (balance <= 0) continue;
+          const targetQty = balance;
           const adInAds = myAds.find((a: any) => a?.id === ma.adId);
           const currQty = Number(adInAds?.lastQuantity ?? adInAds?.quantity ?? 0);
           const needed = targetQty - currQty;
@@ -1183,7 +1177,7 @@ async function runBinanceCycle(
             await recordCall(rateLimitKey);
             await client.updateAdQuantity(ma.adId, targetQty);
             as.qtySyncCooldownUntil = 0;
-            await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${targetQty} (${isBuyAd ? "cantidad configurada" : "wallet balance"}, antes ${currQty})`);
+            await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${targetQty} (wallet balance, antes ${currQty})`);
           } catch (e2: any) {
             if (String(e2.message).includes("187049")) {
               as.qtySyncCooldownUntil = Date.now() + QTY_SYNC_COOLDOWN_MS;

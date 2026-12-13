@@ -602,6 +602,33 @@ export async function PUT(req: NextRequest) {
       if (found) dbRecord = found;
     }
 
+    // Pedido explícito del usuario (dic 2026): la "Cantidad a comprar
+    // (USDT)" de un anuncio de Compra VES se manda a Binance UNA SOLA VEZ,
+    // justo acá al guardar el campo -- nunca en el ciclo periódico del bot
+    // (ver runBinanceCycle/engine.ts). La razón es que el monto del anuncio
+    // en Binance baja SOLO a medida que entran órdenes (igual que se ve en
+    // vivo en la app de Binance) -- si el ciclo periódico también empujara
+    // este mismo número cada pocos segundos, pelearía contra esa baja
+    // natural y la "reconstruiría" constantemente, y el usuario nunca vería
+    // la cantidad bajar de verdad. Acá en cambio el push ocurre solo cuando
+    // el usuario cambia el valor a propósito (ej. para reponer el anuncio).
+    if (exchange === "binance" && amount !== undefined && dbRecord?.adId) {
+      const realTradeType = String((tradeType ?? dbRecord.tradeType) || "SELL").toUpperCase();
+      const realFiat = String((fiat ?? dbRecord.fiat) || "CLP").toUpperCase();
+      const newAmount = Number(amount);
+      if (realTradeType === "BUY" && realFiat === "VES" && newAmount > 0) {
+        try {
+          const client = await getBinanceClient(session.tenantId, label);
+          if (!client) {
+            return Response.json({ ok: false, error: "Sin credenciales Binance" }, { status: 400 });
+          }
+          await client.updateAdQuantity(String(dbRecord.adId), newAmount);
+        } catch (e: any) {
+          return Response.json({ ok: false, error: `Binance API error (cantidad): ${e.message}` }, { status: 500 });
+        }
+      }
+    }
+
     const updateData: any = {};
     if (labelFix) updateData.label = label;
     if (tradeType !== undefined) updateData.tradeType = tradeType;
