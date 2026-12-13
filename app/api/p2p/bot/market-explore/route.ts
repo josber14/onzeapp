@@ -38,6 +38,24 @@ export async function GET(req: NextRequest) {
     const ventaAmount = searchParams.get("ventaAmount") ? Number(searchParams.get("ventaAmount")) : null;
     const ventaMinCapital = searchParams.get("ventaMinCapital") ? Number(searchParams.get("ventaMinCapital")) : 0;
 
+    // dic 2026, pedido explícito del usuario ("explorador de mercado" más
+    // profundo): modo Avanzado -- en vez de 1 solo monto por lado, compara
+    // VARIOS montos a la vez (ej. Venta en 1.000.000 y 500.000, Compra en
+    // 50.000 y 100.000) para encontrar dónde está el mejor margen. Son
+    // parámetros NUEVOS y OPCIONALES -- si no vienen, el comportamiento de
+    // siempre (1 monto por lado, un solo resultado) queda intacto.
+    function parseAmountsList(raw: string | null): number[] {
+      if (!raw) return [];
+      const nums = raw.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
+      // Tope duro de 6 montos únicos por lado -- cada uno es 2 llamadas al
+      // endpoint público de Binance (2 páginas), no tiene sentido pedir
+      // decenas de una sola consulta manual.
+      return [...new Set(nums)].slice(0, 6);
+    }
+    const ventaAmountsList = parseAmountsList(searchParams.get("ventaAmounts"));
+    const compraAmountsList = parseAmountsList(searchParams.get("compraAmounts"));
+    const isMatrixMode = ventaAmountsList.length > 0 || compraAmountsList.length > 0;
+
     if (!localId) {
       return Response.json({ ok: false, error: "Falta el anuncio de referencia" }, { status: 400 });
     }
@@ -108,15 +126,62 @@ export async function GET(req: NextRequest) {
     // Venta (nosotros vendedores): tradeType="BUY" trae los anuncios de
     // VENTA reales. El precio relevante es el MÁS BAJO (a ese hay que
     // ganarle cobrando menos).
+    function topOf(list: any[], ventaSide: boolean) {
+      const sorted = [...list].sort((a: any, b: any) => ventaSide ? Number(a.price) - Number(b.price) : Number(b.price) - Number(a.price));
+      return sorted[0] || null;
+    }
+
+    // dic 2026, pedido explícito del usuario: el monto que escribe ("1.000.000")
+    // es solo el filtro para preguntarle a Binance "quién acepta transar esta
+    // cantidad" -- el precio TOP que devuelve ese monto puede venir de un
+    // competidor completamente distinto al que mejor precio tiene a un monto
+    // más chico (ej. 50.000), porque cada competidor tiene su PROPIO límite
+    // mínimo/máximo real de transacción. Para que el usuario pueda decidir en
+    // qué límite conviene vender/comprar, no alcanza con el top 1 -- hace
+    // falta ver varios candidatos CON su límite real (minAmount/maxAmount de
+    // CADA uno, no el monto que se consultó).
+    function topN(list: any[], ventaSide: boolean, n: number) {
+      const sorted = [...list].sort((a: any, b: any) => ventaSide ? Number(a.price) - Number(b.price) : Number(b.price) - Number(a.price));
+      return sorted.slice(0, n).map((c: any) => ({
+        price: Number(c.price),
+        nickName: c.nickName,
+        capital: Number(c.lastQuantity || 0),
+        minAmount: Number(c.minAmount || 0),
+        maxAmount: Number(c.maxAmount || 0),
+      }));
+    }
+
+    if (isMatrixMode) {
+      // Modo Avanzado: 1 fetch por cada monto ÚNICO de cada lado (nunca por
+      // combinación -- el cruce Venta×Compra se arma del lado del panel,
+      // puramente aritmético sobre estos resultados ya traídos).
+      const [ventaFetched, compraFetched] = await Promise.all([
+        Promise.all(ventaAmountsList.map((amt) => fetchSide("BUY", amt, ventaMinCapital))),
+        Promise.all(compraAmountsList.map((amt) => fetchSide("SELL", amt, compraMinCapital))),
+      ]);
+      const ventaResults = ventaAmountsList.map((amt, i) => {
+        const top = topOf(ventaFetched[i], true);
+        const candidates = topN(ventaFetched[i], true, 5);
+        return top
+          ? { amount: amt, price: Number(top.price), nickName: top.nickName, capital: Number(top.lastQuantity || 0), count: ventaFetched[i].length, candidates }
+          : { amount: amt, price: null, count: ventaFetched[i].length, candidates: [] };
+      });
+      const compraResults = compraAmountsList.map((amt, i) => {
+        const top = topOf(compraFetched[i], false);
+        const candidates = topN(compraFetched[i], false, 5);
+        return top
+          ? { amount: amt, price: Number(top.price), nickName: top.nickName, capital: Number(top.lastQuantity || 0), count: compraFetched[i].length, candidates }
+          : { amount: amt, price: null, count: compraFetched[i].length, candidates: [] };
+      });
+      return Response.json({ ok: true, fiat, ventaResults, compraResults });
+    }
+
     const [compraList, ventaList] = await Promise.all([
       fetchSide("SELL", compraAmount, compraMinCapital),
       fetchSide("BUY", ventaAmount, ventaMinCapital),
     ]);
-    compraList.sort((a: any, b: any) => Number(b.price) - Number(a.price));
-    ventaList.sort((a: any, b: any) => Number(a.price) - Number(b.price));
-
-    const compraTop = compraList[0] || null;
-    const ventaTop = ventaList[0] || null;
+    const compraTop = topOf(compraList, false);
+    const ventaTop = topOf(ventaList, true);
     const compraPrice = compraTop ? Number(compraTop.price) : null;
     const ventaPrice = ventaTop ? Number(ventaTop.price) : null;
     const diffPct = compraPrice && ventaPrice ? ((ventaPrice - compraPrice) / compraPrice) * 100 : null;
