@@ -859,6 +859,7 @@ function addP2PBotStyles(){
                 <span class="bot-section-title" style="margin:0;font-size:12px;font-weight:500;color:#64748b;"><span id="botAdsExchangeLabel">Binance</span></span>
                 <span style="font-size:11px;font-weight:600;color:#fbbf24;" id="botCambiosCounter"></span>
                 <span style="flex:1;"></span>
+                <button class="btn small ghost" type="button" onclick="window.botToggleMarketStrength()" style="font-size:10px;padding:5px 10px;border-radius:6px;">📊 Fuerza del mercado</button>
                 <button class="btn small ghost" type="button" onclick="window.botSyncNow()" style="font-size:10px;padding:5px 10px;border-radius:6px;">↻ Sincronizar</button>
                 <button class="btn small" type="button" onclick="window.botPanelNewAd()" style="font-size:10px;padding:5px 12px;border-radius:6px;">+ Nuevo anuncio</button>
               </div>
@@ -876,6 +877,26 @@ function addP2PBotStyles(){
               <div id="botAdsList" class="bot-ads-row">
                 <div style="color:#64748b;font-size:12px;text-align:center;padding:16px 0;">Cargando anuncios...</div>
               </div>
+            </div>
+          </div>
+          <!-- "Fuerza del mercado" (dic 2026, pedido explícito del usuario):
+               vista APARTE, no por anuncio -- suma el capital TOTAL ofrecido
+               en Venta (oferta) contra el total pedido en Compra (demanda)
+               de TODO el mercado (no filtrado por método de pago de ningún
+               anuncio puntual), para CLP y VES al mismo tiempo. Es un
+               indicador DIRECCIONAL simple (no una garantía): si un lado
+               domina claramente, sugiere hacia dónde hay presión de precio.
+               Solo lectura -- /api/p2p/bot/market-strength nunca toca ni
+               guarda nada de ningún anuncio. -->
+          <div id="botMarketStrength" class="bot-card" style="grid-column:1/-1;display:none;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+              <span style="font-size:14px;font-weight:800;color:#f1f5f9;">📊 Fuerza del mercado</span>
+              <span class="help-text" style="margin:0;">Capital total de Venta (oferta) vs Compra (demanda) -- indicador de hacia dónde puede ir el precio</span>
+              <span style="flex:1;"></span>
+              <button class="btn small ghost" type="button" onclick="window.botRunMarketStrength()" style="font-size:10px;padding:5px 10px;border-radius:6px;">↻ Actualizar</button>
+            </div>
+            <div id="botMarketStrengthResult">
+              <div style="color:#64748b;font-size:12px;">Cargando...</div>
             </div>
           </div>
           <div id="botBybitAdSection" class="bot-card onze-ads-bg" style="grid-column:1/-1;display:none;">
@@ -2203,11 +2224,29 @@ function addP2PBotStyles(){
               <button type="button" class="btn small" id="adExploreModeBtn_${realId}_simple" onclick="window.botSetExploreMode('${realId}','simple')" style="font-size:11px;">Simple</button>
               <button type="button" class="btn small ghost" id="adExploreModeBtn_${realId}_advanced" onclick="window.botSetExploreMode('${realId}','advanced')" style="font-size:11px;">Avanzado</button>
             </div>
-            <div class="bot-explore-sides" style="margin-bottom:8px;">
-              <label style="flex:1;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Margen mínimo deseado (%)
+            <div style="margin-bottom:8px;">
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">1️⃣ Margen mínimo deseado (%)
                 <input id="adExplore_${realId}_MinMargin" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreMinMargin') || '0.3')}" onchange="localStorage.setItem('botExploreMinMargin', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
               </label>
-              <label style="flex:1;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;">Alertar si diferencia supera (%)
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+                ${["0.1","0.3","0.5","1","1.5","2","3"].map(function(v){
+                  var isActive = parseFloat(v) === parseFloat(localStorage.getItem('botExploreMinMargin') || '0.3');
+                  return '<button type="button" class="bot-margin-chip" data-value="' + v + '" onclick="window.botSetMarginPreset(\'' + realId + '\', ' + v + ', this)" style="padding:5px 10px;border-radius:16px;border:1px solid ' + (isActive ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (isActive ? '#2563eb' : 'rgba(15,23,42,.4)') + ';color:' + (isActive ? '#fff' : '#cbd5e1') + ';font-size:11px;cursor:pointer;">' + v + '%</button>';
+                }).join('')}
+              </div>
+              ${(!isBuy && priceSource === 'competitor') ? `
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;margin-top:10px;">Diferencia de puntos (hasta dónde puede bajar el precio inicial)
+                <input id="adExplore_${realId}_PointsDiff" type="text" inputmode="decimal" value="${escHtml(localStorage.getItem('botExplorePointsDiff') || '0.300')}" onchange="localStorage.setItem('botExplorePointsDiff', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+              </label>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+                ${["0.050","0.100","0.200","0.300"].map(function(v){
+                  var isActive = parseFloat(v) === parseFloat(localStorage.getItem('botExplorePointsDiff') || '0.300');
+                  return '<button type="button" class="bot-points-chip" data-value="' + v + '" onclick="window.botSetPointsDiffPreset(\'' + realId + '\', \'' + v + '\', this)" style="padding:5px 10px;border-radius:16px;border:1px solid ' + (isActive ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (isActive ? '#2563eb' : 'rgba(15,23,42,.4)') + ';color:' + (isActive ? '#fff' : '#cbd5e1') + ';font-size:11px;cursor:pointer;">' + v + '</button>';
+                }).join('')}
+              </div>
+              <span class="help-text">Precio inicial − esto = precio mínimo actual (el piso hasta donde el anuncio puede bajar)</span>
+              ` : ''}
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;margin-top:10px;">Alertar si diferencia supera (%)
                 <input id="adExplore_${realId}_AlertAt" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreAlertAt') || '0.5')}" onchange="localStorage.setItem('botExploreAlertAt', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
               </label>
             </div>
@@ -2236,32 +2275,46 @@ function addP2PBotStyles(){
               <div id="adExplore_${realId}_Result"></div>
             </div>
             <div id="adExploreAdvanced_${realId}" style="display:none;">
-              <div class="bot-explore-sides">
-                <div class="bot-explore-side venta">
-                  <div class="bot-explore-side-title">🟢 Venta <span>(montos a comparar)</span></div>
-                  <label>Montos (${a.fiat||'CLP'}), separados por coma
-                    <input id="adExplore_${realId}_VentaAmountsList" type="text" placeholder="Ej: 1.000.000, 500.000">
-                  </label>
-                  <label>Capital mínimo (USDT)
-                    <input id="adExplore_${realId}_VentaMinCapitalAdv" type="number" step="1" placeholder="Sin filtro">
-                  </label>
-                </div>
-                <div class="bot-explore-side compra">
-                  <div class="bot-explore-side-title">🔴 Compra <span>(montos a comparar)</span></div>
-                  <label>Montos (${a.fiat||'CLP'}), separados por coma
-                    <input id="adExplore_${realId}_CompraAmountsList" type="text" placeholder="Ej: 50.000, 100.000">
-                  </label>
-                  <label>Capital mínimo (USDT)
-                    <input id="adExplore_${realId}_CompraMinCapitalAdv" type="number" step="1" placeholder="Sin filtro">
-                  </label>
-                </div>
-              </div>
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;margin-top:8px;">¿Cuántos USDT querés vender? (opcional)
-                <input id="adExplore_${realId}_TargetUsdt" type="number" step="0.01" placeholder="Ej: 910" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
-                <span class="help-text">Se convierte a ${a.fiat||'CLP'} con el precio de referencia de este anuncio y se agrega como un monto más a comparar en ambos lados.</span>
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#e2e8f0;font-weight:700;">2️⃣ ¿Cuántos USDT vas a vender?
+                <input id="adExplore_${realId}_TargetUsdt" type="number" step="0.01" placeholder="Ej: 910" style="padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
+                <span class="help-text" style="font-weight:400;">El bot lo convierte a ${a.fiat||'CLP'} con el precio actual del anuncio, para buscar la estrategia. Vacío = usa el mínimo del paso 3</span>
               </label>
-              <button type="button" class="btn small" onclick="window.botRunMarketExploreAdvanced('${realId}', ${isBuy})" style="margin-top:10px;font-size:12px;">🔎 Buscar estrategias</button>
+              <div style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#e2e8f0;font-weight:700;margin-top:12px;">3️⃣ Límite mínimo y máximo del anuncio (lo que va a ver el comprador en Binance)
+                <div style="display:flex;gap:8px;margin-top:4px;">
+                  <input id="adExplore_${realId}_VentaMin" type="text" inputmode="numeric" placeholder="Mínimo" oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
+                  <input id="adExplore_${realId}_VentaMax" type="text" inputmode="numeric" placeholder="Máximo" oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;outline:none;">
+                </div>
+                <span class="help-text" style="font-weight:400;">El explorador busca competidores en AMBOS puntos (al mínimo y al máximo) para que veas cómo cambia el margen en toda tu rango -- no hace falta elegir límites de Venta a mano.</span>
+              </div>
+              <div style="font-size:12px;color:#e2e8f0;font-weight:700;margin-top:12px;margin-bottom:6px;">4️⃣ Elegí los límites que querés ver para la Compra (${a.fiat||'CLP'})</div>
+              <div id="adExploreLimitChips_${realId}" style="display:flex;flex-wrap:wrap;gap:4px;">
+                ${["50000","100000","300000","500000","1000000"].map(function(v){
+                  return '<button type="button" class="bot-limit-chip" data-amount="' + v + '" data-selected="0" onclick="window.botToggleLimitChip(this)" style="padding:6px 12px;border-radius:20px;border:1px solid rgba(148,163,184,.3);background:rgba(15,23,42,.4);color:#cbd5e1;font-size:12px;cursor:pointer;">' + Number(v).toLocaleString('es-CL') + '</button>';
+                }).join('')}
+              </div>
+              <div style="display:flex;gap:6px;margin-top:8px;align-items:center;">
+                <input id="adExplore_${realId}_CustomLimit" type="text" inputmode="numeric" placeholder="Otro límite..." oninput="window.botFormatAdTransAmountInput(this)" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
+                <button type="button" class="btn small ghost" onclick="window.botAddCustomLimitChip('${realId}')" style="font-size:12px;">+ Agregar</button>
+              </div>
+              <button type="button" class="btn small" onclick="window.botRunMarketExploreAdvanced('${realId}', ${isBuy})" style="margin-top:12px;font-size:12px;">🔎 Buscar estrategias</button>
               <div id="adExplore_${realId}_AdvResult"></div>
+              <details style="margin-top:14px;">
+                <summary style="cursor:pointer;color:#64748b;font-size:11px;font-weight:600;">⚙️ Filtros opcionales (capital mínimo del competidor)</summary>
+                <div class="bot-explore-sides" style="margin-top:8px;">
+                  <div class="bot-explore-side venta">
+                    <div class="bot-explore-side-title">🟢 Venta</div>
+                    <label>Capital mínimo (USDT)
+                      <input id="adExplore_${realId}_VentaMinCapitalAdv" type="number" step="1" placeholder="Sin filtro">
+                    </label>
+                  </div>
+                  <div class="bot-explore-side compra">
+                    <div class="bot-explore-side-title">🔴 Compra</div>
+                    <label>Capital mínimo (USDT)
+                      <input id="adExplore_${realId}_CompraMinCapitalAdv" type="number" step="1" placeholder="Sin filtro">
+                    </label>
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
         </div>
@@ -2559,146 +2612,419 @@ function addP2PBotStyles(){
   };
 
   // Modo Avanzado (dic 2026, pedido explícito del usuario): compara VARIOS
-  // montos a la vez por lado (ej. Venta 1.000.000/500.000, Compra
-  // 50.000/100.000) para encontrar dónde está el mejor margen, y permite
-  // agregar automáticamente el monto equivalente a "¿cuántos USDT querés
-  // vender?" usando el precio de referencia real del anuncio. Arma el
-  // ranking de combinaciones EN EL CLIENTE, sobre los resultados que ya
-  // trajo /api/p2p/bot/market-explore (1 fetch por monto único de cada
-  // lado, nunca por combinación) -- cero riesgo para el modo Simple, que no
+  // límites a la vez (chips, no listas escritas a mano) para encontrar dónde
+  // está el mejor margen, y permite agregar automáticamente el límite
+  // equivalente a "¿cuántos USDT querés vender?" usando el precio de
+  // referencia real del anuncio. Arma el ranking EN EL CLIENTE, sobre los
+  // resultados que ya trajo /api/p2p/bot/market-explore (1 fetch por límite
+  // único, nunca por combinación) -- cero riesgo para el modo Simple, que no
   // se toca.
-  function botParseAmountsCsv(raw){
-    if(!raw) return [];
-    var nums = raw.split(",").map(function(s){ return Number(String(s).replace(/[^\d.]/g, "")); }).filter(function(n){ return isFinite(n) && n > 0; });
-    var seen = {}, out = [];
-    nums.forEach(function(n){ if(!seen[n]){ seen[n] = true; out.push(n); } });
-    return out.slice(0, 6);
+
+  window.botToggleMarketStrength = function(){
+    var el = document.getElementById('botMarketStrength');
+    if(!el) return;
+    var opening = el.style.display === 'none';
+    el.style.display = opening ? '' : 'none';
+    if(opening) window.botRunMarketStrength();
+  };
+
+  function botFmtCapital(n){
+    n = Number(n) || 0;
+    if(n >= 1000000) return (Math.round(n / 100000) / 10) + 'M';
+    if(n >= 1000) return Math.round(n / 1000) + 'K';
+    return String(Math.round(n));
   }
+
+  window.botRunMarketStrength = async function(){
+    var resultEl = document.getElementById('botMarketStrengthResult');
+    if(!resultEl) return;
+    resultEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Consultando mercado (CLP y VES)...</div>';
+    var label = window.botActiveLabel || "ONZE";
+    try {
+      var res = await fetch('/api/p2p/bot/market-strength?label=' + encodeURIComponent(label), { credentials: 'include' });
+      var data = await res.json();
+      if(!data.ok){ resultEl.innerHTML = '<div style="color:#f87171;font-size:12px;">Error: ' + escHtml(data.error || "desconocido") + '</div>'; return; }
+
+      var cardsHtml = (data.results || []).map(function(r){
+        var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(r.fiat) : 2;
+        var compraPct = Math.round(r.compraShare * 100);
+        var ventaPct = 100 - compraPct;
+        var verdict;
+        if(r.direction === 'up'){
+          verdict = '<div style="color:#60a5fa;font-weight:700;font-size:12px;">🔵 Compra domina (' + compraPct + '%) -- posible presión a que el precio SUBA</div>';
+        } else if(r.direction === 'down'){
+          verdict = '<div style="color:#fb7185;font-weight:700;font-size:12px;">🔴 Venta domina (' + ventaPct + '%) -- posible presión a que el precio BAJE</div>';
+        } else {
+          verdict = '<div style="color:#94a3b8;font-weight:700;font-size:12px;">⚖️ Equilibrado (' + ventaPct + '% Venta / ' + compraPct + '% Compra)</div>';
+        }
+        // Badge de 3 estados (dic 2026, pedido explícito del usuario: "una
+        // info que me diga en cada uno la posible... precio sube, se
+        // equilibrado, posible que baje") -- muestra SIEMPRE las 3
+        // posibilidades, resaltando solo la que aplica ahora, para que se
+        // entienda de un vistazo sin tener que leer la frase.
+        function badge(active, label, color){
+          var isOn = r.direction === active;
+          return '<span style="flex:1;text-align:center;padding:5px 4px;border-radius:6px;font-size:10px;font-weight:800;' +
+            (isOn ? ('background:' + color + ';color:#061018;') : 'background:rgba(148,163,184,.08);color:#64748b;') +
+            '">' + label + '</span>';
+        }
+        var badgeRow = '<div style="display:flex;gap:4px;margin-bottom:8px;">' +
+          badge('down', '📉 BAJA', '#fb7185') +
+          badge('balanced', '⚖️ EQUILIBRADO', '#cbd5e1') +
+          badge('up', '📈 SUBE', '#60a5fa') +
+        '</div>';
+        return (
+          '<div style="flex:1;min-width:220px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.15);border-radius:10px;padding:10px 12px;">' +
+            '<div style="font-weight:800;font-size:13px;color:#e2e8f0;margin-bottom:6px;">' + r.fiat + '</div>' +
+            '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-bottom:8px;">' +
+              '<div style="width:' + ventaPct + '%;background:#34d399;"></div>' +
+              '<div style="width:' + compraPct + '%;background:#fb7185;"></div>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:8px;">' +
+              '<span>🟢 Venta: <b style="color:#34d399;">' + botFmtCapital(r.venta.totalCapital) + ' USDT</b> (' + r.venta.count + ')</span>' +
+              '<span>🔴 Compra: <b style="color:#fb7185;">' + botFmtCapital(r.compra.totalCapital) + ' USDT</b> (' + r.compra.count + ')</span>' +
+            '</div>' +
+            badgeRow +
+            (r.venta.bestPrice != null ? '<div style="font-size:11px;color:#64748b;margin-bottom:4px;">Mejor Venta: ' + Number(r.venta.bestPrice).toFixed(dec) + ' · Mejor Compra: ' + (r.compra.bestPrice != null ? Number(r.compra.bestPrice).toFixed(dec) : '—') + '</div>' : '') +
+            verdict +
+          '</div>'
+        );
+      }).join('');
+      resultEl.innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;">' + cardsHtml + '</div>';
+    } catch(e) {
+      resultEl.innerHTML = '<div style="color:#f87171;font-size:12px;">Error consultando: ' + escHtml(e.message) + '</div>';
+    }
+  };
+
+  // dic 2026, pedido explícito del usuario: el margen mínimo deseado
+  // también se puede elegir con un chip (sin dejar de poder escribirlo a
+  // mano) -- clickear uno pone ese valor en el input de margen y lo marca
+  // como activo, igual que el resto de los chips de esta herramienta.
+  window.botSetMarginPreset = function(realId, value, btn){
+    var inp = document.getElementById('adExplore_' + realId + '_MinMargin');
+    if(inp){
+      inp.value = value;
+      localStorage.setItem('botExploreMinMargin', String(value));
+    }
+    if(btn && btn.parentElement){
+      btn.parentElement.querySelectorAll('.bot-margin-chip').forEach(function(c){
+        c.style.background = 'rgba(15,23,42,.4)';
+        c.style.color = '#cbd5e1';
+        c.style.borderColor = 'rgba(148,163,184,.3)';
+      });
+      btn.style.background = '#2563eb';
+      btn.style.color = '#fff';
+      btn.style.borderColor = '#2563eb';
+    }
+  };
+
+  // dic 2026, pedido explícito del usuario: chip para "Diferencia de
+  // puntos" (paso 1, solo anuncios Venta en modo Competidor) -- mismo
+  // patrón que botSetMarginPreset, pero este valor NO deriva nada por %:
+  // es el número directo que se va a escribir en el anuncio real al
+  // Aplicar (ver botComputeExploreApply).
+  window.botSetPointsDiffPreset = function(realId, value, btn){
+    var inp = document.getElementById('adExplore_' + realId + '_PointsDiff');
+    if(inp){
+      inp.value = value;
+      localStorage.setItem('botExplorePointsDiff', String(value));
+    }
+    if(btn && btn.parentElement){
+      btn.parentElement.querySelectorAll('.bot-points-chip').forEach(function(c){
+        c.style.background = 'rgba(15,23,42,.4)';
+        c.style.color = '#cbd5e1';
+        c.style.borderColor = 'rgba(148,163,184,.3)';
+      });
+      btn.style.background = '#2563eb';
+      btn.style.color = '#fff';
+      btn.style.borderColor = '#2563eb';
+    }
+  };
+
+  // dic 2026, pedido explícito del usuario ("esto es muy confuso"): en vez
+  // de escribir listas de montos a mano, la operadora clickea "chips" de
+  // límite (preset o uno propio) -- togglea una clase visual con estas 2
+  // funciones, sin ningún estado JS aparte: el estado "seleccionado" vive en
+  // el propio atributo data-selected del botón.
+  window.botToggleLimitChip = function(btn){
+    var selected = btn.getAttribute('data-selected') === '1';
+    selected = !selected;
+    btn.setAttribute('data-selected', selected ? '1' : '0');
+    btn.style.background = selected ? '#2563eb' : 'rgba(15,23,42,.4)';
+    btn.style.color = selected ? '#fff' : '#cbd5e1';
+    btn.style.borderColor = selected ? '#2563eb' : 'rgba(148,163,184,.3)';
+  };
+
+  window.botAddCustomLimitChip = function(realId){
+    var inp = document.getElementById('adExplore_' + realId + '_CustomLimit');
+    var val = Number((inp?.value || '').replace(/[^\d]/g, ''));
+    if(!val || val <= 0) return;
+    var container = document.getElementById('adExploreLimitChips_' + realId);
+    if(!container) return;
+    var existing = Array.from(container.querySelectorAll('.bot-limit-chip')).find(function(c){ return Number(c.getAttribute('data-amount')) === val; });
+    if(existing){
+      if(existing.getAttribute('data-selected') !== '1') window.botToggleLimitChip(existing);
+    } else {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'bot-limit-chip';
+      chip.setAttribute('data-amount', String(val));
+      chip.setAttribute('data-selected', '1');
+      chip.style.cssText = 'padding:6px 12px;border-radius:20px;border:1px solid #2563eb;background:#2563eb;color:#fff;font-size:12px;cursor:pointer;';
+      chip.textContent = val.toLocaleString('es-CL');
+      chip.onclick = function(){ window.botToggleLimitChip(chip); };
+      container.appendChild(chip);
+    }
+    if(inp) inp.value = '';
+  };
 
   window.botRunMarketExploreAdvanced = async function(realId, isBuy){
     var resultEl = document.getElementById("adExplore_" + realId + "_AdvResult");
     if(!resultEl) return;
     var fiat = getAdFiat(realId);
-    var ventaAmounts = botParseAmountsCsv(document.getElementById("adExplore_" + realId + "_VentaAmountsList")?.value || "");
-    var compraAmounts = botParseAmountsCsv(document.getElementById("adExplore_" + realId + "_CompraAmountsList")?.value || "");
+    var ventaMin = Number((document.getElementById("adExplore_" + realId + "_VentaMin")?.value || "").replace(/[^\d]/g, ""));
+    var ventaMax = Number((document.getElementById("adExplore_" + realId + "_VentaMax")?.value || "").replace(/[^\d]/g, ""));
+    var chipsContainer = document.getElementById('adExploreLimitChips_' + realId);
+    var compraLimitAmounts = chipsContainer
+      ? Array.from(chipsContainer.querySelectorAll('.bot-limit-chip[data-selected="1"]')).map(function(c){ return Number(c.getAttribute('data-amount')); }).filter(function(n){ return n > 0; })
+      : [];
+    compraLimitAmounts = [...new Set(compraLimitAmounts)].slice(0, 6);
     var compraMinCapital = document.getElementById("adExplore_" + realId + "_CompraMinCapitalAdv")?.value || "";
     var ventaMinCapital = document.getElementById("adExplore_" + realId + "_VentaMinCapitalAdv")?.value || "";
     var minMargin = parseFloat(document.getElementById("adExplore_" + realId + "_MinMargin")?.value) || 0;
     var alertAt = parseFloat(document.getElementById("adExplore_" + realId + "_AlertAt")?.value) || 0;
     var targetUsdt = parseFloat(document.getElementById("adExplore_" + realId + "_TargetUsdt")?.value) || 0;
 
-    // "¿Cuántos USDT querés vender?" -- convierte a monto real usando el
-    // precio de referencia de ESTE anuncio (Capacity o Manual, lo que
-    // corresponda) y lo agrega como un monto más a comparar en AMBOS lados.
+    if(!ventaMin || !ventaMax || ventaMin > ventaMax){
+      resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Completá el paso 3: un mínimo y un máximo válidos (el mínimo no puede ser mayor que el máximo).</div>';
+      return;
+    }
+    if(compraLimitAmounts.length === 0){
+      resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Elegí al menos un límite de Compra en el paso 4 (un botón o uno propio).</div>';
+      return;
+    }
+
+    // Paso 2 (cantidad de USDT a vender, pedido explícito del usuario: "ese
+    // campo es para colocar la cantidad de usdt que quiero vender para que
+    // el bot en base a eso busque la estrategia") + precio de referencia
+    // del anuncio -> el monto REAL que este anuncio va a competir
+    // (botCompeteTransAmount), recortado para que nunca quede afuera del
+    // mínimo/máximo del paso 3. La búsqueda de Venta en sí NO usa este
+    // monto -- busca directo en el mínimo y en el máximo (pedido explícito
+    // del usuario: "si ella ya escribe el mínimo y el máximo... va a
+    // buscar en los límites de venta"). Si queda vacío, el default es el
+    // MÍNIMO del paso 3 (no el máximo), para que un paso 2 vacío no
+    // compita de entrada al límite más alto sin que la operadora lo haya
+    // pedido.
+    // dic 2026, pedido explícito del usuario: antes, si el USDT convertido a
+    // fiat se pasaba del máximo del paso 3, se recortaba HACIA el máximo
+    // (ej. terminaba siempre compitiendo a 1.050.000 por accidente). Ahora,
+    // si el valor convertido queda FUERA del rango [mínimo, máximo] del
+    // paso 3 (para cualquier lado), el Monto cae directo al MÍNIMO -- nunca
+    // al máximo -- para que un cálculo que se pasó de rango no termine
+    // compitiendo más caro de lo que la operadora pidió.
+    var ventaTargetAmount = ventaMin;
     if(targetUsdt > 0){
       var refPrice = isBuy ? botGetBuyRefPriceSync(realId) : botGetSellRefPriceSync(realId);
       if(refPrice > 0){
-        var derivedAmount = Math.round(targetUsdt * refPrice);
-        if(ventaAmounts.indexOf(derivedAmount) === -1) ventaAmounts.push(derivedAmount);
-        if(compraAmounts.indexOf(derivedAmount) === -1) compraAmounts.push(derivedAmount);
-        ventaAmounts = ventaAmounts.slice(0, 6);
-        compraAmounts = compraAmounts.slice(0, 6);
-      } else {
-        resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">No se pudo calcular el monto para ' + targetUsdt + ' USDT: falta el precio de referencia de este anuncio (Capacity o Manual).</div>';
-        return;
+        var rawTargetAmount = Math.round(targetUsdt * refPrice);
+        ventaTargetAmount = (rawTargetAmount >= ventaMin && rawTargetAmount <= ventaMax) ? rawTargetAmount : ventaMin;
       }
-    }
-    if(ventaAmounts.length === 0 || compraAmounts.length === 0){
-      resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Escribí al menos un monto de Venta y uno de Compra (o "¿Cuántos USDT querés vender?").</div>';
-      return;
     }
 
     resultEl.innerHTML = '<div style="margin-top:10px;color:#94a3b8;font-size:12px;">Buscando estrategias...</div>';
     var label = window.botActiveLabel || "ONZE";
     try {
+      var ventaAmountsCsv = (ventaMin === ventaMax) ? String(ventaMin) : (ventaMin + ',' + ventaMax);
+      var compraAmountsCsv = compraLimitAmounts.join(',');
       var url = '/api/p2p/bot/market-explore?id=' + encodeURIComponent(realId) + '&label=' + encodeURIComponent(label)
-        + '&ventaAmounts=' + encodeURIComponent(ventaAmounts.join(',')) + '&compraAmounts=' + encodeURIComponent(compraAmounts.join(','))
+        + '&ventaAmounts=' + encodeURIComponent(ventaAmountsCsv) + '&compraAmounts=' + encodeURIComponent(compraAmountsCsv)
         + (ventaMinCapital ? '&ventaMinCapital=' + ventaMinCapital : '') + (compraMinCapital ? '&compraMinCapital=' + compraMinCapital : '');
       var res = await fetch(url, { credentials: 'include' });
       var data = await res.json();
       if(!data.ok){ resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Error: ' + escHtml(data.error || "desconocido") + '</div>'; return; }
 
       var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
-      var rows = [];
-      (data.ventaResults || []).forEach(function(vr){
-        if(vr.price == null) return;
-        (data.compraResults || []).forEach(function(cr){
-          if(cr.price == null) return;
-          var diffPct = (Number(vr.price) - Number(cr.price)) / Number(cr.price) * 100;
-          rows.push({ ventaAmount: vr.amount, ventaPrice: Number(vr.price), ventaNick: vr.nickName, compraAmount: cr.amount, compraPrice: Number(cr.price), compraNick: cr.nickName, diffPct: diffPct });
-        });
+      var ventaMinResult = (data.ventaResults || []).find(function(x){ return x.amount === ventaMin; });
+      var ventaMaxResult = (data.ventaResults || []).find(function(x){ return x.amount === ventaMax; });
+      // Una tarjeta por límite de Compra elegido (paso 4) -- pedido
+      // explícito del usuario: "necesito saber también el capital que
+      // tienen los competidores... y una vez esté listo aplico la
+      // estrategia".
+      var compraLimitsState = compraLimitAmounts.map(function(amt){
+        var cr = (data.compraResults || []).find(function(x){ return x.amount === amt; });
+        return { amount: amt, candidates: (cr && cr.candidates) || [], chosenIdx: 0 };
       });
-      rows.sort(function(a, b){ return b.diffPct - a.diffPct; });
-
-      if(rows.length === 0){
-        resultEl.innerHTML = '<div style="margin-top:10px;color:#64748b;font-size:12px;">Sin competidores elegibles en ninguno de los montos consultados.</div>';
-        return;
-      }
-
-      var rowsHtml = rows.map(function(r, i){
-        var color = r.diffPct >= alertAt ? '#34d399' : (r.diffPct >= minMargin ? '#60a5fa' : '#f87171');
-        var badge = r.diffPct >= alertAt ? ' 🎯' : '';
-        return (
-          '<tr>' +
-            '<td>' + Number(r.ventaAmount).toLocaleString('es-CL') + ' ' + fiat + '<br><b>' + r.ventaPrice.toFixed(dec) + '</b> <span style="color:#64748b;font-size:11px;">' + escHtml(r.ventaNick || '') + '</span></td>' +
-            '<td>' + Number(r.compraAmount).toLocaleString('es-CL') + ' ' + fiat + '<br><b>' + r.compraPrice.toFixed(dec) + '</b> <span style="color:#64748b;font-size:11px;">' + escHtml(r.compraNick || '') + '</span></td>' +
-            '<td style="color:' + color + ';font-weight:700;">' + r.diffPct.toFixed(3) + '%' + badge + '</td>' +
-            '<td><button type="button" class="btn small" onclick="window.botPreviewApplyMarketExploreRow(\'' + realId + '\', ' + isBuy + ', ' + r.ventaAmount + ', ' + r.ventaPrice + ', ' + r.compraAmount + ', ' + r.compraPrice + ', ' + minMargin + ', \'' + fiat + '\')">✅ Aplicar esta</button></td>' +
-          '</tr>'
-        );
-      }).join('');
-
-      resultEl.innerHTML =
-        '<div class="bot-explore-result" style="overflow-x:auto;">' +
-          '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
-            '<thead><tr style="color:#94a3b8;text-align:left;"><th>Venta</th><th>Compra</th><th>Margen</th><th></th></tr></thead>' +
-            '<tbody>' + rowsHtml + '</tbody>' +
-          '</table>' +
-          '<div id="adExplore_' + realId + '_AdvApplyPreview"></div>' +
-          botRenderExploreDetailTable('🟢 Detalle Venta por monto (quién acepta cada límite)', data.ventaResults, fiat, dec) +
-          botRenderExploreDetailTable('🔴 Detalle Compra por monto (quién acepta cada límite)', data.compraResults, fiat, dec) +
-        '</div>';
+      window.__marketExploreAdv = window.__marketExploreAdv || {};
+      window.__marketExploreAdv[realId] = {
+        fiat: fiat, dec: dec, minMargin: minMargin, alertAt: alertAt, isBuy: isBuy,
+        ventaMin: ventaMin, ventaMax: ventaMax, ventaTargetAmount: ventaTargetAmount,
+        ventaMinCandidates: (ventaMinResult && ventaMinResult.candidates) || [],
+        ventaMaxCandidates: (ventaMaxResult && ventaMaxResult.candidates) || [],
+        chosenVenta: { boundary: 'min', idx: 0 },
+        ventaViewBoundary: 'min',
+        compraLimits: compraLimitsState,
+        activeCompraLimitIdx: 0,
+      };
+      window.botRenderExploreAdvResults(realId);
     } catch(e) {
       resultEl.innerHTML = '<div style="margin-top:10px;color:#f87171;font-size:12px;">Error consultando: ' + escHtml(e.message) + '</div>';
     }
   };
 
-  // dic 2026, pedido explícito del usuario: el monto que escribe es solo el
-  // filtro para preguntarle a Binance "quién acepta ESTE monto" -- el top 1
-  // de ESE monto puede ser un competidor totalmente distinto al mejor precio
-  // real a un monto más chico (ej. 50.000), porque cada competidor tiene su
-  // PROPIO límite mínimo/máximo de transacción. Esta tabla muestra, por cada
-  // monto consultado, varios candidatos reales CON su límite real -- así el
-  // usuario ve la posibilidad real que hay en cada nivel y decide él mismo en
-  // qué límite le conviene vender/comprar (nunca lo decide el explorador).
-  function botRenderExploreDetailTable(title, results, fiat, dec){
-    if(!results || results.length === 0) return '';
-    var body = results.map(function(r){
-      if(!r.candidates || r.candidates.length === 0){
-        return '<tr><td>' + Number(r.amount).toLocaleString('es-CL') + ' ' + fiat + '</td><td colspan="3" style="color:#64748b;">sin competidores elegibles a este monto</td></tr>';
-      }
-      return r.candidates.map(function(c, i){
-        var rango = (c.minAmount > 0 || c.maxAmount > 0)
-          ? (Number(c.minAmount).toLocaleString('es-CL') + ' – ' + Number(c.maxAmount).toLocaleString('es-CL') + ' ' + fiat)
-          : '—';
-        return '<tr>' +
-          '<td>' + (i === 0 ? Number(r.amount).toLocaleString('es-CL') + ' ' + fiat : '') + '</td>' +
-          '<td><b>' + Number(c.price).toFixed(dec) + '</b></td>' +
-          '<td style="color:#94a3b8;">' + escHtml(rango) + '</td>' +
-          '<td style="color:#64748b;font-size:11px;">' + escHtml(c.nickName || '') + '</td>' +
-        '</tr>';
-      }).join('');
-    }).join('');
-    return (
-      '<details style="margin-top:12px;">' +
-        '<summary style="cursor:pointer;color:#94a3b8;font-size:12px;font-weight:600;">' + title + '</summary>' +
-        '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">' +
-          '<thead><tr style="color:#64748b;text-align:left;"><th>Monto consultado</th><th>Precio</th><th>Límite real del competidor</th><th>Comerciante</th></tr></thead>' +
-          '<tbody>' + body + '</tbody>' +
-        '</table>' +
-      '</details>'
-    );
+  // Cambia CUÁL competidor se usa (de los top 10 ya traídos) para calcular
+  // el margen y para "Aplicar" -- no vuelve a consultar Binance, solo
+  // recalcula sobre los datos que ya están en memoria. "venta" cambia la
+  // referencia COMPARTIDA (afecta el margen de todas las tarjetas de
+  // Compra); "compra" cambia solo la tarjeta de ese límite puntual.
+  window.botChooseExploreCandidate = function(realId, boundaryOrLimIdx, side, idx){
+    var state = window.__marketExploreAdv && window.__marketExploreAdv[realId];
+    if(!state) return;
+    if(side === 'venta'){
+      state.chosenVenta = { boundary: boundaryOrLimIdx, idx: idx };
+    } else {
+      var lim = state.compraLimits[boundaryOrLimIdx];
+      if(!lim) return;
+      lim.chosenIdx = idx;
+    }
+    window.botRenderExploreAdvResults(realId);
+  };
+
+  // Cambia SOLO qué lista se está mirando (al mínimo/al máximo de Venta, o
+  // cuál límite de Compra), sin tocar qué competidor está elegido para el
+  // cálculo de margen -- así se puede recorrer el top 10 de varios límites
+  // sin perder la estrategia ya elegida.
+  window.botSetExploreViewTab = function(realId, group, value){
+    var state = window.__marketExploreAdv && window.__marketExploreAdv[realId];
+    if(!state) return;
+    if(group === 'venta') state.ventaViewBoundary = value; else state.activeCompraLimitIdx = value;
+    window.botRenderExploreAdvResults(realId);
+  };
+
+  // Números compactos (3.8K, 1.2M) para que la fila entre en el ancho
+  // angosto del panel -- pedido explícito: "reduce los espacios para que
+  // entre y se vea bien".
+  function botFmtShort(n){
+    n = Number(n) || 0;
+    if(n >= 1000000) return (Math.round(n / 100000) / 10) + 'M';
+    if(n >= 1000) return Math.round(n / 1000) + 'K';
+    return String(Math.round(n));
   }
+
+  window.botRenderExploreAdvResults = function(realId){
+    var state = window.__marketExploreAdv && window.__marketExploreAdv[realId];
+    var resultEl = document.getElementById("adExplore_" + realId + "_AdvResult");
+    if(!state || !resultEl) return;
+    var fiat = state.fiat, dec = state.dec, minMargin = state.minMargin, alertAt = state.alertAt, isBuy = state.isBuy;
+
+    var ventaCandidatesByBoundary = { min: state.ventaMinCandidates, max: state.ventaMaxCandidates };
+    var chosenVentaCandidate = (ventaCandidatesByBoundary[state.chosenVenta.boundary] || [])[state.chosenVenta.idx] || null;
+    var activeCompraLim = state.compraLimits[state.activeCompraLimitIdx] || state.compraLimits[0];
+    // El margen de cada fila se muestra contra el límite de Compra que se
+    // está mirando ahora mismo (las pestañas de arriba) -- así, al cambiar
+    // de pestaña, el margen de ambos lados se recalcula solo.
+    var referenceCompra = activeCompraLim ? (activeCompraLim.candidates[activeCompraLim.chosenIdx] || null) : null;
+
+    function marginVsCompra(ventaPrice, compraPrice){
+      if(ventaPrice == null || compraPrice == null) return null;
+      return (Number(ventaPrice) - Number(compraPrice)) / Number(compraPrice) * 100;
+    }
+
+    var bestDiff = null;
+    state.compraLimits.forEach(function(lim){
+      var cc = lim.candidates[lim.chosenIdx] || null;
+      if(!cc || !chosenVentaCandidate) return;
+      var diffPct = marginVsCompra(chosenVentaCandidate.price, cc.price);
+      if(bestDiff == null || diffPct > bestDiff.diffPct) bestDiff = { diffPct: diffPct, amount: lim.amount, vc: chosenVentaCandidate, cc: cc };
+    });
+
+    var recoHtml;
+    if(bestDiff && bestDiff.diffPct >= minMargin){
+      recoHtml = '<div style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.25);color:#34d399;font-size:12px;font-weight:600;">' +
+        '✅ Mejor opción: vendés a ' + Number(bestDiff.vc.price).toFixed(dec) + ' (' + escHtml(bestDiff.vc.nickName || '') + ') y comprás de vuelta hasta ' + Number(bestDiff.amount).toLocaleString('es-CL') + ' ' + fiat + ' a ' + Number(bestDiff.cc.price).toFixed(dec) + ' (' + escHtml(bestDiff.cc.nickName || '') + ') -- margen ' + bestDiff.diffPct.toFixed(3) + '%, cumple tu mínimo de ' + minMargin + '%.' +
+      '</div>';
+    } else if(bestDiff){
+      recoHtml = '<div style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.25);color:#f87171;font-size:12px;font-weight:600;">' +
+        '⚠️ La mejor opción encontrada da ' + bestDiff.diffPct.toFixed(3) + '%, por debajo de tu mínimo de ' + minMargin + '%.' +
+      '</div>';
+    } else {
+      recoHtml = '<div style="margin-bottom:8px;color:#64748b;font-size:12px;">Sin competidores elegibles todavía -- elegí uno de Venta y uno de Compra abajo.</div>';
+    }
+
+    // Lista compacta (no tabla ancha): precio + margen en una línea, capital
+    // y rango abreviados en una segunda línea chica -- entra en el ancho
+    // angosto del panel sin recortarse.
+    function candidatesList(candidates, side, tabValue, chosenIdx, marginRefPrice, marginDirection){
+      if(!candidates || candidates.length === 0) return '<div style="color:#64748b;font-size:12px;padding:6px 0;">Sin competidores elegibles a este límite.</div>';
+      var tabArg = typeof tabValue === 'string' ? ("'" + tabValue + "'") : tabValue;
+      var rows = candidates.map(function(c, i){
+        var rango = (c.minAmount > 0 || c.maxAmount > 0) ? (botFmtShort(c.minAmount) + '–' + botFmtShort(c.maxAmount)) : '—';
+        var isChosen = i === chosenIdx;
+        var diffPct = marginRefPrice != null ? (marginDirection === 'venta' ? marginVsCompra(c.price, marginRefPrice) : marginVsCompra(marginRefPrice, c.price)) : null;
+        var marginHtml = diffPct != null
+          ? ('<b style="color:' + (diffPct >= alertAt ? '#34d399' : (diffPct >= minMargin ? '#60a5fa' : '#f87171')) + ';font-size:12px;">' + diffPct.toFixed(3) + '%</b>')
+          : '<span style="color:#64748b;font-size:11px;">—</span>';
+        var actionHtml = isChosen
+          ? '<span style="color:#60a5fa;font-size:10px;font-weight:700;">✓</span>'
+          : '<button type="button" class="btn small ghost" style="font-size:10px;padding:2px 6px;" onclick="window.botChooseExploreCandidate(\'' + realId + '\', ' + tabArg + ', \'' + side + '\', ' + i + ')">Elegir</button>';
+        return (
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;' + (isChosen ? 'background:rgba(96,165,250,.12);' : '') + '">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-weight:700;font-size:12px;color:#f8fafc;">' + Number(c.price).toFixed(dec) + '</div>' +
+              '<div style="font-size:10px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHtml(c.nickName || '') + ' · ' + botFmtShort(c.capital) + ' · ' + rango + '</div>' +
+            '</div>' +
+            '<div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:2px;">' + marginHtml + actionHtml + '</div>' +
+          '</div>'
+        );
+      }).join('');
+      return '<div style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;">' + rows + '</div>';
+    }
+
+    function tabBtn(group, value, label, active){
+      return '<button type="button" onclick="window.botSetExploreViewTab(\'' + realId + '\', \'' + group + '\', ' + (typeof value === 'string' ? ("'" + value + "'") : value) + ')" style="padding:3px 8px;border-radius:12px;border:1px solid ' + (active ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (active ? '#2563eb' : 'rgba(15,23,42,.4)') + ';color:' + (active ? '#fff' : '#cbd5e1') + ';font-size:10px;cursor:pointer;">' + label + '</button>';
+    }
+
+    var ventaTabsHtml = '<div style="display:flex;gap:4px;margin-bottom:6px;">' +
+      tabBtn('venta', 'min', 'Mínimo (' + botFmtShort(state.ventaMin) + ')', state.ventaViewBoundary === 'min') +
+      tabBtn('venta', 'max', 'Máximo (' + botFmtShort(state.ventaMax) + ')', state.ventaViewBoundary === 'max') +
+    '</div>';
+    var ventaCandidatesShown = state.ventaViewBoundary === 'min' ? state.ventaMinCandidates : state.ventaMaxCandidates;
+    var ventaChosenIdxShown = state.chosenVenta.boundary === state.ventaViewBoundary ? state.chosenVenta.idx : -1;
+    var ventaColHtml =
+      '<div style="flex:1;min-width:240px;">' +
+        ventaTabsHtml +
+        '<div style="color:#34d399;font-size:11px;font-weight:700;margin-bottom:4px;">🟢 Venta</div>' +
+        candidatesList(ventaCandidatesShown, 'venta', state.ventaViewBoundary, ventaChosenIdxShown, referenceCompra ? referenceCompra.price : null, 'venta') +
+      '</div>';
+
+    var compraTabsHtml = '<div style="display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;">' +
+      state.compraLimits.map(function(lim, i){ return tabBtn('compra', i, botFmtShort(lim.amount), i === state.activeCompraLimitIdx); }).join('') +
+    '</div>';
+    var cc = activeCompraLim ? (activeCompraLim.candidates[activeCompraLim.chosenIdx] || null) : null;
+    var activeDiffPct = marginVsCompra(chosenVentaCandidate ? chosenVentaCandidate.price : null, cc ? cc.price : null);
+    var marginLine;
+    if(activeDiffPct != null){
+      var color = activeDiffPct >= alertAt ? '#34d399' : (activeDiffPct >= minMargin ? '#60a5fa' : '#f87171');
+      var badge = activeDiffPct >= alertAt ? ' 🎯' : '';
+      marginLine = '<div style="color:' + color + ';font-weight:700;font-size:12px;margin-bottom:4px;">En este límite, el margen es ' + activeDiffPct.toFixed(3) + '%' + badge + '</div>';
+    } else {
+      marginLine = '<div style="color:#64748b;font-size:11px;margin-bottom:4px;">Elegí un competidor de Venta y uno de Compra para ver el margen.</div>';
+    }
+    var applyBtn = (chosenVentaCandidate && cc && activeCompraLim)
+      ? '<button type="button" class="btn small" style="margin-top:6px;font-size:11px;" onclick="window.botPreviewApplyMarketExploreRow(\'' + realId + '\', ' + isBuy + ', ' + state.ventaTargetAmount + ', ' + chosenVentaCandidate.price + ', ' + activeCompraLim.amount + ', ' + cc.price + ', ' + minMargin + ', \'' + fiat + '\', \'adExplore_' + realId + '_AdvApplyPreview\', ' + state.ventaMin + ', ' + state.ventaMax + ')">✅ Aplicar esta estrategia</button>'
+      : '';
+    var compraColHtml =
+      '<div style="flex:1;min-width:240px;">' +
+        compraTabsHtml +
+        '<div style="color:#f87171;font-size:11px;font-weight:700;margin-bottom:4px;">🔴 Compra</div>' +
+        (activeCompraLim ? candidatesList(activeCompraLim.candidates, 'compra', state.activeCompraLimitIdx, activeCompraLim.chosenIdx, chosenVentaCandidate ? chosenVentaCandidate.price : null, 'compra') : '') +
+        marginLine +
+        applyBtn +
+        '<div id="adExplore_' + realId + '_AdvApplyPreview" style="margin-top:6px;"></div>' +
+      '</div>';
+
+    resultEl.innerHTML = recoHtml + '<div style="display:flex;gap:10px;flex-wrap:wrap;">' + ventaColHtml + compraColHtml + '</div>';
+  };
 
   // dic 2026, pedido explícito del usuario: "Aplicar" debe guardar Monto +
   // Capital mínimo del lado correspondiente Y ajustar el margen para que el
@@ -2712,10 +3038,10 @@ function addP2PBotStyles(){
   // query simple de 1 monto, o de una fila elegida del ranking Avanzado) --
   // se separó en este helper puro para que ambos modos compartan EXACTO el
   // mismo cálculo, sin duplicar la fórmula.
-  function botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat){
+  function botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat, pointsDiffInput){
     var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
     var commPct = parseFloat(document.getElementById("adCfg_" + realId + "_CommissionPct")?.value) || 0;
-    var newMarginLabel, newMarginField, newMarginValue = null, oldMarginValue, priceBase, note;
+    var newMarginLabel, newMarginField, newMarginValue = null, oldMarginValue, priceBase, note, newAnchorValue = null, oldAnchorValue = null, isPoints = false;
     if(isBuy){
       priceBase = botGetBuyRefPriceSync(realId);
       oldMarginValue = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value) || 0;
@@ -2730,35 +3056,87 @@ function addP2PBotStyles(){
         note = 'No se pudo calcular el margen (falta precio de referencia o resultado de Venta) -- solo se va a actualizar Monto y Capital mínimo.';
       }
     } else {
-      priceBase = botGetSellRefPriceSync(realId);
+      var priceSource = document.getElementById("adCfg_" + realId + "_PriceSource")?.value || 'manual';
       oldMarginValue = parseFloat(document.getElementById("adCfg_" + realId + "_SafeMarginPct")?.value) || 0;
       newMarginField = 'SafeMarginPct';
-      newMarginLabel = 'Margen seguridad (%)';
-      if(priceBase > 0 && compraPrice != null){
-        var desiredFloor = Number(compraPrice) * (1 + minMargin / 100);
-        newMarginValue = (desiredFloor / priceBase - 1) * 100 - commPct;
-        newMarginValue = Math.max(0, Math.min(50, newMarginValue));
-        note = 'Con esto, el piso de venta queda listo para competir hasta cerca de ' + Number(ventaPrice).toFixed(dec) + ' ' + fiat + ', reservando al menos ' + minMargin + '% de margen sobre lo que pagarías comprando (' + Number(compraPrice).toFixed(dec) + ' ' + fiat + ').';
+      if(priceSource === 'competitor'){
+        // dic 2026, pedido explícito del usuario: en modo "Precio fuente:
+        // Competidor" (engine.ts) este mismo campo NO es un % de margen
+        // sobre costo -- es "Diferencia de puntos", una resta de PUNTOS
+        // fijos sobre "Precio inicial" (el ancla). El "SOLO SUBE" de
+        // engine.ts es la regla del ciclo AUTOMÁTICO del bot (nunca se le
+        // hace bajar sola, sin que la operadora intervenga) -- pero ACÁ,
+        // cuando la operadora elige a mano un competidor y aprieta
+        // "Aplicar esta estrategia", eso es una decisión manual explícita:
+        // el Precio inicial pasa a valer EXACTAMENTE 0,001 por debajo de
+        // ese competidor elegido, suba o baje respecto al que tenía antes
+        // -- confirmado explícitamente por el usuario con un ejemplo real
+        // (1100,969 → 1089,499, una baja). La Diferencia de puntos se
+        // recalcula siempre contra ese ancla nuevo para reservar el margen
+        // pedido sobre el precio de Compra elegido.
+        newMarginLabel = 'Diferencia de puntos';
+        isPoints = true;
+        oldAnchorValue = parseFloat(document.getElementById("adCfg_" + realId + "_PriceFloorPct")?.value) || 0;
+        // dic 2026, pedido explícito del usuario: la "Diferencia de puntos"
+        // de este anuncio YA NO se calcula a partir del % de margen -- el %
+        // (paso 1, minMargin) solo sirve para buscar/ordenar competidores en
+        // el ranking. El valor que de verdad se guarda es el que la
+        // operadora eligió directo en el chip "Diferencia de puntos" (paso
+        // 1), tal cual -- Precio inicial − esta diferencia = precio mínimo
+        // actual (el piso real hasta donde puede bajar).
+        var pd = Number(pointsDiffInput);
+        if(ventaPrice != null && pd > 0){
+          var undercut = 1 / Math.pow(10, dec);
+          newAnchorValue = Number(ventaPrice) - undercut;
+          newMarginValue = pd;
+          var resultingFloor = newAnchorValue - pd;
+          var achievedPct = (compraPrice != null && Number(compraPrice) > 0) ? ((resultingFloor - Number(compraPrice)) / Number(compraPrice) * 100) : null;
+          var anchorMoveWord = newAnchorValue > oldAnchorValue ? 'sube' : (newAnchorValue < oldAnchorValue ? 'baja' : 'se mantiene');
+          note = 'Con esto, el "Precio inicial" ' + anchorMoveWord + ' a ' + newAnchorValue.toFixed(dec) + ' ' + fiat + (newAnchorValue !== oldAnchorValue ? ' (antes ' + oldAnchorValue.toFixed(dec) + ')' : '') + ' -- ' + undercut.toFixed(dec) + ' por debajo del competidor elegido (' + Number(ventaPrice).toFixed(dec) + ' ' + fiat + ') para activarse y empezar a competir con él -- y la "Diferencia de puntos" queda en ' + pd.toFixed(dec) + ' (el valor que elegiste), dejando el precio mínimo actual en ' + resultingFloor.toFixed(dec) + ' ' + fiat + '.' + (achievedPct != null ? (' Eso da un margen de ' + achievedPct.toFixed(3) + '% sobre lo que pagarías comprando (' + Number(compraPrice).toFixed(dec) + ' ' + fiat + ')' + (achievedPct < minMargin ? ', por DEBAJO del ' + minMargin + '% mínimo que pediste en el paso 1 -- igual se va a aplicar porque elegiste la Diferencia de puntos directamente; si no querés esto, elegí un valor de puntos más grande o un competidor de Compra más barato.' : ', cumple el ' + minMargin + '% mínimo que pediste.') ) : '');
+        } else if(ventaPrice == null) {
+          note = 'No se pudo calcular (falta resultado de Venta) -- solo se va a actualizar Monto y Capital mínimo.';
+        } else {
+          note = 'Elegí una "Diferencia de puntos" válida (mayor a 0) en el paso 1 para poder aplicar el Precio inicial y el piso.';
+        }
       } else {
-        note = 'No se pudo calcular el margen (falta precio de referencia o resultado de Compra) -- solo se va a actualizar Monto y Capital mínimo.';
+        newMarginLabel = 'Margen seguridad (%)';
+        priceBase = botGetSellRefPriceSync(realId);
+        if(priceBase > 0 && compraPrice != null){
+          var desiredFloor = Number(compraPrice) * (1 + minMargin / 100);
+          newMarginValue = (desiredFloor / priceBase - 1) * 100 - commPct;
+          newMarginValue = Math.max(0, Math.min(50, newMarginValue));
+          note = 'Con esto, el piso de venta queda listo para competir hasta cerca de ' + Number(ventaPrice).toFixed(dec) + ' ' + fiat + ', reservando al menos ' + minMargin + '% de margen sobre lo que pagarías comprando (' + Number(compraPrice).toFixed(dec) + ' ' + fiat + ').';
+        } else {
+          note = 'No se pudo calcular el margen (falta precio de referencia o resultado de Compra) -- solo se va a actualizar Monto y Capital mínimo.';
+        }
       }
     }
-    return { newMarginField: newMarginField, newMarginLabel: newMarginLabel, newMarginValue: newMarginValue, oldMarginValue: oldMarginValue, note: note, dec: dec };
+    return { newMarginField: newMarginField, newMarginLabel: newMarginLabel, newMarginValue: newMarginValue, oldMarginValue: oldMarginValue, newAnchorValue: newAnchorValue, oldAnchorValue: oldAnchorValue, isPoints: isPoints, note: note, dec: dec };
   }
 
-  function botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed){
+  function botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed, ventaMin, ventaMax){
+    var marginSuffix = computed.isPoints ? (' ' + fiat) : '%';
+    var marginDec = computed.isPoints ? computed.dec : 3;
     var marginRow = computed.newMarginValue != null
-      ? ('<div>' + computed.newMarginLabel + ': <b>' + computed.oldMarginValue.toFixed(3) + '%</b> → <b style="color:#34d399;">' + computed.newMarginValue.toFixed(3) + '%</b></div>')
+      ? ('<div>' + computed.newMarginLabel + ': <b>' + computed.oldMarginValue.toFixed(marginDec) + marginSuffix + '</b> → <b style="color:#34d399;">' + computed.newMarginValue.toFixed(marginDec) + marginSuffix + '</b></div>')
+      : '';
+    var anchorRow = computed.newAnchorValue != null
+      ? ('<div>Precio inicial: <b>' + computed.oldAnchorValue.toFixed(computed.dec) + ' ' + fiat + '</b> → <b style="color:#34d399;">' + computed.newAnchorValue.toFixed(computed.dec) + ' ' + fiat + '</b></div>')
+      : '';
+    var limitRow = (ventaMin || ventaMax)
+      ? ('<div>Límite del anuncio: <b>' + (ventaMin ? Number(ventaMin).toLocaleString('es-CL') : '—') + ' – ' + (ventaMax ? Number(ventaMax).toLocaleString('es-CL') : '—') + ' ' + fiat + '</b></div>')
       : '';
     previewEl.innerHTML =
       '<div class="bot-explore-apply-preview">' +
         '<div><b>Vas a aplicar:</b></div>' +
         '<div>Monto: <b>' + (newAmount ? Number(newAmount).toLocaleString('es-CL') : 'Todos los montos') + ' ' + fiat + '</b></div>' +
         '<div>Capital mínimo: <b>' + (newMinCapital || 'Sin filtro') + ' USDT</b></div>' +
+        limitRow +
+        anchorRow +
         marginRow +
         '<div style="margin-top:6px;color:#94a3b8;">' + computed.note + '</div>' +
         '<div style="margin-top:8px;display:flex;gap:8px;">' +
-          '<button type="button" class="btn small" onclick="window.botConfirmApplyMarketExplore(\'' + realId + '\', ' + isBuy + ', \'' + newAmount + '\', \'' + newMinCapital + '\', ' + (computed.newMarginValue != null ? computed.newMarginValue : 'null') + ', \'' + computed.newMarginField + '\', \'' + previewEl.id + '\')">Confirmar</button>' +
+          '<button type="button" class="btn small" onclick="window.botConfirmApplyMarketExplore(\'' + realId + '\', ' + isBuy + ', \'' + newAmount + '\', \'' + newMinCapital + '\', ' + (computed.newMarginValue != null ? computed.newMarginValue : 'null') + ', \'' + computed.newMarginField + '\', \'' + previewEl.id + '\', \'' + (ventaMin || '') + '\', \'' + (ventaMax || '') + '\', ' + (computed.newAnchorValue != null ? computed.newAnchorValue : 'null') + ')">Confirmar</button>' +
           '<button type="button" class="btn small ghost" onclick="document.getElementById(\'' + previewEl.id + '\').innerHTML=\'\'">Cancelar</button>' +
         '</div>' +
       '</div>';
@@ -2780,24 +3158,26 @@ function addP2PBotStyles(){
     }
     var ventaPrice = data.venta && data.venta.price != null ? Number(data.venta.price) : null;
     var compraPrice = data.compra && data.compra.price != null ? Number(data.compra.price) : null;
-    var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat);
+    var pointsDiffInput = parseFloat(document.getElementById("adExplore_" + realId + "_PointsDiff")?.value) || 0;
+    var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat, pointsDiffInput);
     botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed);
   };
 
   // Modo Avanzado: misma vista previa, pero a partir de una fila elegida del
   // ranking (ventaAmount/compraAmount/precios ya conocidos de esa fila, no
   // de los inputs del modo simple).
-  window.botPreviewApplyMarketExploreRow = function(realId, isBuy, ventaAmount, ventaPrice, compraAmount, compraPrice, minMargin, fiat){
-    var previewEl = document.getElementById("adExplore_" + realId + "_AdvApplyPreview");
+  window.botPreviewApplyMarketExploreRow = function(realId, isBuy, ventaAmount, ventaPrice, compraAmount, compraPrice, minMargin, fiat, previewElId, ventaMin, ventaMax){
+    var previewEl = document.getElementById(previewElId || ("adExplore_" + realId + "_AdvApplyPreview"));
     if(!previewEl) return;
     var newAmount = String(isBuy ? compraAmount : ventaAmount);
     var minCapitalInpId = isBuy ? ("adExplore_" + realId + "_CompraMinCapitalAdv") : ("adExplore_" + realId + "_VentaMinCapitalAdv");
     var newMinCapital = document.getElementById(minCapitalInpId)?.value || "";
-    var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat);
-    botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed);
+    var pointsDiffInput = parseFloat(document.getElementById("adExplore_" + realId + "_PointsDiff")?.value) || 0;
+    var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat, pointsDiffInput);
+    botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed, ventaMin, ventaMax);
   };
 
-  window.botConfirmApplyMarketExplore = function(realId, isBuy, newAmount, newMinCapital, newMarginValue, newMarginField, previewElId){
+  window.botConfirmApplyMarketExplore = function(realId, isBuy, newAmount, newMinCapital, newMarginValue, newMarginField, previewElId, ventaMin, ventaMax, newAnchorValue){
     botSaveAdCfgField(realId, 'botCompeteTransAmount', newAmount || '');
     var amountInp = document.getElementById("adCfg_" + realId + "_CompeteTransAmount");
     if(amountInp) amountInp.value = newAmount ? Number(newAmount).toLocaleString('es-CL') : '';
@@ -2806,11 +3186,45 @@ function addP2PBotStyles(){
     var capInp = document.getElementById("adCfg_" + realId + "_MinCompetitorCapital");
     if(capInp) capInp.value = newMinCapital || '';
 
+    // dic 2026, pedido explícito del usuario: para que una operadora no
+    // tenga que ir a cambiar el límite del anuncio a mano después de elegir
+    // una estrategia, Aplicar también deja el anuncio configurado en el
+    // nivel elegido -- no solo el filtro de búsqueda de competidores. Antes
+    // solo se tocaba el máximo (para no pisar un mínimo puesto a mano por
+    // otra razón), pero ahora el modo Avanzado le pide a la operadora el
+    // mínimo Y el máximo como parte del mismo paso de búsqueda (paso 3), así
+    // que Aplicar deja guardados AMBOS -- confirmado explícitamente con el
+    // usuario. Solo existe este campo para anuncios VES (feature scopeada a
+    // VES en una sesión anterior); para CLP no hay nada que tocar.
+    if(getAdFiat(realId) === 'VES'){
+      if(ventaMin){
+        var minInp = document.getElementById("adCfg_" + realId + "_MinAmount");
+        if(minInp){ minInp.value = Number(ventaMin).toLocaleString('es-CL'); botSaveAdCfgField(realId, 'minAmount', ventaMin); }
+      }
+      if(ventaMax){
+        var maxInp = document.getElementById("adCfg_" + realId + "_MaxAmount");
+        if(maxInp){ maxInp.value = Number(ventaMax).toLocaleString('es-CL'); botSaveAdCfgField(realId, 'maxAmount', ventaMax); }
+      }
+    }
+
+    // "Precio fuente: Competidor" (dic 2026, pedido explícito del usuario):
+    // acá "SafeMarginPct" no es un %, es "Diferencia de puntos" -- se guarda
+    // con los decimales normales del precio (no 3 fijos) y, antes, se sube
+    // el "Precio inicial" (el ancla, que SOLO SUBE -- ver engine.ts) si el
+    // precio de Venta elegido superó al que ya había guardado.
+    var isCompetitorMode = !isBuy && document.getElementById("adCfg_" + realId + "_PriceSource")?.value === 'competitor';
+    if(isCompetitorMode && newAnchorValue != null){
+      var anchorInp = document.getElementById("adCfg_" + realId + "_PriceFloorPct");
+      if(anchorInp){
+        anchorInp.value = Number(newAnchorValue).toFixed(priceDecimalsFor(getAdFiat(realId)));
+        botSaveAdCfgField(realId, 'botPriceFloorPct', anchorInp.value);
+      }
+    }
     if(newMarginValue != null){
       var marginField = 'bot' + newMarginField;
       var marginInp = document.getElementById("adCfg_" + realId + "_" + newMarginField);
       if(marginInp){
-        marginInp.value = Number(newMarginValue).toFixed(3);
+        marginInp.value = Number(newMarginValue).toFixed(isCompetitorMode ? priceDecimalsFor(getAdFiat(realId)) : 3);
         botSaveAdCfgField(realId, marginField, marginInp.value);
       }
     }

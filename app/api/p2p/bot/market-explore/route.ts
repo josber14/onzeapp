@@ -91,12 +91,14 @@ export async function GET(req: NextRequest) {
       return Response.json({ ok: false, error: `No se pudo leer el anuncio en Binance: ${e.message}` });
     }
 
-    async function fetchSide(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number) {
-      const [page1, page2] = await Promise.all([
-        client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page: 1, payTypes: [], ...(amount ? { transAmount: amount } : {}) }),
-        client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page: 2, payTypes: [], ...(amount ? { transAmount: amount } : {}) }),
-      ]);
-      const combined = [...(page1?.data ?? []), ...(page2?.data ?? [])];
+    async function fetchSide(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number, pages: number = 2) {
+      const pageNums = Array.from({ length: pages }, (_, i) => i + 1);
+      const pageResults = await Promise.all(
+        pageNums.map((page) =>
+          client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page, payTypes: [], ...(amount ? { transAmount: amount } : {}) })
+        )
+      );
+      const combined = pageResults.flatMap((p: any) => p?.data ?? []);
       let list = combined.map(normalizeBinanceAd);
       if (ourPayMethods.length > 0) {
         list = list.filter((c: any) => {
@@ -155,20 +157,24 @@ export async function GET(req: NextRequest) {
       // Modo Avanzado: 1 fetch por cada monto ÚNICO de cada lado (nunca por
       // combinación -- el cruce Venta×Compra se arma del lado del panel,
       // puramente aritmético sobre estos resultados ya traídos).
+      // 5 páginas (igual que el modo "Mismos del anuncio" de engine.ts) --
+      // con el filtro de método de pago aplicado localmente, 2 páginas se
+      // quedan cortas para armar un top 10 confiable (mismo bug ya
+      // documentado y resuelto en dic 2026 para ese otro modo).
       const [ventaFetched, compraFetched] = await Promise.all([
-        Promise.all(ventaAmountsList.map((amt) => fetchSide("BUY", amt, ventaMinCapital))),
-        Promise.all(compraAmountsList.map((amt) => fetchSide("SELL", amt, compraMinCapital))),
+        Promise.all(ventaAmountsList.map((amt) => fetchSide("BUY", amt, ventaMinCapital, 5))),
+        Promise.all(compraAmountsList.map((amt) => fetchSide("SELL", amt, compraMinCapital, 5))),
       ]);
       const ventaResults = ventaAmountsList.map((amt, i) => {
         const top = topOf(ventaFetched[i], true);
-        const candidates = topN(ventaFetched[i], true, 5);
+        const candidates = topN(ventaFetched[i], true, 10);
         return top
           ? { amount: amt, price: Number(top.price), nickName: top.nickName, capital: Number(top.lastQuantity || 0), count: ventaFetched[i].length, candidates }
           : { amount: amt, price: null, count: ventaFetched[i].length, candidates: [] };
       });
       const compraResults = compraAmountsList.map((amt, i) => {
         const top = topOf(compraFetched[i], false);
-        const candidates = topN(compraFetched[i], false, 5);
+        const candidates = topN(compraFetched[i], false, 10);
         return top
           ? { amount: amt, price: Number(top.price), nickName: top.nickName, capital: Number(top.lastQuantity || 0), count: compraFetched[i].length, candidates }
           : { amount: amt, price: null, count: compraFetched[i].length, candidates: [] };
