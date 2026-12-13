@@ -2244,9 +2244,6 @@ function addP2PBotStyles(){
                 }).join('')}
               </div>
               ` : ''}
-              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;margin-top:10px;">Alertar si diferencia supera (%)
-                <input id="adExplore_${realId}_AlertAt" type="number" step="0.01" value="${escHtml(localStorage.getItem('botExploreAlertAt') || '0.5')}" onchange="localStorage.setItem('botExploreAlertAt', this.value)" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;">
-              </label>
             </div>
             <div id="adExploreAdvanced_${realId}" style="display:none;">
               <label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#e2e8f0;font-weight:700;">2️⃣ ¿Cuántos USDT vas a vender?
@@ -2702,7 +2699,13 @@ function addP2PBotStyles(){
     var compraMinCapital = document.getElementById("adExplore_" + realId + "_CompraMinCapitalAdv")?.value || "";
     var ventaMinCapital = document.getElementById("adExplore_" + realId + "_VentaMinCapitalAdv")?.value || "";
     var minMargin = parseFloat(document.getElementById("adExplore_" + realId + "_MinMargin")?.value) || 0;
-    var alertAt = parseFloat(document.getElementById("adExplore_" + realId + "_AlertAt")?.value) || 0;
+    // dic 2026, pedido explícito del usuario: se quita el campo editable de
+    // "Alertar si diferencia supera (%)" de esta pantalla -- lo que de
+    // verdad quiere es una notificación/alarma aparte cuando aparece una
+    // brecha real en el mercado (no solo un umbral de color acá). Hasta que
+    // se diseñe esa función, el 🎯/color del ranking sigue usando el mismo
+    // 0.5% de siempre (ya no editable desde acá).
+    var alertAt = parseFloat(localStorage.getItem('botExploreAlertAt') || '0.5');
     var targetUsdt = parseFloat(document.getElementById("adExplore_" + realId + "_TargetUsdt")?.value) || 0;
 
     if(!ventaMin || !ventaMax || ventaMin > ventaMax){
