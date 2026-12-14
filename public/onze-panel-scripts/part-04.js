@@ -2946,6 +2946,7 @@ function addP2PBotStyles(){
         marginLine +
         applyBtn +
         '<div id="adExplore_' + realId + '_AdvApplyPreview" style="margin-top:6px;"></div>' +
+        '<div id="adExplore_' + realId + '_LiveMonitor" style="margin-top:6px;"></div>' +
       '</div>';
 
     resultEl.innerHTML = recoHtml + '<div style="display:flex;gap:10px;flex-wrap:wrap;">' + ventaColHtml + compraColHtml + '</div>';
@@ -3076,6 +3077,13 @@ function addP2PBotStyles(){
     var pointsDiffInput = parseFloat(document.getElementById("adExplore_" + realId + "_PointsDiff")?.value) || 0;
     var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat, pointsDiffInput);
     botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed, ventaMin, ventaMax);
+    // Guarda la estrategia elegida (precio de venta + precio de compra de
+    // referencia) para que, una vez confirmada, el monitor en vivo sepa
+    // contra qué piso seguir calculando el margen -- ver
+    // botRenderExploreLiveMonitor más abajo.
+    if(window.__marketExploreAdv && window.__marketExploreAdv[realId]){
+      window.__marketExploreAdv[realId].lastApplied = { ventaPrice: ventaPrice, compraPrice: compraPrice, fiat: fiat, isBuy: isBuy };
+    }
   };
 
   window.botConfirmApplyMarketExplore = function(realId, isBuy, newAmount, newMinCapital, newMarginValue, newMarginField, previewElId, ventaMin, ventaMax, newAnchorValue){
@@ -3149,22 +3157,57 @@ function addP2PBotStyles(){
         previewEl.innerHTML = '<div style="margin-top:8px;color:#34d399;font-weight:700;font-size:12px;">✅ Aplicado.</div>' +
           '<div style="margin-top:8px;font-size:12px;color:#cbd5e1;">¿Activar el anuncio para que empiece a competir con esta estrategia?</div>' +
           '<div style="margin-top:6px;display:flex;gap:8px;">' +
-          '<button type="button" class="btn small" style="background:#16a34a;border-color:#16a34a;" onclick="window.botApplyExploreActivateAd(\'' + exch + '\',\'' + realAdId + '\',true,\'' + previewEl.id + '\')">Sí, activar</button>' +
-          '<button type="button" class="btn small" style="background:#475569;border-color:#475569;" onclick="window.botApplyExploreActivateAd(\'' + exch + '\',\'' + realAdId + '\',false,\'' + previewEl.id + '\')">No, dejarlo apagado</button>' +
+          '<button type="button" class="btn small" style="background:#16a34a;border-color:#16a34a;" onclick="window.botApplyExploreActivateAd(\'' + exch + '\',\'' + realAdId + '\',true,\'' + previewEl.id + '\',\'' + realId + '\')">Sí, activar</button>' +
+          '<button type="button" class="btn small" style="background:#475569;border-color:#475569;" onclick="window.botApplyExploreActivateAd(\'' + exch + '\',\'' + realAdId + '\',false,\'' + previewEl.id + '\',\'' + realId + '\')">No, dejarlo apagado</button>' +
           '</div>';
       } else {
         previewEl.innerHTML = '<div style="margin-top:8px;color:#34d399;font-weight:700;font-size:12px;">✅ Aplicado.</div>';
       }
     }
+    if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
   };
 
-  window.botApplyExploreActivateAd = async function(exchange, adId, online, previewElId){
+  window.botApplyExploreActivateAd = async function(exchange, adId, online, previewElId, realId){
     var el = document.getElementById(previewElId);
     if(el) el.innerHTML = '<div style="margin-top:8px;color:#94a3b8;font-size:12px;">Aplicando...</div>';
     try{
       await window.toggleAdOnline(exchange, adId, online);
     }catch(e){}
     if(el) el.innerHTML = '<div style="margin-top:8px;color:#34d399;font-weight:700;font-size:12px;">✅ Aplicado -- ' + (online ? 'anuncio encendido.' : 'anuncio queda apagado.') + '</div>';
+    if(realId && typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // dic 2026, pedido explícito del usuario: después de aplicar una
+  // estrategia, mostrar en vivo (1) el precio de venta actual del anuncio
+  // (el mismo que ya se refresca cada ~12s, ver botRefreshAdPrices más
+  // abajo), (2) el precio de compra de referencia que se usó al aplicar
+  // -- el piso: hasta ahí se puede bajar el precio de venta sin perder el
+  // margen buscado -- y (3) el margen resultante, recalculado en vivo con
+  // la MISMA fórmula que ya usa el Explorador (marginVsCompra, más arriba).
+  // El precio de compra de referencia queda fijo (es el nivel de mercado
+  // que se eligió al aplicar, no se vuelve a consultar solo); lo que se
+  // actualiza solo es el precio de venta y, con él, el margen.
+  window.botRenderExploreLiveMonitor = function(realId){
+    var el = document.getElementById("adExplore_" + realId + "_LiveMonitor");
+    if(!el) return;
+    var state = window.__marketExploreAdv && window.__marketExploreAdv[realId];
+    var applied = state && state.lastApplied;
+    if(!applied || !applied.compraPrice){ el.innerHTML = ''; return; }
+    var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(applied.fiat) : 2;
+    var liveSpan = document.getElementById("botAdPrice_" + realId);
+    var ventaLiveParsed = liveSpan ? parseFloat(liveSpan.textContent) : NaN;
+    var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : (applied.ventaPrice != null ? Number(applied.ventaPrice) : null);
+    var compraRef = Number(applied.compraPrice);
+    var margin = (ventaLive != null && !isNaN(ventaLive) && compraRef) ? (ventaLive - compraRef) / compraRef * 100 : null;
+    var color = margin == null ? '#64748b' : (margin >= 0 ? '#34d399' : '#f87171');
+    el.innerHTML =
+      '<div style="padding:8px 10px;border-radius:10px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;">' +
+        '<div style="font-weight:700;color:#60a5fa;margin-bottom:4px;">📡 En vivo</div>' +
+        '<div>Precio de venta actual: <b>' + (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + ' ' + applied.fiat + '</b></div>' +
+        '<div>Precio de compra (tu piso -- hasta ahí te podés bajar): <b>' + compraRef.toFixed(dec) + ' ' + applied.fiat + '</b></div>' +
+        '<div>Margen actual: <b style="color:' + color + ';">' + (margin != null ? margin.toFixed(3) + '%' : '—') + '</b></div>' +
+      '</div>' +
+      '<button type="button" class="btn small ghost" style="margin-top:6px;" onclick="window.botRunMarketExploreAdvanced(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
   };
 
   window.botToggleAdCfg = async function(realId){
@@ -3995,6 +4038,11 @@ function addP2PBotStyles(){
         if(calcPanel && calcPanel.style.display !== 'none' && typeof window.botAdCalcRecompute === 'function'){
           window.botAdCalcRecompute(a.id);
         }
+        // Monitor en vivo del Explorador de mercado (dic 2026): si hay una
+        // estrategia aplicada para este anuncio, recalcula el margen con el
+        // precio de venta que se acaba de refrescar -- mismo patrón que la
+        // Calculadora de arriba.
+        if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(a.id);
       });
     }catch(e){}
   };
