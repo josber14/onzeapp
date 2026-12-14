@@ -1142,7 +1142,15 @@ async function runBinanceCycle(
           // verdad.
           if (String(ma.tradeType || "SELL").toUpperCase() === "BUY") continue;
           if (balance <= 0) continue;
-          const targetQty = balance;
+          // dic 2026, pedido explícito del usuario: "Cantidad a vender
+          // (USDT)" con botón Max en el panel -- botón Max = vacío (este
+          // campo queda null, comportamiento de siempre: repone al 100%
+          // del saldo real); un número propio queda como TECHO FIJO que
+          // este mismo sync mantiene solo (nunca más del saldo real
+          // disponible, por si el techo configurado quedó más alto que la
+          // plata que hay de verdad).
+          const manualTarget = ma.botQtyManualTarget != null ? Number(ma.botQtyManualTarget) : null;
+          const targetQty = manualTarget != null ? Math.min(manualTarget, balance) : balance;
           const adInAds = myAds.find((a: any) => a?.id === ma.adId);
           const currQty = Number(adInAds?.lastQuantity ?? adInAds?.quantity ?? 0);
           const needed = targetQty - currQty;
@@ -1177,7 +1185,7 @@ async function runBinanceCycle(
             await recordCall(rateLimitKey);
             await client.updateAdQuantity(ma.adId, targetQty);
             as.qtySyncCooldownUntil = 0;
-            await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${targetQty} (wallet balance, antes ${currQty})`);
+            await log( "info", "binance", `Ad ${ma.adId}: quantity sync → surplusAmount=${targetQty} (${manualTarget != null ? `techo manual ${manualTarget}` : "wallet balance"}, antes ${currQty})`);
           } catch (e2: any) {
             if (String(e2.message).includes("187049")) {
               as.qtySyncCooldownUntil = Date.now() + QTY_SYNC_COOLDOWN_MS;

@@ -1727,6 +1727,16 @@ model P2PBotAd {
   // real contra el que se ancló, antes de quedarse quieto a esperar que el
   // mercado se mueva de verdad. Solo aplica a leader. Null = 20 por defecto.
   botRelevoTickBudget     Decimal?  @db.Decimal(18, 8)
+  // dic 2026, pedido explícito del usuario: techo fijo de cantidad USDT
+  // para anuncios de VENTA, alternativa al sync automático que repone al
+  // 100% del saldo de la wallet cada ciclo (ver runBinanceCycle en
+  // engine.ts). Null = comportamiento de siempre (repone al 100% del saldo
+  // real). Con un número puesto acá, el sync automático mantiene el
+  // anuncio en ESE techo en vez del saldo completo -- nunca más, hasta que
+  // el usuario lo vuelva a dejar en null (botón "Max" en el panel). Solo
+  // aplica a anuncios de Venta (Compra ya tiene su propio campo, "Cantidad
+  // a comprar", con un mecanismo de push único en vez de ciclo periódico).
+  botQtyManualTarget      Decimal?  @db.Decimal(18, 8)
   recreateLockUntil       DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @default(now())

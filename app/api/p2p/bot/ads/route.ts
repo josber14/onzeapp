@@ -133,6 +133,7 @@ export async function GET(req: NextRequest) {
               botCircuitBreakPct: localAd?.botCircuitBreakPct ? Number(localAd.botCircuitBreakPct) : null,
               botDailyVolumeCapUsdt: localAd?.botDailyVolumeCapUsdt ? Number(localAd.botDailyVolumeCapUsdt) : null,
               botMinAdPriceDiffPct: localAd?.botMinAdPriceDiffPct != null ? Number(localAd.botMinAdPriceDiffPct) : null,
+              botQtyManualTarget: localAd?.botQtyManualTarget != null ? Number(localAd.botQtyManualTarget) : null,
               botRelevoRole: localAd?.botRelevoRole || null,
               botRelevoTickStep: localAd?.botRelevoTickStep != null ? Number(localAd.botRelevoTickStep) : null,
               createdAt: a.createDate || a.createdAt || new Date().toISOString(),
@@ -432,6 +433,7 @@ export async function GET(req: NextRequest) {
       botCircuitBreakPct: a.botCircuitBreakPct ? Number(a.botCircuitBreakPct) : null,
       botDailyVolumeCapUsdt: a.botDailyVolumeCapUsdt ? Number(a.botDailyVolumeCapUsdt) : null,
       botMinAdPriceDiffPct: a.botMinAdPriceDiffPct != null ? Number(a.botMinAdPriceDiffPct) : null,
+      botQtyManualTarget: a.botQtyManualTarget != null ? Number(a.botQtyManualTarget) : null,
       botRelevoRole: a.botRelevoRole || null,
       botRelevoTickStep: a.botRelevoTickStep != null ? Number(a.botRelevoTickStep) : null,
       createdAt: a.createdAt.toISOString(),
@@ -475,7 +477,7 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json();
     const label = body.label || req.nextUrl.searchParams.get("label") || "ONZE";
-    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botRelevoRole, botRelevoTickStep, adOnline, nickname } = body;
+    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botQtyManualTarget, botRelevoRole, botRelevoTickStep, adOnline, nickname } = body;
 
     if (!exchange) {
       return Response.json({ ok: false, error: "exchange es requerido" }, { status: 400 });
@@ -662,6 +664,13 @@ export async function PUT(req: NextRequest) {
     if (botCircuitBreakPct !== undefined) updateData.botCircuitBreakPct = botCircuitBreakPct;
     if (botDailyVolumeCapUsdt !== undefined) updateData.botDailyVolumeCapUsdt = botDailyVolumeCapUsdt;
     if (botMinAdPriceDiffPct !== undefined) updateData.botMinAdPriceDiffPct = botMinAdPriceDiffPct;
+    // dic 2026, pedido explícito del usuario: "Cantidad a vender (USDT)" con
+    // botón Max -- null/"" = Max (vuelve al sync automático de siempre, que
+    // repone al 100% del saldo real); un número = techo fijo que el sync
+    // automático de engine.ts mantiene solo (ver runBinanceCycle).
+    if (botQtyManualTarget !== undefined) {
+      updateData.botQtyManualTarget = botQtyManualTarget === null || botQtyManualTarget === "" ? null : Number(botQtyManualTarget);
+    }
     if (botRelevoRole !== undefined) updateData.botRelevoRole = botRelevoRole === '' ? null : botRelevoRole;
     if (botRelevoTickStep !== undefined) updateData.botRelevoTickStep = botRelevoTickStep;
     if (body.label !== undefined) updateData.label = body.label;
