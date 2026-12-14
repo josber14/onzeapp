@@ -3579,12 +3579,22 @@ async function offerSplitPayment(
   // como opción -- siempre usar las otras cuentas (hoy: Banco de Chile,
   // Santander, BCI). Si la orden entró por un anuncio de un solo banco
   // específico, esto no aplica (se sigue usando ese banco igual que siempre).
+  //
+  // Bug real confirmado en vivo (dic 2026, orden 22965847957467152384): la
+  // primera versión de este chequeo asumía que el anuncio "todos los bancos"
+  // tendría paymentMethods VACÍO en Binance -- en la práctica, ese anuncio
+  // tiene los 4 bancos marcados EXPLÍCITAMENTE (no vacío), así que la
+  // condición nunca se cumplía y Banco Estado se siguió ofreciendo en el
+  // split. La pregunta correcta no es "¿está vacío?" sino "¿acepta más de UN
+  // banco?" -- reusa isSingleBankAd (ya existía en el código, nunca se había
+  // usado) en vez de inventar otra regla.
+  //
   // Fallback defensivo: si excluir Banco Estado dejara 0 cuentas (ej. mal
   // configurado), se usa la lista completa para no romper el split -- mismo
   // patrón ya usado en getAccountsForAd.
   if (label === "ZINPLE") {
     const ad = findMatchingAd(activeAds, order);
-    const isAllBanksAd = !!ad && (ad.paymentMethods || ad.payments || []).length === 0;
+    const isAllBanksAd = !!ad && !isSingleBankAd(ad);
     if (isAllBanksAd) {
       const withoutEstado = accounts.filter((a: any) => !normalizeBankName(a.bank).includes("estado"));
       if (withoutEstado.length > 0) accounts = withoutEstado;
