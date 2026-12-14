@@ -1743,6 +1743,14 @@ model P2PBotAd {
   // aplica a anuncios de Venta (Compra ya tiene su propio campo, "Cantidad
   // a comprar", con un mecanismo de push único en vez de ciclo periódico).
   botQtyManualTarget      Decimal?  @db.Decimal(18, 8)
+  // Competidor que el motor está siguiendo AHORA MISMO para competir, y el
+  // piso de seguridad real usado -- dic 2026, pedido explícito del usuario
+  // para que el panel pueda mostrar en vivo "dónde estamos buscando
+  // competir" (antes solo quedaba en el log). Se escribe cada ciclo, solo
+  // de lectura para el panel -- no cambia en nada cómo se decide el precio.
+  lastTargetNick          String?
+  lastTargetPrice         Decimal?  @db.Decimal(18, 8)
+  lastSafeFloor           Decimal?  @db.Decimal(18, 8)
   recreateLockUntil       DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @default(now())

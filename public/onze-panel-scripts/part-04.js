@@ -2230,6 +2230,7 @@ function addP2PBotStyles(){
           </label></form>
         </div>
         <div class="bot-explore" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.12);">
+          <div id="adLiveMonitor_${realId}" style="display:none;margin-bottom:10px;"></div>
           <button type="button" class="btn small ghost" onclick="window.botToggleMarketExplore('${realId}')" style="font-size:12px;">🔍 Explorador de mercado</button>
           <div id="adExplore_${realId}" class="bot-explore-panel" style="display:none;">
             <div style="display:flex;gap:6px;margin-bottom:10px;">
@@ -2946,7 +2947,6 @@ function addP2PBotStyles(){
         marginLine +
         applyBtn +
         '<div id="adExplore_' + realId + '_AdvApplyPreview" style="margin-top:6px;"></div>' +
-        '<div id="adExplore_' + realId + '_LiveMonitor" style="margin-top:6px;"></div>' +
       '</div>';
 
     resultEl.innerHTML = recoHtml + '<div style="display:flex;gap:10px;flex-wrap:wrap;">' + ventaColHtml + compraColHtml + '</div>';
@@ -3164,7 +3164,22 @@ function addP2PBotStyles(){
         previewEl.innerHTML = '<div style="margin-top:8px;color:#34d399;font-weight:700;font-size:12px;">✅ Aplicado.</div>';
       }
     }
+    // dic 2026, pedido explícito del usuario: el monitor "En vivo" debe
+    // quedar visible SIEMPRE desde que se aplica una estrategia (no solo
+    // mientras el resultado del Explorador siga en pantalla) -- se guarda
+    // en localStorage (sobrevive a prender/apagar el anuncio, a recargar la
+    // tarjeta, y a recargar la página entera) en vez de en memoria. Se
+    // apaga únicamente al tocar "Buscar otra estrategia" (ver
+    // botStopExploreLiveMonitor más abajo).
+    var appliedState = window.__marketExploreAdv && window.__marketExploreAdv[realId] && window.__marketExploreAdv[realId].lastApplied;
+    if(appliedState && appliedState.compraPrice != null){
+      botLiveMonitorSetApplied(realId, appliedState);
+    }
     if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
+    // Refresco inmediato (no esperar el próximo tick de ~12s) para que el
+    // monitor se vea con datos frescos apenas se aplica -- pedido implícito
+    // del usuario ("de esta manera ella puede ir viendo cómo va su margen").
+    if(typeof window.botRefreshAdPrices === 'function') window.botRefreshAdPrices();
   };
 
   window.botApplyExploreActivateAd = async function(exchange, adId, online, previewElId, realId){
@@ -3177,37 +3192,87 @@ function addP2PBotStyles(){
     if(realId && typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
   };
 
-  // dic 2026, pedido explícito del usuario: después de aplicar una
-  // estrategia, mostrar en vivo (1) el precio de venta actual del anuncio
-  // (el mismo que ya se refresca cada ~12s, ver botRefreshAdPrices más
-  // abajo), (2) el precio de compra de referencia que se usó al aplicar
-  // -- el piso: hasta ahí se puede bajar el precio de venta sin perder el
-  // margen buscado -- y (3) el margen resultante, recalculado en vivo con
-  // la MISMA fórmula que ya usa el Explorador (marginVsCompra, más arriba).
-  // El precio de compra de referencia queda fijo (es el nivel de mercado
-  // que se eligió al aplicar, no se vuelve a consultar solo); lo que se
-  // actualiza solo es el precio de venta y, con él, el margen.
-  window.botRenderExploreLiveMonitor = function(realId){
-    var el = document.getElementById("adExplore_" + realId + "_LiveMonitor");
+  function botLiveMonitorStorageKey(realId){ return 'P2P_LIVE_MONITOR_' + realId; }
+
+  function botLiveMonitorGetApplied(realId){
+    try {
+      var raw = localStorage.getItem(botLiveMonitorStorageKey(realId));
+      return raw ? JSON.parse(raw) : null;
+    } catch(e) { return null; }
+  }
+
+  function botLiveMonitorSetApplied(realId, data){
+    try { localStorage.setItem(botLiveMonitorStorageKey(realId), JSON.stringify(data)); } catch(e){}
+  }
+
+  function botLiveMonitorClear(realId){
+    try { localStorage.removeItem(botLiveMonitorStorageKey(realId)); } catch(e){}
+    var el = document.getElementById('adLiveMonitor_' + realId);
+    if(el){ el.style.display = 'none'; el.innerHTML = ''; }
+  }
+
+  // dic 2026, pedido explícito del usuario: el monitor "En vivo" es ahora
+  // parte FIJA de la tarjeta del anuncio (ver el div adLiveMonitor_${realId}
+  // en botRenderAdPill), no un div adentro del resultado del Explorador --
+  // así sobrevive a que la tarjeta se vuelva a dibujar (ej. al prender/
+  // apagar el anuncio, que antes lo borraba por completo). Muestra 4 datos:
+  // (1) precio de venta actual (en vivo, cada ~12s); (2) el competidor de
+  // VENTA que el motor está siguiendo ahora mismo para competir (nombre +
+  // precio, escrito por engine.ts cada ciclo en lastTargetNick/
+  // lastTargetPrice -- antes solo quedaba en el log); (3) el precio de
+  // compra de referencia elegido al aplicar la estrategia (el piso: hasta
+  // ahí se puede bajar sin perder el margen buscado -- este SÍ queda fijo,
+  // es el nivel de mercado que se eligió, no se vuelve a consultar solo);
+  // (4) el margen resultante, recalculado en vivo con la MISMA fórmula que
+  // ya usa el Explorador (marginVsCompra, más arriba).
+  //
+  // Acepta realId (string) o el objeto `a` del anuncio con datos frescos ya
+  // incluidos -- botRefreshAdPrices (más abajo) llama con el objeto
+  // completo cada ~12s; el resto de los call sites solo tiene el id.
+  window.botRenderExploreLiveMonitor = function(realIdOrAd){
+    var realId = typeof realIdOrAd === 'object' ? String(realIdOrAd.id) : String(realIdOrAd);
+    var liveAd = typeof realIdOrAd === 'object' ? realIdOrAd : null;
+    var el = document.getElementById('adLiveMonitor_' + realId);
     if(!el) return;
-    var state = window.__marketExploreAdv && window.__marketExploreAdv[realId];
-    var applied = state && state.lastApplied;
-    if(!applied || !applied.compraPrice){ el.innerHTML = ''; return; }
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied || applied.compraPrice == null){ el.style.display = 'none'; el.innerHTML = ''; return; }
+
     var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(applied.fiat) : 2;
     var liveSpan = document.getElementById("botAdPrice_" + realId);
-    var ventaLiveParsed = liveSpan ? parseFloat(liveSpan.textContent) : NaN;
+    var ventaLiveParsed = liveAd && liveAd.price != null ? Number(liveAd.price) : (liveSpan ? parseFloat(liveSpan.textContent) : NaN);
     var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : (applied.ventaPrice != null ? Number(applied.ventaPrice) : null);
     var compraRef = Number(applied.compraPrice);
     var margin = (ventaLive != null && !isNaN(ventaLive) && compraRef) ? (ventaLive - compraRef) / compraRef * 100 : null;
     var color = margin == null ? '#64748b' : (margin >= 0 ? '#34d399' : '#f87171');
+    var targetNick = liveAd && liveAd.lastTargetNick ? String(liveAd.lastTargetNick) : null;
+    var targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
+    var targetLine = targetPrice != null
+      ? ('<div>Compitiendo contra (venta): <b>' + (targetNick ? escHtml(targetNick) + ' · ' : '') + targetPrice.toFixed(dec) + ' ' + applied.fiat + '</b></div>')
+      : '';
+
+    el.style.display = '';
     el.innerHTML =
       '<div style="padding:8px 10px;border-radius:10px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;">' +
         '<div style="font-weight:700;color:#60a5fa;margin-bottom:4px;">📡 En vivo</div>' +
         '<div>Precio de venta actual: <b>' + (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + ' ' + applied.fiat + '</b></div>' +
+        targetLine +
         '<div>Precio de compra (tu piso -- hasta ahí te podés bajar): <b>' + compraRef.toFixed(dec) + ' ' + applied.fiat + '</b></div>' +
         '<div>Margen actual: <b style="color:' + color + ';">' + (margin != null ? margin.toFixed(3) + '%' : '—') + '</b></div>' +
       '</div>' +
-      '<button type="button" class="btn small ghost" style="margin-top:6px;" onclick="window.botRunMarketExploreAdvanced(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
+      '<button type="button" class="btn small ghost" style="margin-top:6px;" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
+  };
+
+  // Apaga el monitor (se borra el estado guardado, la tarjeta deja de
+  // mostrarlo) y dispara una búsqueda nueva -- pedido explícito del
+  // usuario: "se apaga la estrategia para recalcular... y vuelve a
+  // aparecer" -- vuelve a aparecer solo cuando se aplique una estrategia
+  // nueva (botConfirmApplyMarketExplore la vuelve a guardar).
+  window.botStopExploreLiveMonitor = function(realId, isBuy){
+    botLiveMonitorClear(realId);
+    var exploreEl = document.getElementById("adExplore_" + realId);
+    if(exploreEl) exploreEl.style.display = '';
+    window.botSetExploreMode(realId, 'advanced');
+    window.botRunMarketExploreAdvanced(realId, isBuy);
   };
 
   window.botToggleAdCfg = async function(realId){
@@ -4042,7 +4107,7 @@ function addP2PBotStyles(){
         // estrategia aplicada para este anuncio, recalcula el margen con el
         // precio de venta que se acaba de refrescar -- mismo patrón que la
         // Calculadora de arriba.
-        if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(a.id);
+        if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(a);
       });
     }catch(e){}
   };

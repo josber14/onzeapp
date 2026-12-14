@@ -1908,6 +1908,24 @@ async function runBinanceCycle(
       if (targetPrice < safeFloor) { targetPrice = safeFloor; }
       } // fin del bloque "no es fuente competidor"
 
+      // Guarda qué competidor se está siguiendo AHORA MISMO para competir y
+      // cuál es el piso de seguridad real usado este ciclo -- dic 2026,
+      // pedido explícito del usuario: antes esto solo quedaba en el LOG
+      // (ver los logs de debug "competidor=..." más arriba), el panel no
+      // tenía forma de mostrarlo en vivo. Se guarda SIEMPRE lo que el motor
+      // acaba de calcular acá, independiente de si el update de precio real
+      // a Binance termina haciéndose este ciclo (rate limit, etc. más abajo)
+      // -- es "a qué apunta el bot ahora", no "la última vez que se confirmó
+      // con éxito". Fire-and-forget (no bloquea el ciclo si falla).
+      prisma.p2PBotAd.updateMany({
+        where: { id: managedAd.id },
+        data: {
+          lastTargetNick: targetCompetitor ? String(targetCompetitor.nickName || targetCompetitor.id || "").slice(0, 100) : null,
+          lastTargetPrice: targetCompetitor ? Number(targetCompetitor.price) : null,
+          lastSafeFloor: safeFloor,
+        },
+      }).catch(() => {});
+
       } // fin del bloque "top1" (adStrategy !== "spread")
 
       // ── Distancia mínima con nuestros otros anuncios del mismo lado ──

@@ -136,6 +136,9 @@ export async function GET(req: NextRequest) {
               botQtyManualTarget: localAd?.botQtyManualTarget != null ? Number(localAd.botQtyManualTarget) : null,
               botRelevoRole: localAd?.botRelevoRole || null,
               botRelevoTickStep: localAd?.botRelevoTickStep != null ? Number(localAd.botRelevoTickStep) : null,
+              lastTargetNick: localAd?.lastTargetNick || null,
+              lastTargetPrice: localAd?.lastTargetPrice != null ? Number(localAd.lastTargetPrice) : null,
+              lastSafeFloor: localAd?.lastSafeFloor != null ? Number(localAd.lastSafeFloor) : null,
               createdAt: a.createDate || a.createdAt || new Date().toISOString(),
               fromBinance: true,
             };
@@ -436,6 +439,9 @@ export async function GET(req: NextRequest) {
       botQtyManualTarget: a.botQtyManualTarget != null ? Number(a.botQtyManualTarget) : null,
       botRelevoRole: a.botRelevoRole || null,
       botRelevoTickStep: a.botRelevoTickStep != null ? Number(a.botRelevoTickStep) : null,
+      lastTargetNick: a.lastTargetNick || null,
+      lastTargetPrice: a.lastTargetPrice != null ? Number(a.lastTargetPrice) : null,
+      lastSafeFloor: a.lastSafeFloor != null ? Number(a.lastSafeFloor) : null,
       createdAt: a.createdAt.toISOString(),
       fromBybit: false,
     }))];
