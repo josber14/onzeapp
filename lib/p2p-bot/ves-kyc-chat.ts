@@ -541,6 +541,110 @@ export async function processVesBuyClosingMessage(tenantId: number, client: any,
   }
 }
 
+// Lectura mínima y propia del chat de una orden -- NO reusa fetchMessages de
+// chat-agent.ts a propósito (mismo motivo del header de este archivo: VES no
+// depende de nada de ahí salvo normalizeOrder). Alcanza con lo que necesita
+// hasComprobanteSince: quién mandó cada mensaje, si trae imagen, y cuándo.
+async function fetchOrderMessagesVes(client: any, orderNumber: string): Promise<{ self: boolean; content: string; imageUrl: string | null; createTime: number }[]> {
+  try {
+    const res = await client.getChatMessages(orderNumber);
+    const raw = res?.data ?? [];
+    return raw.map((m: any) => ({
+      self: !!m.self,
+      content: String(m.content ?? ""),
+      imageUrl: m.imageUrl ?? m.thumbnailUrl ?? null,
+      createTime: Number(m.createTime ?? 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function hasComprobanteSince(msgs: { self: boolean; content: string; imageUrl: string | null; createTime: number }[], sinceMs: number): boolean {
+  return msgs.some((m) => !m.self && m.createTime > sinceMs && (!!m.imageUrl || m.content.toLowerCase().includes("comprobant")));
+}
+
+// Pedido explícito del usuario (dic 2026): en Venta VES, cuando el comprador
+// marca "Pagado" debe llegar un mensaje avisando que estamos validando el
+// pago, y si a los 30s no mandó ningún comprobante, pedírselo. Mismo patrón
+// de "reservar antes de mandar" que el resto de este archivo -- nunca se
+// repite ninguno de los dos mensajes para la misma orden. paidAckSentAt
+// sirve doble función: marca que ya se mandó el primer aviso, y es la
+// referencia desde la que se cuentan los 30s de espera del comprobante.
+export async function processVesPaymentAck(tenantId: number, client: any, label: string): Promise<void> {
+  // VES es ONZE-only por ahora (ver AGENTS.md) -- nada que hacer para ZINPLE.
+  if (label !== "ONZE") return;
+
+  let liveOrders: any[] = [];
+  try {
+    const res = await client.getOrders({ page: 1, rows: 50, tradeType: "SELL" });
+    liveOrders = res?.data ?? [];
+  } catch (e: any) {
+    await logBot(tenantId, "warn", "binance", `[VES chat] Error obteniendo órdenes (pago): ${e.message}`, undefined, "ONZE");
+    return;
+  }
+
+  for (const raw of liveOrders) {
+    const order = normalizeOrder(raw, "binance");
+    if (!order.orderNumber) continue;
+    if (order.tradeType !== "SELL") continue;
+    if (order.fiat !== "VES") continue;
+    if (new Date(order.createdAt).getTime() < VES_CHAT_LAUNCH_MS) continue; // orden de antes de este flujo -- nunca tocar
+
+    const isPaid = order.status === "paid" || order.group === "paid";
+
+    try {
+      const existing = await prisma.p2PVesOrderState.findUnique({
+        where: { tenantId_exchange_orderNumber: { tenantId, exchange: "binance", orderNumber: order.orderNumber } },
+      });
+
+      if (isPaid && !existing?.paidAckSentAt) {
+        // Reclamo ATÓMICO -- mismo arreglo y mismo motivo que el resto del
+        // archivo (evita mandar el aviso dos veces si dos ciclos se solapan).
+        const claim = await prisma.p2PVesOrderState.updateMany({
+          where: { tenantId, exchange: "binance", orderNumber: order.orderNumber, paidAckSentAt: null },
+          data: { paidAckSentAt: new Date() },
+        });
+        let claimed = claim.count > 0;
+        if (!claimed) {
+          try {
+            await prisma.p2PVesOrderState.create({
+              data: { tenantId, exchange: "binance", orderNumber: order.orderNumber, paidAckSentAt: new Date() },
+            });
+            claimed = true;
+          } catch {
+            claimed = false;
+          }
+        }
+        if (!claimed) continue; // ya se mandó, o alguien más lo está mandando ahora mismo
+
+        await send(client, order.orderNumber, "¡Recibimos tu aviso de pago! ✅ Estamos validando la información.", tenantId);
+        await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: aviso de pago recibido enviado`, undefined, "ONZE");
+        continue;
+      }
+
+      if (isPaid && existing?.paidAckSentAt && !existing?.receiptReminderSentAt) {
+        const waitUntilMs = new Date(existing.paidAckSentAt).getTime() + 30 * 1000;
+        if (Date.now() < waitUntilMs) continue; // todavía no pasaron los 30s
+
+        const msgs = await fetchOrderMessagesVes(client, order.orderNumber);
+        if (hasComprobanteSince(msgs, new Date(existing.paidAckSentAt).getTime())) continue; // ya mandó comprobante, nada que pedir
+
+        const claim = await prisma.p2PVesOrderState.updateMany({
+          where: { tenantId, exchange: "binance", orderNumber: order.orderNumber, receiptReminderSentAt: null },
+          data: { receiptReminderSentAt: new Date() },
+        });
+        if (claim.count === 0) continue; // alguien más lo está mandando ahora mismo
+
+        await send(client, order.orderNumber, "¿Nos puedes enviar el comprobante del pago para agilizar la validación?", tenantId);
+        await logBot(tenantId, "info", "binance", `[VES chat] ${order.orderNumber}: pedido de comprobante enviado (sin comprobante a los 30s)`, undefined, "ONZE");
+      }
+    } catch (e: any) {
+      await logBot(tenantId, "warn", "binance", `[VES chat] ${order.orderNumber}: error en flujo de pago: ${e.message}`, undefined, "ONZE");
+    }
+  }
+}
+
 // Pedido explícito del usuario (dic 2026): en órdenes de COMPRA (nosotros
 // pagamos Bs), al verificar quiere ver de una el método de pago que el
 // VENDEDOR dejó cargado en Binance para esa orden -- NO su propia cuenta

@@ -1488,6 +1488,12 @@ model P2PVesOrderState {
   // (nosotros pagamos Bs) -- dic 2026, pedido explícito del usuario, mismo
   // patrón de "reservar antes de mandar" que el resto de este modelo.
   queueMessageSentAt DateTime?
+  // Aviso de "estamos validando tu pago" al marcar Pagado (Venta VES, dic
+  // 2026, pedido explícito del usuario) -- también sirve de referencia para
+  // contar los 30s de espera del comprobante. receiptReminderSentAt evita
+  // repetir el pedido de comprobante para la misma orden.
+  paidAckSentAt         DateTime?
+  receiptReminderSentAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
