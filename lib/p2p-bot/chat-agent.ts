@@ -1373,7 +1373,7 @@ async function handleClientResponse(
         if (amount > 0 && amount < MIN_VIABLE_TRANSFER_LIMIT_CLP) {
           await sendAndTrack(client, exchange, order.orderNumber, cs, LOW_TRANSFER_LIMIT_MSG);
         } else if (amount > 0 && cs.totalAmount) {
-          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, label);
+          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, activeAds, label);
         } else {
           await markSplitPaymentDeclared(cs);
           await sendThenTransition(client, exchange, order.orderNumber, cs,
@@ -1643,7 +1643,7 @@ async function handleClientResponse(
           if (amount > 0 && amount < MIN_VIABLE_TRANSFER_LIMIT_CLP) {
             await sendAndTrack(client, exchange, order.orderNumber, cs, LOW_TRANSFER_LIMIT_MSG);
           } else if (amount > 0 && cs.totalAmount) {
-            await offerSplitPayment(tenantId, exchange, client, order, cs, amount, label);
+            await offerSplitPayment(tenantId, exchange, client, order, cs, amount, activeAds, label);
           } else {
             await markSplitPaymentDeclared(cs);
             await sendThenTransition(client, exchange, order.orderNumber, cs,
@@ -1735,7 +1735,7 @@ async function handleClientResponse(
         if (amount > 0 && amount < MIN_VIABLE_TRANSFER_LIMIT_CLP) {
           await sendThenTransition(client, exchange, order.orderNumber, cs, LOW_TRANSFER_LIMIT_MSG, "account_sent", { retryCount: 0 });
         } else if (amount > 0 && cs.totalAmount) {
-          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, label);
+          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, activeAds, label);
         } else {
           await markSplitPaymentDeclared(cs);
           await sendThenTransition(client, exchange, order.orderNumber, cs,
@@ -1848,7 +1848,7 @@ async function handleClientResponse(
         await sendAndTrack(client, exchange, order.orderNumber, cs, "Entendido, vamos a solicitar la extensión de tiempo.");
         const amount = extractAmount(textLower);
         if (amount > 0 && cs.totalAmount) {
-          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, label);
+          await offerSplitPayment(tenantId, exchange, client, order, cs, amount, activeAds, label);
         } else {
           await markSplitPaymentDeclared(cs);
           await sendThenTransition(client, exchange, order.orderNumber, cs,
@@ -1945,7 +1945,7 @@ async function handleClientResponse(
       if (amount > 0 && amount < MIN_VIABLE_TRANSFER_LIMIT_CLP) {
         await sendAndTrack(client, exchange, order.orderNumber, cs, LOW_TRANSFER_LIMIT_MSG);
       } else if (amount > 0 && cs.totalAmount) {
-        await offerSplitPayment(tenantId, exchange, client, order, cs, amount, label);
+        await offerSplitPayment(tenantId, exchange, client, order, cs, amount, activeAds, label);
       } else {
         retryCount++;
         if (retryCount >= MAX_RETRIES) {
@@ -3494,6 +3494,7 @@ async function offerSplitPayment(
   order: any,
   cs: any,
   amount: number,
+  activeAds: any[],
   label = "ONZE"
 ): Promise<void> {
   await markSplitPaymentDeclared(cs);
@@ -3518,6 +3519,24 @@ async function offerSplitPayment(
     amount = Number(cs.receivedReceiptsClp);
   }
   let accounts = await getAvailableAccounts(tenantId, exchange, label);
+  // Pedido explícito del usuario (dic 2026): en ZINPLE CLP, cuando la orden
+  // entra por el anuncio "todos los bancos" (sin filtro de método de pago,
+  // ver adBanks.length === 0 en getAccountsForAd) y hay que DIVIDIR el pago
+  // por límite de transferencia u otro motivo, Banco Estado nunca debe salir
+  // como opción -- siempre usar las otras cuentas (hoy: Banco de Chile,
+  // Santander, BCI). Si la orden entró por un anuncio de un solo banco
+  // específico, esto no aplica (se sigue usando ese banco igual que siempre).
+  // Fallback defensivo: si excluir Banco Estado dejara 0 cuentas (ej. mal
+  // configurado), se usa la lista completa para no romper el split -- mismo
+  // patrón ya usado en getAccountsForAd.
+  if (label === "ZINPLE") {
+    const ad = findMatchingAd(activeAds, order);
+    const isAllBanksAd = !!ad && (ad.paymentMethods || ad.payments || []).length === 0;
+    if (isAllBanksAd) {
+      const withoutEstado = accounts.filter((a: any) => !normalizeBankName(a.bank).includes("estado"));
+      if (withoutEstado.length > 0) accounts = withoutEstado;
+    }
+  }
   // genuineSplit: true cuando el monto a repartir es MENOR al total, o sea
   // cuando sí hay algo real que dividir entre 2+ cuentas. Cuando es false
   // (amount >= total, ya corregido arriba con receivedReceiptsClp si había
