@@ -45,9 +45,13 @@ describe("chat-agent: oferta de factura por WT al marcar pagado (cuenta empresa)
 
     await processOrder(TENANT_ID, "binance", client, order, [], "ONZE");
 
+    // dic 2026: paymentAckMessage ya variaba la redacción entre 3 frases
+    // equivalentes desde antes de esta sesión (ver pick() ahí) -- este test
+    // fijaba solo una de ellas y fallaba al azar. No se fija una frase
+    // exacta, solo que de verdad confirmó el aviso de pago recibido.
     const sent = client.getSentMessages();
     expect(sent.length).toBeGreaterThanOrEqual(2);
-    expect(sent[0]).toMatch(/recibimos tu aviso de pago/i);
+    expect(sent[0]).toMatch(/aviso de pago/i);
     expect(sent[1]).toMatch(/WT 951333777/);
     expect(sent[1]).toMatch(/E-RUT/i);
   });

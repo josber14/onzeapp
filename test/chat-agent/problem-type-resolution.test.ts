@@ -42,8 +42,14 @@ describe("chat-agent: resolución de 'limite de banco' vs 'problema técnico'", 
     client.pushClientMessage("el banco solo me permite 200000");
     await processOrder(TENANT_ID, "binance", client, order, [], "ONZE");
 
+    // dic 2026: la redacción de esta oferta ahora varía a propósito (pedido
+    // explícito del usuario, mismo sentido con palabras distintas -- ver
+    // pick() en offerSplitPayment) así que no se fija una frase exacta,
+    // solo que de verdad se ofrecieron 2+ cuentas con sus montos.
     const sent = client.getSentMessages().join("\n");
-    expect(sent).toMatch(/dividir el pago/i);
+    expect(sent).toMatch(/divid/i);
+    expect(sent).toMatch(/--- Cuenta 1 ---/);
+    expect(sent).toMatch(/--- Cuenta 2 ---/);
 
     const cs = fakePrisma.__getChatStateByOrder(TENANT_ID, "binance", order.orderNumber);
     expect(cs.splitPaymentDeclared).toBe(true);

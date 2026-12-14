@@ -445,14 +445,29 @@ async function processOrderLocked(
         }).catch(() => {});
       }
     }
-  } else if (!cs.realName && exchange === "bybit" && (isPaid || isCompleted) && order.buyerRealName && order.counterparty) {
-    // Bybit no manda un mensaje de sistema tipo "seller_payed" -- pero ya
-    // trae el nombre real del comprador directo en los datos de la orden
-    // (buyerRealName), así que no hace falta parsear ningún chat. Se
-    // captura acá recién que el pago está confirmado (isPaid/isCompleted),
-    // el mismo criterio que Binance, para que orderCount siga contando
-    // compras REALES y no órdenes abiertas que nunca se pagaron.
-    const realName = String(order.buyerRealName).trim();
+  } else if (!cs.realName && exchange === "bybit" && (isPaid || isCompleted) && order.counterparty) {
+    // Bug real confirmado en vivo (dic 2026, vía consulta directa a Neon: 0
+    // registros de P2PBuyerIdentity para bybit en producción contra 7.863 de
+    // binance): esto antes confiaba en order.buyerRealName, que viene del
+    // LISTADO de órdenes que usa el sondeo automático
+    // (/v5/p2p/order/simplifyList, ver getOrders en bybit-adapter.ts) -- ese
+    // endpoint nunca trae ese campo poblado, así que esta condición jamás se
+    // cumplía y Bybit jamás guardaba la identidad de ningún comprador (por
+    // lo que tampoco podía reconocer a nadie en una 2da compra). El nombre
+    // real SÍ existe, pero solo en el endpoint de DETALLE
+    // (/v5/p2p/order/info, getOrderDetail) -- el mismo que ya usa con éxito
+    // confirmado app/api/p2p/bot/chat/buyer-name/route.ts. Se pide ese
+    // detalle acá, una sola vez por orden (el gate !cs.realName de arriba
+    // evita repetirlo), recién que el pago está confirmado
+    // (isPaid/isCompleted), mismo criterio que ya usaba esta rama.
+    let realNameRaw: string | null = null;
+    try {
+      const detail = await client.getOrderDetail(order.orderNumber);
+      realNameRaw = detail?.result?.buyerRealName || null;
+    } catch (e: any) {
+      await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerRealName real (${e.message})`);
+    }
+    const realName = realNameRaw ? String(realNameRaw).trim() : "";
     const nickNameKey = String(order.counterparty).trim();
     if (realName && nickNameKey) {
       const firstName = (await resolveFirstName(realName)) || firstNameFrom(realName);
@@ -1053,9 +1068,9 @@ async function handleClientResponse(
           const named = pending ? matchBank(pending, allAccounts) : null;
           if (pending && matchWantsMultipleAccounts(pending)) {
             await markSplitPaymentDeclared(cs);
-            const msg = erutNote + "\n\nEstas son nuestras cuentas disponibles:\n\n" +
+            const msg = erutNote + "\n\n" + accountsIntroLine() + "\n\n" +
               accounts.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
-              "\n\nCuando realices cada pago:\n- Marca \"Pagado\" en la orden\n- Envía los comprobantes aquí en el chat";
+              "\n\n" + multiPaymentInstructions();
             await sendThenTransition(client, exchange, order.orderNumber, cs, msg, "account_sent", { isCompany: true, erutRequested: true, erutReceived: alreadySentErut, chosenBank: accounts.map((a: any) => a.bank).join(", "), chosenAccountIds: accounts.map((a: any) => a.id), retryCount: 0, pendingFirstMsg: null });
           } else if (named) {
             const sent = await sendAccountWithErutNote(tenantId, exchange, client, order, { ...cs, isCompany: true, erutReceived: alreadySentErut }, named);
@@ -1093,9 +1108,9 @@ async function handleClientResponse(
           const named = pending ? matchBank(pending, allAccounts) : null;
           if (pending && matchWantsMultipleAccounts(pending)) {
             await markSplitPaymentDeclared(cs);
-            const msg = "Estas son nuestras cuentas disponibles:\n\n" +
+            const msg = accountsIntroLine() + "\n\n" +
               accounts.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
-              "\n\nCuando realices cada pago:\n- Marca \"Pagado\" en la orden\n- Envía los comprobantes aquí en el chat";
+              "\n\n" + multiPaymentInstructions();
             await sendThenTransition(client, exchange, order.orderNumber, cs, msg, "account_sent", { chosenBank: accounts.map((a: any) => a.bank).join(", "), chosenAccountIds: accounts.map((a: any) => a.id), retryCount: 0, pendingFirstMsg: null });
           } else if (named) {
             const sent = await sendAccountWithErutNote(tenantId, exchange, client, order, { ...cs, isCompany: false }, named);
@@ -1352,7 +1367,7 @@ async function handleClientResponse(
         const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para emitir la factura.\n\n" : "";
         const msg = erutNote + "Sin problema, aquí tienes las cuentas:\n\n" +
           namedBanks.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
-          "\n\nCuando realices cada pago:\n- Marca \"Pagado\" en la orden\n- Envía los comprobantes aquí en el chat";
+          "\n\n" + multiPaymentInstructions();
         await sendThenTransition(client, exchange, order.orderNumber, cs, msg, "account_sent", { chosenBank: namedBanks.map((a: any) => a.bank).join(", "), chosenAccountIds: namedBanks.map((a: any) => a.id), retryCount: 0 });
       } else if (chosen) {
         const sent = await sendAccountWithErutNote(tenantId, exchange, client, order, cs, chosen);
@@ -1360,9 +1375,9 @@ async function handleClientResponse(
       } else if (wantsAll) {
         await markSplitPaymentDeclared(cs);
         const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para emitir la factura.\n\n" : "";
-        const msg = erutNote + "Estas son nuestras cuentas disponibles:\n\n" +
+        const msg = erutNote + accountsIntroLine() + "\n\n" +
           accounts.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
-          "\n\nCuando realices cada pago:\n- Marca \"Pagado\" en la orden\n- Envía los comprobantes aquí en el chat";
+          "\n\n" + multiPaymentInstructions();
         await sendThenTransition(client, exchange, order.orderNumber, cs, msg, "account_sent", { chosenBank: accounts.map((a: any) => a.bank).join(", "), chosenAccountIds: accounts.map((a: any) => a.id), retryCount: 0 });
       } else if (resolvedProblem === "limit") {
         // Pregunta por límite (ej. "no me permite hacer la transferencia",
@@ -1629,7 +1644,7 @@ async function handleClientResponse(
         const alreadySentThisAccount = chosen && Array.isArray(cs.chosenAccountIds) && cs.chosenAccountIds.length === 1 && cs.chosenAccountIds[0] === chosen.id;
         if (alreadySentThisAccount) {
           await sendAndTrack(client, exchange, order.orderNumber, cs,
-            "Sí, esos son los datos que ya te envié arriba. Cualquier duda, avísame."
+            "Sí, esos son los datos que ya te envié arriba. " + anyQuestionsLine()
           );
         } else if (chosen) {
           const sent = await sendAccountWithErutNote(tenantId, exchange, client, order, cs, chosen);
@@ -2046,7 +2061,7 @@ async function offerAlternateAccount(
     await sendThenTransition(client, exchange, order.orderNumber, cs,
       "Claro, aquí tienes otra cuenta:\n\n" +
       formatSingleAccount(next) +
-      "\n\nCualquier duda, avísame.",
+      "\n\n" + anyQuestionsLine(),
       "account_sent", {
         chosenAccountIds: [...alreadySentIds, next.id],
         chosenBank: next.bank,
@@ -2057,7 +2072,7 @@ async function offerAlternateAccount(
   }
 
   await sendAndTrack(client, exchange, order.orderNumber, cs,
-    "Esas son todas las cuentas que tenemos disponibles por ahora. Cualquier duda, avísame."
+    "Esas son todas las cuentas que tenemos disponibles por ahora. " + anyQuestionsLine()
   );
   return false;
 }
@@ -2187,7 +2202,7 @@ async function sendAccountWithErutNote(
   // órdenes reales el mismo día.
   if (!opts.skipIntro) {
     const intro = await sendAndTrack(client, exchange, order.orderNumber, cs,
-      "Te envío la cuenta para que copies y pegues en tu banco."
+      sendAccountIntroLine()
     );
     if (!intro) return false;
   }
@@ -2516,6 +2531,44 @@ function underpaymentCheck(cs: any, order: any): string | null {
 
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// Pedido explícito del usuario (dic 2026): que las respuestas del bot no
+// suenen siempre exactamente iguales -- mismo sentido, palabras distintas.
+// Mismo patrón que ya usaban buildInitialGreeting/paymentAckMessage (pick
+// sobre un pool fijo), extendido acá a los mensajes más repetidos del flujo
+// -- los que se mandan en CASI toda orden, así que son los que más se notan
+// si siempre dicen lo mismo a un comprador que compra seguido.
+function accountsIntroLine(): string {
+  return pick([
+    "Estas son nuestras cuentas disponibles:",
+    "Estas son las cuentas que tenemos disponibles:",
+    "Te paso nuestras cuentas disponibles:",
+  ]);
+}
+
+function sendAccountIntroLine(): string {
+  return pick([
+    "Te envío la cuenta para que copies y pegues en tu banco.",
+    "Acá te dejo la cuenta, cópiala y pégala directo en tu banco.",
+    "Te paso los datos de la cuenta para que los copies en tu banco.",
+  ]);
+}
+
+function anyQuestionsLine(): string {
+  return pick([
+    "Cualquier duda, avísame.",
+    "Cualquier cosa, me dices.",
+    "Ante cualquier duda, aquí estoy.",
+  ]);
+}
+
+function multiPaymentInstructions(): string {
+  return pick([
+    "Cuando realices cada pago:\n- Marca \"Pagado\" en la orden\n- Envía los comprobantes aquí en el chat",
+    "Cada vez que hagas un pago:\n- Marca \"Pagado\" en la orden\n- Manda el comprobante por acá",
+    "A medida que vayas pagando:\n- Marca \"Pagado\" en la orden\n- Comparte el comprobante en este chat",
+  ]);
 }
 
 // Pedido explícito del usuario (dic 2026): antes se priorizaba que la
@@ -3565,8 +3618,16 @@ async function offerSplitPayment(
   if (chunks.length > 0) {
     const isBankSwitch = !genuineSplit && chunks.length === 1;
     const msg = isBankSwitch
-      ? ["Entendido, probemos con otra cuenta para el monto completo:\n"]
-      : ["Sin problema, vamos a dividir el pago. Aquí tienes las cuentas:\n"];
+      ? [pick([
+          "Entendido, probemos con otra cuenta para el monto completo:\n",
+          "Sin problema, vamos con otra cuenta para el monto completo:\n",
+          "Dale, probemos con esta otra cuenta para el monto completo:\n",
+        ])]
+      : [pick([
+          "Sin problema, vamos a dividir el pago. Aquí tienes las cuentas:\n",
+          "No hay problema, dividimos el pago. Estas son las cuentas:\n",
+          "Perfecto, lo dividimos entonces. Aquí van las cuentas:\n",
+        ])];
     chunks.forEach((c: any, i: number) => {
       msg.push(isBankSwitch
         ? `${formatSingleAccount(c)}\nMonto: $${formatCLP(c.assignedAmount)}\n`
@@ -3576,7 +3637,11 @@ async function offerSplitPayment(
       msg.push("Importante: la transferencia debe salir de una cuenta a tu nombre (el titular de la orden).");
     } else {
       msg.push("Importante: ambas transferencias deben salir de cuentas a tu nombre (el titular de la orden) — no aceptamos que una parte la pague otra persona.");
-      msg.push("Ve realizando las transferencias y enviando los comprobantes de cada una. Quedo atento.");
+      msg.push(pick([
+        "Ve realizando las transferencias y enviando los comprobantes de cada una. Quedo atento.",
+        "Ve haciendo las transferencias y mandando el comprobante de cada una. Aquí estoy pendiente.",
+        "Ve transfiriendo y enviando cada comprobante por acá. Quedo al tanto.",
+      ]));
     }
     await sendThenTransition(client, exchange, order.orderNumber, cs, msg.join("\n"), "account_sent", {
       partialAmount: amount,
@@ -3640,12 +3705,21 @@ function buildInitialGreeting(isReturning: boolean, name?: string | null): strin
   ]);
 }
 
-function paymentAckMessage(name?: string | null): string {
-  const msg = pick([
-    "Recibimos tu aviso de pago ✅ Vamos a verificar la información.",
-    "Listo, vimos tu aviso de pago ✅ Ya estamos validando.",
-    "Perfecto, aviso de pago recibido ✅ Un momento mientras confirmamos.",
-  ]);
+// isReturning: mismo criterio que buildInitialGreeting/buildCompletionMessage
+// (dic 2026, pedido explícito del usuario) -- a un cliente frecuente se le
+// habla distinto, más relajado, en vez de la confirmación estándar.
+function paymentAckMessage(name?: string | null, isReturning = false): string {
+  const msg = isReturning
+    ? pick([
+        "Recibido, como siempre ✅ ya lo estamos validando.",
+        "Listo, llegó tu aviso de pago ✅ lo de siempre, dame un momento.",
+        "Perfecto, ya lo vi ✅ confirmando como cada vez.",
+      ])
+    : pick([
+        "Recibimos tu aviso de pago ✅ Vamos a verificar la información.",
+        "Listo, vimos tu aviso de pago ✅ Ya estamos validando.",
+        "Perfecto, aviso de pago recibido ✅ Un momento mientras confirmamos.",
+      ]);
   return name ? `${name}, ${msg}` : msg;
 }
 
@@ -3659,7 +3733,7 @@ function paymentAckMessage(name?: string | null): string {
 // como una persona escribiendo dos mensajes seguidos, no un bloque de texto.
 async function sendPaymentAckAndTransition(tenantId: number, client: any, exchange: string, orderNo: string, cs: any, order: any): Promise<void> {
   const underpayMsg = underpaymentCheck(cs, order);
-  const ackMsg = underpayMsg || paymentAckMessage(cs.firstName || firstNameFrom(cs.realName));
+  const ackMsg = underpayMsg || paymentAckMessage(cs.firstName || firstNameFrom(cs.realName), !!cs.isReturning);
   const sent = await sendThenTransition(client, exchange, orderNo, cs, ackMsg, "payment_made", { paidAt: new Date() });
   if (sent && !underpayMsg && cs.isCompany) {
     // Número de WT para factura -- pedido explícito del usuario (ago 2026):
