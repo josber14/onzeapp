@@ -4126,6 +4126,14 @@ async function runOkxCycle(
       return items;
     };
 
+    // Pista descartada en vivo (dic 2026): se probó leer el tope real desde
+    // `GET /api/v5/p2p/ad/config` (`orderLimits.max`), pensando que sería el
+    // límite dinámico que rechaza con 55723. Probado en vivo contra la
+    // cuenta real: devuelve 1.0E8 (100.000.000 CLP) -- un techo estructural
+    // genérico, nada que ver con el ~1.27M que realmente rechaza. Ese
+    // endpoint no sirve para este problema -- no usar `orderLimits` de acá
+    // para el clamp.
+
     for (const managedAd of managedAds) {
       const adId = managedAd.adId as string;
       const fiat = (managedAd.fiat || "CLP").toUpperCase();
@@ -4248,14 +4256,16 @@ async function runOkxCycle(
       const minOrderSize = Number(ourAd.minOrderSize) || 0;
       const roundedPrice = Number(targetPrice.toFixed(2));
       let roundedQty = Number(walletBalance.toFixed(2));
-      // Tope de valor total del anuncio ya descubierto antes para este
-      // anuncio (ver okxMaxOrderValueFiat más arriba) -- se aplica DE UNA,
-      // sin intentar primero con el saldo completo para que rebote de
-      // nuevo con el mismo error ya conocido.
-      const cachedMaxValue = okxMaxOrderValueFiat.get(adId);
+      // Tope aprendido de un rechazo real anterior (okxMaxOrderValueFiat) --
+      // se probó leer esto de `GET /api/v5/p2p/ad/config` en vez de
+      // adivinarlo de un rechazo, pero esa consulta devuelve un techo
+      // estructural genérico (100.000.000 CLP, ver comentario más arriba),
+      // nada que ver con el tope real que rechaza -- no hay atajo, solo
+      // aprender del propio rechazo cuando pasa.
+      const cachedMaxValue = okxMaxOrderValueFiat.get(adId) || null;
       if (cachedMaxValue && roundedPrice * roundedQty > cachedMaxValue) {
-        roundedQty = Math.floor((cachedMaxValue / roundedPrice) * 100) / 100;
-        await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat} ya conocido`);
+        roundedQty = Math.floor((cachedMaxValue * 0.999 / roundedPrice) * 100) / 100;
+        await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat}`);
       }
       if (roundedPrice * roundedQty < minOrderSize) {
         await log( "info", "okx", `Ad ${adId}: saldo insuficiente para el mínimo (${roundedQty} USDT × ${roundedPrice} < ${minOrderSize} ${fiat} mín.) -- se salta hasta que haya más saldo`);
@@ -4276,7 +4286,20 @@ async function runOkxCycle(
       const doOkxUpdate = async (qtyToSend: number) => {
         const updateFields: any = { adId };
         if (priceChanged) updateFields.unitPrice = roundedPrice.toFixed(2);
-        if (qtyChanged || qtyToSend !== roundedQty) updateFields.cryptoAmount = qtyToSend.toFixed(2);
+        // Bug real confirmado en vivo (dic 2026): antes solo se mandaba
+        // `cryptoAmount` cuando NUESTRO propio umbral decía "cambió" -- en un
+        // ciclo donde solo cambiaba el precio, `cryptoAmount` quedaba SIN
+        // mandar, y por la regla de OKX ("campo no enviado = se queda con el
+        // valor viejo") el anuncio recreado heredaba la cantidad VIEJA tal
+        // cual. Si esa cantidad vieja × el precio NUEVO (más alto) supera el
+        // tope real de la cuenta, el update se rechaza con 55723 aunque la
+        // cantidad en sí no haya cambiado -- confirmado viendo que el precio
+        // se quedó pegado en ciclos donde el log no mostraba ningún cambio
+        // de cantidad. Ahora SIEMPRE se manda `cryptoAmount` explícito (ya
+        // clampeado arriba contra el tope conocido) en cada update, haya
+        // cambiado o no -- así el precio nunca multiplica contra una
+        // cantidad fuera de nuestro control.
+        updateFields.cryptoAmount = qtyToSend.toFixed(2);
         const res = await client.updateAd(updateFields);
         const newAdId = String(res?.data?.[0]?.newAdId || res?.data?.[0]?.oldAdId || adId);
 

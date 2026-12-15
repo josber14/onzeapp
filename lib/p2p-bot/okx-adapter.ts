@@ -78,6 +78,16 @@ export class OkxP2PClient {
     return row ? Number(row.availableAmount) || 0 : 0;
   }
 
+  // GET /api/v5/p2p/ad/config -- valores REALES válidos para esta cuenta
+  // (orderLimits.min/max, entre otros), según lo que OKX permite ahora mismo
+  // para este side+cryptoCurrency+fiatCurrency. A diferencia de leer el
+  // límite del mensaje de un rechazo (código 55723), esto consulta el
+  // número vigente directamente, sin tener que fallar primero para saberlo.
+  async getAdConfig(side: "buy" | "sell", cryptoCurrency: string, fiatCurrency: string) {
+    const qs = new URLSearchParams({ side, cryptoCurrency, fiatCurrency }).toString();
+    return this.request("GET", `/api/v5/p2p/ad/config?${qs}`);
+  }
+
   // GET /api/v5/p2p/order/list
   async getOrders(opts: { page?: number; limit?: number; side?: "buy" | "sell" | "all" } = {}) {
     const qs = new URLSearchParams({
