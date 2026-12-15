@@ -3431,7 +3431,7 @@ function addP2PBotStyles(){
   // (side: 'venta' o 'compra'). Se repite igual en los dos cuadros, cada
   // uno con su propio estado.
   function botDjLimitsBlock(realId, side, currentLimit){
-    var presetLimits = [200000, 300000, 500000, 1000000];
+    var presetLimits = side === 'compra' ? [50000, 100000, 200000, 300000] : [200000, 300000, 500000, 1000000];
     var chipsHtml = presetLimits.map(function(v){
       var active = currentLimit === v;
       return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
