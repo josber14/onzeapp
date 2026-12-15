@@ -71,6 +71,17 @@
 
 function addP2PBotStyles(){
   if(document.getElementById("onze-bot-styles")) return;
+  // Fuente para los números del monitor "En vivo" en modo display de DJ
+  // (dic 2026, pedido explícito del usuario) -- carácter digital/LED, igual
+  // de reversible que el resto (si se descarta el piloto, basta con quitar
+  // este <link> y las reglas .dj-*).
+  if(!document.getElementById("onze-dj-font")){
+    const fontLink = document.createElement("link");
+    fontLink.id = "onze-dj-font";
+    fontLink.rel = "stylesheet";
+    fontLink.href = "https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;900&display=swap";
+    document.head.appendChild(fontLink);
+  }
   const style = document.createElement("style");
   style.id = "onze-bot-styles";
   style.textContent = `
@@ -688,6 +699,48 @@ function addP2PBotStyles(){
       .bot-cred-fields{grid-template-columns:1fr!important;}
       #botFilterDateCustom{grid-template-columns:1fr!important;}
     }
+
+    /* ===== Monitor "En vivo" -- display de DJ (dic 2026, pedido explícito
+       del usuario: "quiero que esa pantalla sea tipo una pantalla de
+       display de DJ", probando primero acá antes de decidir si se extiende
+       al resto del panel) ===== */
+    .dj-display{
+      position:relative;
+      background:#05070a;
+      border-radius:14px;
+      padding:3px;
+      border:1px solid #232a3a;
+      box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 10px 22px -14px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.02);
+    }
+    .dj-screen{
+      position:relative;
+      overflow:hidden;
+      background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;
+      border-radius:11px;
+      padding:12px 12px 10px;
+    }
+    .dj-screen::before{
+      content:"";
+      position:absolute;inset:0;
+      pointer-events:none;
+      background:repeating-linear-gradient(0deg, rgba(125,211,252,.03) 0px, rgba(125,211,252,.03) 1px, transparent 1px, transparent 3px);
+    }
+    .dj-screen-head{display:flex;align-items:center;gap:7px;margin-bottom:10px;position:relative;}
+    .dj-live-dot{width:7px;height:7px;border-radius:50%;background:#ff4d6a;box-shadow:0 0 6px 1px rgba(255,77,106,.9);animation:dj-pulse 1.4s ease-in-out infinite;flex:0 0 auto;}
+    @keyframes dj-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.35;transform:scale(.7);}}
+    .dj-screen-label{font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#ff8fa3;}
+    .dj-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;position:relative;}
+    @media (max-width:420px){ .dj-grid{grid-template-columns:1fr;} }
+    .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
+    .dj-cell-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-cell-value{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
+    .dj-cell-sub{font-size:10px;color:#5b6b85;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-cell-venta .dj-cell-value{color:#2dd4ff;text-shadow:0 0 10px rgba(45,212,255,.45);}
+    .dj-cell-competitor .dj-cell-value{color:#ffb627;text-shadow:0 0 10px rgba(255,182,39,.4);}
+    .dj-cell-margin.dj-pos .dj-cell-value{color:#39ff8f;text-shadow:0 0 12px rgba(57,255,143,.5);}
+    .dj-cell-margin.dj-neg .dj-cell-value{color:#ff4d6a;text-shadow:0 0 12px rgba(255,77,106,.45);}
+    .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
+    .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
   `;
   document.head.appendChild(style);
 }
@@ -3243,23 +3296,38 @@ function addP2PBotStyles(){
     var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : (applied.ventaPrice != null ? Number(applied.ventaPrice) : null);
     var compraRef = Number(applied.compraPrice);
     var margin = (ventaLive != null && !isNaN(ventaLive) && compraRef) ? (ventaLive - compraRef) / compraRef * 100 : null;
-    var color = margin == null ? '#64748b' : (margin >= 0 ? '#34d399' : '#f87171');
     var targetNick = liveAd && liveAd.lastTargetNick ? String(liveAd.lastTargetNick) : null;
     var targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
-    var targetLine = targetPrice != null
-      ? ('<div>Compitiendo contra (venta): <b>' + (targetNick ? escHtml(targetNick) + ' · ' : '') + targetPrice.toFixed(dec) + ' ' + applied.fiat + '</b></div>')
-      : '';
+
+    // dic 2026, pedido explícito del usuario: "quiero que esa pantalla sea
+    // tipo una pantalla de display de DJ... con la información que tiene
+    // ahorita pero con el diseño así" -- misma info de siempre (venta en
+    // vivo, competidor de venta que se sigue, piso de compra, margen), solo
+    // cambia cómo se ve (clases .dj-* definidas en addP2PBotStyles). Piloto
+    // de diseño: si queda bien, se extiende al resto del panel después.
+    var ventaCell = '<div class="dj-cell dj-cell-venta"><div class="dj-cell-label">Venta actual</div><div class="dj-cell-value">' +
+      (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
+
+    var competitorCell = '<div class="dj-cell dj-cell-competitor"><div class="dj-cell-label">Compitiendo (venta)</div>' +
+      (targetPrice != null
+        ? ('<div class="dj-cell-value">' + targetPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + (targetNick ? escHtml(targetNick) : applied.fiat) + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    var floorCell = '<div class="dj-cell dj-cell-floor"><div class="dj-cell-label">Compra (tu piso)</div><div class="dj-cell-value">' +
+      compraRef.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
+
+    var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
+    var marginCell = '<div class="dj-cell dj-cell-margin ' + marginClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
+      (margin != null ? margin.toFixed(3) + '%' : '—') + '</div><div class="dj-cell-sub">vs. piso de compra</div></div>';
 
     el.style.display = '';
     el.innerHTML =
-      '<div style="padding:8px 10px;border-radius:10px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;">' +
-        '<div style="font-weight:700;color:#60a5fa;margin-bottom:4px;">📡 En vivo</div>' +
-        '<div>Precio de venta actual: <b>' + (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + ' ' + applied.fiat + '</b></div>' +
-        targetLine +
-        '<div>Precio de compra (tu piso -- hasta ahí te podés bajar): <b>' + compraRef.toFixed(dec) + ' ' + applied.fiat + '</b></div>' +
-        '<div>Margen actual: <b style="color:' + color + ';">' + (margin != null ? margin.toFixed(3) + '%' : '—') + '</b></div>' +
-      '</div>' +
-      '<button type="button" class="btn small ghost" style="margin-top:6px;" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
+      '<div class="dj-display"><div class="dj-screen">' +
+        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span></div>' +
+        '<div class="dj-grid">' + ventaCell + competitorCell + floorCell + marginCell + '</div>' +
+      '</div></div>' +
+      '<button type="button" class="dj-btn" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
   };
 
   // Apaga el monitor (se borra el estado guardado, la tarjeta deja de
