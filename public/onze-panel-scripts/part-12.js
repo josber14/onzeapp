@@ -166,19 +166,22 @@
         byExchange[ex].push(o);
       }
 
+      // El servidor (este endpoint) es la fuente autoritativa de CUÁLES
+      // ventas manuales existen -- si una se borró del servidor (ej. por un
+      // script de limpieza de duplicados, o desde otro dispositivo) pero acá
+      // solo se agregaban las nuevas sin nunca sacar las que ya no están, el
+      // "fantasma" quedaba en localStorage para siempre. Ahora se reemplaza
+      // por completo la porción MANUAL del caché local (identificada por el
+      // prefijo "manual_" del orderNumber, igual que en todo el resto del
+      // panel) con lo que diga el servidor, y se deja intacta la porción de
+      // órdenes REALES (Binance/Bybit/OKX ya sincronizadas aparte).
       function mergeInto(loadFn, saveFn, serverOrders){
-        if(!serverOrders.length) return false;
         const existing = loadFn();
-        const seen = new Set(existing.map(o => o.orderNumber));
-        let changed = false;
-        for(const o of serverOrders){
-          if(!seen.has(o.orderNumber)){
-            existing.push(o);
-            seen.add(o.orderNumber);
-            changed = true;
-          }
-        }
-        if(changed) saveFn(existing);
+        const nonManual = existing.filter(o => !String(o.orderNumber || '').startsWith('manual_'));
+        const changed = nonManual.length !== existing.length
+          || serverOrders.length !== (existing.length - nonManual.length)
+          || serverOrders.some(o => !existing.some(e => e.orderNumber === o.orderNumber));
+        if(changed) saveFn([...nonManual, ...serverOrders]);
         return changed;
       }
 
