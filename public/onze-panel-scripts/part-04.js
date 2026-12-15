@@ -793,6 +793,24 @@ function addP2PBotStyles(){
     .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-top5-cap{font-size:9px;color:#64748b;flex:0 0 auto;white-space:nowrap;}
     .dj-top5-price{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
+    /* "Apagado por margen estipulado" (dic 2026, pedido explícito del
+       usuario) -- fila para configurar el % y, si ya se disparó, alerta
+       roja con el botón "Reactivar anuncio". */
+    .dj-guard-row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:10px;color:#8c9bb5;}
+    .dj-guard-row label{white-space:nowrap;}
+    /* width/flex con !important a propósito: hay un reset de ancho (100%)
+       en una hoja de estilos de otro origen (ej. chunk de Next con
+       "crossorigin") cuyo cssRules tira SecurityError -- no se puede leer
+       su selector exacto desde JS para igualar/superar su especificidad a
+       mano (ya se intentó con 2 clases, ".dj-limits-input" más arriba, y
+       no alcanzó acá). !important es la única forma confiable de ganarle
+       a una regla que ni siquiera se puede inspeccionar. */
+    .dj-guard-row .dj-guard-input{width:60px !important;flex:0 0 auto !important;background:rgba(0,0,0,.3);border:1px solid rgba(148,163,184,.18);border-radius:6px;color:#f1f5f9;font-size:11px;padding:4px 6px;font-family:inherit;box-sizing:border-box;}
+    .dj-guard-alert{display:flex;flex-direction:column;gap:6px;background:rgba(255,77,106,.08);border:1px solid rgba(255,77,106,.4);border-radius:8px;padding:10px;margin:-2px 0 10px;}
+    .dj-guard-alert-text{font-size:11px;color:#ff8fa3;line-height:1.4;}
+    .dj-guard-alert-text b{color:#ff4d6a;}
+    .dj-guard-reactivate-btn{align-self:flex-start;background:rgba(255,77,106,.12);border:1px solid #ff4d6a;color:#ff8fa3;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:6px 12px;border-radius:6px;cursor:pointer;font-family:inherit;}
+    .dj-guard-reactivate-btn:hover{background:rgba(255,77,106,.22);}
   `;
   document.head.appendChild(style);
 }
@@ -3331,6 +3349,12 @@ function addP2PBotStyles(){
   window.__liveMonitorTop5 = window.__liveMonitorTop5 || {};
   window.__liveMonitorTop5Timer = window.__liveMonitorTop5Timer || {};
   window.__liveMonitorLimitsOpen = window.__liveMonitorLimitsOpen || {};
+  // "Apagado por margen estipulado" (dic 2026) -- cache local SOLO para que
+  // el % que el usuario acaba de guardar/reactivar se vea al instante en
+  // pantalla, sin esperar a los ~12s del próximo refresh real del anuncio
+  // (botRefreshAdPrices, el único que trae marginGuardPct/Triggered desde el
+  // servidor). Se pisa solo cuando llega un dato más fresco de ahí.
+  window.__liveMonitorGuard = window.__liveMonitorGuard || {};
 
   // applied.selectedLimit es el nombre viejo (un solo límite compartido,
   // versión anterior de este mismo día) -- se usa como default de AMBOS
@@ -3396,12 +3420,72 @@ function addP2PBotStyles(){
     delete window.__liveMonitorTop5[realId];
     window.botRenderExploreLiveMonitor(realId);
     botFetchLiveMonitorTop5(realId);
+    // Si ya hay un % estipulado activo, el límite que vigila el guard en el
+    // servidor tiene que seguir siendo EXACTAMENTE el límite de Compra que
+    // se ve en esta pantalla (pedido explícito del usuario) -- si cambia acá,
+    // se re-guarda junto al mismo % para que no queden desincronizados.
+    if(side === 'compra' && window.__liveMonitorGuard[realId] && window.__liveMonitorGuard[realId].pct != null){
+      window.botSetMarginGuardPct(realId, window.__liveMonitorGuard[realId].pct);
+    }
   };
 
   window.botToggleLiveMonitorLimits = function(realId, side){
     var key = realId + '_' + side;
     window.__liveMonitorLimitsOpen[key] = !window.__liveMonitorLimitsOpen[key];
     window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // Guarda el % estipulado del "Apagado por margen estipulado" junto con el
+  // límite de Compra ya elegido en esta pantalla (pedido explícito del
+  // usuario, dic 2026: "se va a elegir el límite... de ahí nacen los
+  // valores" -- el guard NO tiene un límite propio, siempre usa el mismo que
+  // ya está eligiendo para Compra). value vacío/0 desactiva el guard.
+  window.botSetMarginGuardPct = function(realId, value){
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied) return;
+    var pct = value === '' || value == null ? null : Number(String(value).replace(',', '.'));
+    if(pct != null && (isNaN(pct) || pct <= 0)) pct = null;
+    var compraLimit = botLiveMonitorCompraLimit(applied);
+    var container = document.querySelector('[data-ad-real-id="' + realId + '"]');
+    var adId = container ? container.getAttribute('data-ad-adid') : '';
+    window.__liveMonitorGuard[realId] = { pct: pct, limit: pct != null ? compraLimit : null, triggered: false };
+    fetch("/api/p2p/bot/ads", {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exchange: "binance", id: realId, adId: adId, label: window.botActiveLabel || "ONZE",
+        marginGuardPct: pct,
+        marginGuardLimit: pct != null ? compraLimit : null,
+      }),
+    }).catch(function(e){ console.warn("[P2P Bot] error guardando margen estipulado:", e); });
+    window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // "Reactivar anuncio" tras el apagado por margen estipulado -- un solo
+  // botón que vuelve a mostrar el anuncio real en Binance Y limpia el flag,
+  // para que el motor pueda volver a vigilar desde cero (ver marginGuardReset
+  // en app/api/p2p/bot/ads/route.ts).
+  window.botReactivateMarginGuardAd = async function(realId, btnEl){
+    var container = document.querySelector('[data-ad-real-id="' + realId + '"]');
+    var adId = container ? container.getAttribute('data-ad-adid') : '';
+    if(!adId) return;
+    if(btnEl){ btnEl.disabled = true; btnEl.textContent = 'Reactivando…'; }
+    try{
+      var res = await fetch("/api/p2p/bot/ads", {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exchange: "binance", adId: adId, label: window.botActiveLabel || "ONZE", marginGuardReset: true }),
+      });
+      var data = await res.json();
+      if(!data.ok){ alert("No se pudo reactivar el anuncio: " + (data.error || "error desconocido")); return; }
+      window.__liveMonitorGuard[realId] = { pct: window.__liveMonitorGuard[realId] ? window.__liveMonitorGuard[realId].pct : null, limit: window.__liveMonitorGuard[realId] ? window.__liveMonitorGuard[realId].limit : null, triggered: false };
+      if(typeof window.botRefreshAdPrices === 'function') window.botRefreshAdPrices();
+      window.botRenderExploreLiveMonitor(realId);
+    }catch(e){
+      alert("No se pudo reactivar el anuncio: " + e.message);
+    }finally{
+      if(btnEl){ btnEl.disabled = false; btnEl.textContent = '✅ Reactivar anuncio'; }
+    }
   };
 
   function botDjTop5Rows(candidates, dec, color){
@@ -3489,6 +3573,26 @@ function addP2PBotStyles(){
     var top5Data = (ventaLimit || compraLimit) ? window.__liveMonitorTop5[realId] : null;
     if(ventaLimit || compraLimit) botEnsureLiveMonitorTop5Timer(realId);
 
+    // "Apagado por margen estipulado" (dic 2026) -- cuando llega el anuncio
+    // fresco (liveAd, cada ~12s vía botRefreshAdPrices) el servidor manda la
+    // verdad y se usa para refrescar el cache local; si no llegó todavía
+    // (ej. justo después de guardar el %), se usa lo último guardado en el
+    // cache para que no "parpadee" a vacío mientras tanto.
+    var guardCached = window.__liveMonitorGuard[realId];
+    var guardPct, guardTriggered, guardTriggeredPrice, guardTriggeredNick;
+    if(liveAd){
+      guardPct = liveAd.marginGuardPct != null ? Number(liveAd.marginGuardPct) : null;
+      guardTriggered = !!liveAd.marginGuardTriggered;
+      guardTriggeredPrice = liveAd.marginGuardTriggeredPrice != null ? Number(liveAd.marginGuardTriggeredPrice) : null;
+      guardTriggeredNick = liveAd.marginGuardTriggeredNick || null;
+      window.__liveMonitorGuard[realId] = { pct: guardPct, limit: liveAd.marginGuardLimit != null ? Number(liveAd.marginGuardLimit) : null, triggered: guardTriggered };
+    } else {
+      guardPct = guardCached ? guardCached.pct : null;
+      guardTriggered = guardCached ? !!guardCached.triggered : false;
+      guardTriggeredPrice = null;
+      guardTriggeredNick = null;
+    }
+
     var targetNick, targetPrice;
     if(top5Data && top5Data.venta && top5Data.venta[0]){
       targetNick = top5Data.venta[0].nickName || null;
@@ -3558,17 +3662,36 @@ function addP2PBotStyles(){
         (ventaLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
       '</div>';
 
+    // Fila para configurar el guard, anclada al límite de Compra YA elegido
+    // arriba en este mismo cuadro -- pedido explícito del usuario: el guard
+    // no tiene límite propio, siempre vigila al mismo que se ve acá.
+    var guardRow = '<div class="dj-guard-row">' +
+      '<label for="marginGuard_' + realId + '">⚠️ Apagar venta si margen baja de</label>' +
+      '<input id="marginGuard_' + realId + '" class="dj-guard-input" type="text" inputmode="decimal" value="' + (guardPct != null ? guardPct : '') + '" placeholder="0.3" onchange="window.botSetMarginGuardPct(\'' + realId + '\', this.value)">' +
+      '<span>% ' + (compraLimit ? ('al límite ' + Number(compraLimit).toLocaleString('es-CL')) : '(elegí un límite de Compra arriba)') + '</span>' +
+      '</div>';
+
     var compraBox =
       '<div class="dj-box dj-box-compra">' +
         '<div class="dj-box-label">🔴 Compra</div>' +
         botDjLimitsBlock(realId, 'compra', compraLimit) +
         '<div class="dj-grid-3">' + compraPisoCell + compraCompetitorCell + compraCeilingCell + '</div>' +
         (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' : '') +
+        guardRow +
       '</div>';
 
     var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
     var marginBadge = '<div class="dj-margin-badge ' + marginClass + '"><span class="dj-margin-badge-label">Margen</span><span class="dj-margin-badge-value">' +
       (margin != null ? margin.toFixed(3) + '%' : '—') + '</span></div>';
+
+    var guardAlert = guardTriggered ? (
+      '<div class="dj-guard-alert">' +
+        '<div class="dj-guard-alert-text">⚠️ <b>Anuncio apagado</b>: un comprador' + (guardTriggeredNick ? ' (' + escHtml(guardTriggeredNick) + ')' : '') +
+          ' superó tu margen de ganancia estipulado' + (guardPct != null ? ' (' + guardPct + '%)' : '') +
+          (guardTriggeredPrice != null ? (' -- precio de compra ' + guardTriggeredPrice.toFixed(dec)) : '') + '.</div>' +
+        '<button type="button" class="dj-guard-reactivate-btn" onclick="window.botReactivateMarginGuardAd(\'' + realId + '\', this)">✅ Reactivar anuncio</button>' +
+      '</div>'
+    ) : '';
 
     el.style.display = '';
     el.innerHTML =
@@ -3576,6 +3699,7 @@ function addP2PBotStyles(){
         '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
           '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
         '</div>' +
+        guardAlert +
         '<div class="dj-screen-sub">' + marginBadge + '</div>' +
         ventaBox +
         compraBox +

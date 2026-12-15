@@ -1751,6 +1751,23 @@ model P2PBotAd {
   lastTargetNick          String?
   lastTargetPrice         Decimal?  @db.Decimal(18, 8)
   lastSafeFloor           Decimal?  @db.Decimal(18, 8)
+  // "Apagado por margen estipulado" (dic 2026, pedido explícito del
+  // usuario) -- configurado desde el monitor en vivo del panel, NO desde la
+  // Configuración técnica del anuncio: si el precio del comerciante de
+  // Compra al límite marginGuardLimit deja un margen (vs. el precio de
+  // Venta actual) por debajo de marginGuardPct, el motor oculta el anuncio
+  // en Binance (mismo mecanismo ya usado para otros frenos automáticos:
+  // client.updateAd({ visible: 0 })) y marca marginGuardTriggered=true.
+  // Ambos null = el guard está desactivado para este anuncio. Una vez
+  // disparado, el motor NO lo vuelve a mostrar solo -- queda apagado hasta
+  // que el usuario presiona "Reactivar anuncio" en el panel (que limpia
+  // marginGuardTriggered y vuelve a pedir visible:1).
+  marginGuardPct              Decimal?  @db.Decimal(8, 4)
+  marginGuardLimit            Decimal?  @db.Decimal(18, 2)
+  marginGuardTriggered        Boolean   @default(false)
+  marginGuardTriggeredAt      DateTime?
+  marginGuardTriggeredPrice   Decimal?  @db.Decimal(18, 8)
+  marginGuardTriggeredNick    String?
   recreateLockUntil       DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @default(now())

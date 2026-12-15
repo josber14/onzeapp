@@ -1928,6 +1928,73 @@ async function runBinanceCycle(
 
       } // fin del bloque "top1" (adStrategy !== "spread")
 
+      // ── "Apagado por margen estipulado" (dic 2026, pedido explícito del
+      // usuario) ── Configurado desde el monitor en vivo del panel (NO
+      // desde la Configuración técnica del anuncio): si el precio del mejor
+      // comerciante de Compra al límite marginGuardLimit deja, contra el
+      // precio de Venta REAL actual (currentPrice, no el targetPrice que se
+      // está por fijar), un margen por debajo de marginGuardPct, el anuncio
+      // se oculta en Binance -- mismo mecanismo ya usado para otros frenos
+      // automáticos de este motor (client.updateAd({ visible: 0 }), ver
+      // duplicateLimitAdIds y el freno de rate-limit más abajo). Aplica
+      // sin importar la estrategia de precio (top1/top2/top3/spread/
+      // competidor) -- es una protección aparte, no reemplaza ninguna.
+      // Una vez disparado (marginGuardTriggered=true) NO se vuelve a
+      // chequear ni a re-disparar solo -- queda apagado hasta que el
+      // usuario presione "Reactivar anuncio" en el panel.
+      if (managedAd.marginGuardPct != null && managedAd.marginGuardLimit != null && !managedAd.marginGuardTriggered) {
+        try {
+          const guardPct = Number(managedAd.marginGuardPct);
+          const guardAmount = Number(managedAd.marginGuardLimit);
+          const guardIds = (ourSellAd?.payments || []).map((p: any) => String(p));
+          const guardNames = (ourSellAd?.paymentMethods || []).map((p: any) => String(p));
+          const guardPayMethods = [...new Set([...guardIds, ...guardNames])];
+          // tradeType="SELL" trae los anuncios de COMPRA reales de otros
+          // usuarios (mismo quirk documentado y usado en todo este archivo
+          // y en market-explore/route.ts) -- el precio relevante para
+          // competir como comprador es el MÁS ALTO de la lista filtrada,
+          // exactamente el mismo cálculo que ya ve el usuario como "Top 5
+          // Compra"/"Compitiendo (compra)" en el monitor en vivo.
+          const [guardPage1, guardPage2] = await Promise.all([
+            client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "SELL", rows: 20, page: 1, payTypes: [], transAmount: guardAmount }),
+            client.getOnlineAds({ asset: "USDT", fiat: adFiatForCapacity, tradeType: "SELL", rows: 20, page: 2, payTypes: [], transAmount: guardAmount }),
+          ]);
+          let guardCandidates = [...(guardPage1?.data ?? []), ...(guardPage2?.data ?? [])].map(normalizeBinanceAd);
+          if (guardPayMethods.length > 0) {
+            guardCandidates = guardCandidates.filter((c: any) => {
+              const cmpAll = [...(c.payments || []).map((p: any) => String(p)), ...(c.paymentMethods || []).map((p: any) => String(p))];
+              return cmpAll.some((p: string) => guardPayMethods.includes(p));
+            });
+          }
+          guardCandidates = guardCandidates.filter((c: any) => !c.userType || c.userType === "merchant");
+          guardCandidates.sort((a: any, b: any) => Number(b.price) - Number(a.price));
+          const guardTop = guardCandidates[0];
+          if (guardTop) {
+            const guardCompraPrice = Number(guardTop.price);
+            const guardMargin = guardCompraPrice > 0 ? ((currentPrice - guardCompraPrice) / guardCompraPrice) * 100 : null;
+            if (guardMargin != null && guardMargin < guardPct) {
+              await log("warn", "binance", `Ad ${adId}: margen estipulado (${guardPct}%) superado -- comprador ${guardTop.nickName || guardTop.id} a ${guardCompraPrice} (límite ${guardAmount}) deja margen ${guardMargin.toFixed(3)}% vs. venta actual ${currentPrice} -- apagando anuncio`);
+              try {
+                await client.updateAd({ adId: String(adId), visible: 0 });
+              } catch (e: any) {
+                await log("warn", "binance", `Ad ${adId}: no se pudo ocultar el anuncio tras disparar el margen estipulado: ${e.message}`);
+              }
+              await prisma.p2PBotAd.updateMany({
+                where: { id: managedAd.id },
+                data: {
+                  marginGuardTriggered: true,
+                  marginGuardTriggeredAt: new Date(),
+                  marginGuardTriggeredPrice: guardCompraPrice,
+                  marginGuardTriggeredNick: String(guardTop.nickName || guardTop.id || "").slice(0, 100),
+                },
+              }).catch(() => {});
+            }
+          }
+        } catch (e: any) {
+          await log("warn", "binance", `Ad ${adId}: error consultando margen estipulado: ${e.message}`);
+        }
+      }
+
       // ── Distancia mínima con nuestros otros anuncios del mismo lado ──
       // Binance exige ≥0.1% de diferencia entre anuncios propios en la misma
       // dirección (confirmado por soporte, jul 2026) — si no se respeta,

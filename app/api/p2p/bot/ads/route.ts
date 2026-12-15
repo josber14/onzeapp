@@ -139,6 +139,12 @@ export async function GET(req: NextRequest) {
               lastTargetNick: localAd?.lastTargetNick || null,
               lastTargetPrice: localAd?.lastTargetPrice != null ? Number(localAd.lastTargetPrice) : null,
               lastSafeFloor: localAd?.lastSafeFloor != null ? Number(localAd.lastSafeFloor) : null,
+              marginGuardPct: localAd?.marginGuardPct != null ? Number(localAd.marginGuardPct) : null,
+              marginGuardLimit: localAd?.marginGuardLimit != null ? Number(localAd.marginGuardLimit) : null,
+              marginGuardTriggered: localAd?.marginGuardTriggered || false,
+              marginGuardTriggeredAt: localAd?.marginGuardTriggeredAt || null,
+              marginGuardTriggeredPrice: localAd?.marginGuardTriggeredPrice != null ? Number(localAd.marginGuardTriggeredPrice) : null,
+              marginGuardTriggeredNick: localAd?.marginGuardTriggeredNick || null,
               createdAt: a.createDate || a.createdAt || new Date().toISOString(),
               fromBinance: true,
             };
@@ -442,6 +448,12 @@ export async function GET(req: NextRequest) {
       lastTargetNick: a.lastTargetNick || null,
       lastTargetPrice: a.lastTargetPrice != null ? Number(a.lastTargetPrice) : null,
       lastSafeFloor: a.lastSafeFloor != null ? Number(a.lastSafeFloor) : null,
+      marginGuardPct: a.marginGuardPct != null ? Number(a.marginGuardPct) : null,
+      marginGuardLimit: a.marginGuardLimit != null ? Number(a.marginGuardLimit) : null,
+      marginGuardTriggered: a.marginGuardTriggered || false,
+      marginGuardTriggeredAt: a.marginGuardTriggeredAt || null,
+      marginGuardTriggeredPrice: a.marginGuardTriggeredPrice != null ? Number(a.marginGuardTriggeredPrice) : null,
+      marginGuardTriggeredNick: a.marginGuardTriggeredNick || null,
       createdAt: a.createdAt.toISOString(),
       fromBybit: false,
     }))];
@@ -483,7 +495,7 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json();
     const label = body.label || req.nextUrl.searchParams.get("label") || "ONZE";
-    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botQtyManualTarget, botRelevoRole, botRelevoTickStep, adOnline, nickname } = body;
+    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botQtyManualTarget, botRelevoRole, botRelevoTickStep, adOnline, nickname, marginGuardPct, marginGuardLimit, marginGuardReset } = body;
 
     if (!exchange) {
       return Response.json({ ok: false, error: "exchange es requerido" }, { status: 400 });
@@ -513,6 +525,38 @@ export async function PUT(req: NextRequest) {
         return Response.json({ ok: false, error: `Binance API error: ${e.message}` }, { status: 500 });
       }
     }
+    // "Reactivar anuncio" tras el apagado por margen estipulado (dic 2026,
+    // pedido explícito del usuario) -- distinto del switch online/offline de
+    // arriba (ese cambia advStatus; esto deshace el ocultamiento que hizo el
+    // motor con visible:0, ver el bloque "margen estipulado" en
+    // runBinanceCycle/engine.ts). Un solo botón, una sola llamada: vuelve a
+    // mostrar el anuncio en Binance Y limpia el flag en Neon para que el
+    // motor pueda volver a vigilar el margen desde cero.
+    if (marginGuardReset === true && exchange === "binance") {
+      if (!adId) {
+        return Response.json({ ok: false, error: "adId es requerido para reactivar el anuncio" }, { status: 400 });
+      }
+      try {
+        const client = await getBinanceClient(session.tenantId, label);
+        if (!client) {
+          return Response.json({ ok: false, error: "Sin credenciales Binance" }, { status: 400 });
+        }
+        await client.updateAd({ adId: String(adId), visible: 1 });
+        await prisma.p2PBotAd.updateMany({
+          where: { tenantId: session.tenantId, exchange: "binance", adId: String(adId), label },
+          data: {
+            marginGuardTriggered: false,
+            marginGuardTriggeredAt: null,
+            marginGuardTriggeredPrice: null,
+            marginGuardTriggeredNick: null,
+          },
+        });
+        return Response.json({ ok: true });
+      } catch (e: any) {
+        return Response.json({ ok: false, error: `Binance API error: ${e.message}` }, { status: 500 });
+      }
+    }
+
     // Bybit NO tiene botón de "Anuncio" (prender/apagar) -- se investigó a
     // fondo (sep 2026) y su API pública no tiene ningún concepto de pausa
     // real sin cancelar el anuncio de verdad (ver reactivateOfflineAd en
@@ -676,6 +720,16 @@ export async function PUT(req: NextRequest) {
     // automático de engine.ts mantiene solo (ver runBinanceCycle).
     if (botQtyManualTarget !== undefined) {
       updateData.botQtyManualTarget = botQtyManualTarget === null || botQtyManualTarget === "" ? null : Number(botQtyManualTarget);
+    }
+    // "Apagado por margen estipulado" (dic 2026) -- configurado desde el
+    // monitor en vivo, no desde la Configuración técnica. null/"" desactiva
+    // el guard para este anuncio (no cambia marginGuardTriggered -- eso solo
+    // lo toca el motor al dispararse, o el botón "Reactivar anuncio" arriba).
+    if (marginGuardPct !== undefined) {
+      updateData.marginGuardPct = marginGuardPct === null || marginGuardPct === "" ? null : Number(marginGuardPct);
+    }
+    if (marginGuardLimit !== undefined) {
+      updateData.marginGuardLimit = marginGuardLimit === null || marginGuardLimit === "" ? null : Number(marginGuardLimit);
     }
     if (botRelevoRole !== undefined) updateData.botRelevoRole = botRelevoRole === '' ? null : botRelevoRole;
     if (botRelevoTickStep !== undefined) updateData.botRelevoTickStep = botRelevoTickStep;
