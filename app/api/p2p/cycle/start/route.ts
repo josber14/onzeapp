@@ -89,8 +89,8 @@ export async function POST(req: NextRequest) {
         data: { claimedByCycleId: created.id, claimedAt: new Date() },
       });
 
-      // Bug real confirmado en vivo (dic 2026): Bybit y OKX no tienen una API
-      // de historial propia como Binance -- sus ventas manuales (registradas
+      // Bug real confirmado en vivo (dic 2026): Bybit no tiene una API de
+      // historial propia como Binance -- sus ventas manuales (registradas
       // desde "Registrar venta manual") son la ÚNICA fuente de sus totales de
       // ciclo. Esa venta se intenta sumar al ciclo activo en el momento de
       // guardarla (ver /api/p2p/manual-sale, syncManualSaleToActiveCycle) --
@@ -99,21 +99,32 @@ export async function POST(req: NextRequest) {
       // vuelve a intentar sumar después. Binance no sufre esto porque sus
       // totales se leen en vivo de la API de Binance por rango de fecha, así
       // que un ciclo nuevo "redescubre" solo cualquier orden real que haya
-      // pasado en el hueco. Acá se hace lo mismo a mano para Bybit/OKX: al
-      // abrir un ciclo nuevo, se buscan ventas manuales de este exchange
-      // hechas DESPUÉS de donde terminó el ciclo anterior (mismo `startTime`
-      // de arriba) que todavía no estén atadas a ningún ciclo, y se suman
-      // acá.
+      // pasado en el hueco. Acá se hace lo mismo a mano para Bybit: al abrir
+      // un ciclo nuevo, se buscan ventas manuales de este exchange hechas
+      // DESPUÉS de donde terminó el ciclo anterior (mismo `startTime` de
+      // arriba) que todavía no estén atadas a ningún ciclo, y se suman acá.
+      //
+      // OKX se sacó de esta lista (dic 2026): desde que tiene su propio sync
+      // automático de órdenes reales (syncOkxOrdersToDb en engine.ts, igual
+      // que Binance), las ventas manuales viejas de OKX (cargadas a mano
+      // ANTES de que existiera ese sync) quedaban huérfanas y esta lógica las
+      // "readoptaba" en cada ciclo nuevo -- duplicando el total, porque esas
+      // mismas órdenes YA se cuentan solas vía el sync real. Confirmado en
+      // vivo: una venta manual de $310.000 reapareció en un ciclo nuevo
+      // después de haber sido borrada por duplicada, porque esta búsqueda la
+      // volvió a encontrar como "huérfana". OKX ahora se trata igual que
+      // Binance acá: sus totales ya se arman solos con órdenes reales, sin
+      // necesitar ayuda de ventas manuales.
       //
       // LIMITACIÓN CONOCIDA (dic 2026, separación ONZE/ZINPLE): P2PManualSale
       // no tiene columna `label` -- esta búsqueda no distingue de qué cuenta
       // es cada venta manual huérfana, solo por exchange+fiat. Mientras
-      // ZINPLE no tenga sus propias credenciales de Bybit/OKX esto no es un
+      // ZINPLE no tenga sus propias credenciales de Bybit esto no es un
       // problema real (todas las ventas manuales de ese exchange son de
-      // ONZE), pero el día que ambas cuentas usen Bybit/OKX con ventas
-      // manuales, una venta huérfana podría "entrar" al ciclo equivocado acá.
-      // Si eso llega a pasar, hay que agregar `label` a P2PManualSale.
-      if ((exchange === "bybit" || exchange === "okx") && side === "SELL") {
+      // ONZE), pero el día que ambas cuentas usen Bybit con ventas manuales,
+      // una venta huérfana podría "entrar" al ciclo equivocado acá. Si eso
+      // llega a pasar, hay que agregar `label` a P2PManualSale.
+      if (exchange === "bybit" && side === "SELL") {
         const orphanSales = await tx.p2PManualSale.findMany({
           where: { tenantId, exchange, fiat: "CLP", executedAt: { gte: startTime } },
         });
