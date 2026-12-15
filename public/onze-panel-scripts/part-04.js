@@ -1754,14 +1754,14 @@ function addP2PBotStyles(){
       if(bybitSection) bybitSection.style.display = "none";
     }
 
-    // Show/hide exchange config section -- oculta para Binance Y Bybit (sep
-    // 2026, pedido explícito del usuario): ambos ya tienen su propia
-    // configuración completa DENTRO de cada anuncio (ver botRenderAdPill),
-    // así que esta sección "default para todos los anuncios" quedaba
-    // duplicada y confusa. OKX sigue mostrándola (todavía no tiene panel de
-    // configuración por anuncio).
+    // Show/hide exchange config section -- oculta para Binance, Bybit Y OKX
+    // (sep 2026 para Binance/Bybit, dic 2026 para OKX): los tres ya tienen su
+    // propia configuración completa DENTRO de cada anuncio (ver
+    // botRenderAdPill), así que esta sección "default para todos los
+    // anuncios" queda duplicada y confusa -- pedido explícito del usuario
+    // tras ver los mismos campos repetidos en ambas pantallas para OKX.
     const exchangeConfigSection = document.getElementById("botExchangeConfigSection");
-    if(exchangeConfigSection) exchangeConfigSection.style.display = (exchange === "binance" || exchange === "bybit") ? "none" : "";
+    if(exchangeConfigSection) exchangeConfigSection.style.display = (exchange === "binance" || exchange === "bybit" || exchange === "okx") ? "none" : "";
 
     // Show exchange config grid (circuit breaker, volume, interval)
     const exchangeConfigGrid = document.getElementById("botExchangeConfigGrid");
