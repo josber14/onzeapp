@@ -775,6 +775,8 @@ function addP2PBotStyles(){
     .dj-limits-input::placeholder{color:#475569;}
     .dj-box{margin-top:10px;}
     .dj-box-label{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
+    .dj-box-limits{margin-bottom:8px;}
+    .dj-box-limits .dj-limits-btn{margin-left:0;}
     .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
     .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
     /* Lista "con quién podría estar compitiendo" -- top 5 Venta y top 5
@@ -3312,36 +3314,40 @@ function addP2PBotStyles(){
     botClearLiveMonitorTop5Timer(realId);
   }
 
-  // dic 2026, pedido explícito del usuario: "agregame la lista de los
-  // primeros 5 comerciantes tanto de compra y venta con lo que posiblemente
-  // voy a estar compitiendo... cada límite tiene su top 5 diferente... en
-  // base a lo que uno coloque [el límite] es lo que esa pantalla tiene que
-  // mostrar tanto en la compra como en la venta". Reusa el mismo endpoint de
-  // solo lectura que ya usa el Explorador (/api/p2p/bot/market-explore,
-  // modo Avanzado/matrix), pidiendo el MISMO monto (el "límite" elegido en
-  // el selector de la pantalla) para ambos lados, para que Top 5 Venta,
-  // Top 5 Compra, "Compitiendo (venta)" y "Compra (tu piso)" sean todos
-  // consistentes entre sí. Se refresca cada 60s (no cada 12s como el resto
-  // del monitor) porque cada consulta son hasta 10 llamadas al endpoint
-  // público de Binance (5 páginas x 2 lados) -- es lectura pública, no un
-  // update de anuncio, pero igual no tiene sentido pedirlo tan seguido para
-  // una lista informativa.
+  // dic 2026, pedido explícito del usuario: "compra tiene su límite y venta
+  // tiene sus límites también, ambos por separado" -- cada lado pide su
+  // propio Top 5 con su propio monto (el endpoint /api/p2p/bot/market-explore
+  // ya soporta montos independientes por lado en modo Avanzado/matrix, una
+  // sola llamada con ventaAmounts y compraAmounts distintos). Se refresca
+  // cada 60s (no cada 12s como el resto del monitor) porque cada consulta
+  // son hasta 10 llamadas al endpoint público de Binance (5 páginas x 2
+  // lados) -- es lectura pública, no un update de anuncio, pero igual no
+  // tiene sentido pedirlo tan seguido para una lista informativa.
   window.__liveMonitorTop5 = window.__liveMonitorTop5 || {};
   window.__liveMonitorTop5Timer = window.__liveMonitorTop5Timer || {};
   window.__liveMonitorLimitsOpen = window.__liveMonitorLimitsOpen || {};
 
-  function botLiveMonitorLimit(applied){
-    return Number(applied.selectedLimit || applied.ventaAmount || applied.compraAmount || 0) || null;
+  // applied.selectedLimit es el nombre viejo (un solo límite compartido,
+  // versión anterior de este mismo día) -- se usa como default de AMBOS
+  // lados para no perder la elección de quien ya lo haya tocado.
+  function botLiveMonitorVentaLimit(applied){
+    return Number(applied.ventaLimit || applied.selectedLimit || applied.ventaAmount || 0) || null;
+  }
+  function botLiveMonitorCompraLimit(applied){
+    return Number(applied.compraLimit || applied.selectedLimit || applied.compraAmount || 0) || null;
   }
 
   async function botFetchLiveMonitorTop5(realId){
     var applied = botLiveMonitorGetApplied(realId);
-    var limit = applied ? botLiveMonitorLimit(applied) : null;
-    if(!limit) return;
+    if(!applied) return;
+    var ventaLimit = botLiveMonitorVentaLimit(applied);
+    var compraLimit = botLiveMonitorCompraLimit(applied);
+    if(!ventaLimit && !compraLimit) return;
     var label = window.botActiveLabel || "ONZE";
     try{
-      var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label)
-        + "&ventaAmounts=" + encodeURIComponent(limit) + "&compraAmounts=" + encodeURIComponent(limit);
+      var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label);
+      if(ventaLimit) url += "&ventaAmounts=" + encodeURIComponent(ventaLimit);
+      if(compraLimit) url += "&compraAmounts=" + encodeURIComponent(compraLimit);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;
@@ -3364,27 +3370,29 @@ function addP2PBotStyles(){
       delete window.__liveMonitorTop5Timer[realId];
     }
     delete window.__liveMonitorTop5[realId];
-    delete window.__liveMonitorLimitsOpen[realId];
+    delete window.__liveMonitorLimitsOpen[realId + '_venta'];
+    delete window.__liveMonitorLimitsOpen[realId + '_compra'];
   }
 
-  // Cambia el límite (monto) que se usa para pedir el Top 5 de ambos lados
-  // -- pedido explícito del usuario: chips 50.000/100.000/200.000 + un
-  // monto libre a elección. Dispara un refetch inmediato (no espera los 60s
-  // del timer) para que se sienta instantáneo al tocar un chip.
-  window.botSetLiveMonitorLimit = function(realId, amount){
+  // Cambia el límite (monto) de UN lado (side: 'venta' o 'compra') -- cada
+  // uno pide su propio Top 5, independiente del otro. Dispara un refetch
+  // inmediato (no espera los 60s del timer) para que se sienta instantáneo
+  // al tocar un chip.
+  window.botSetLiveMonitorLimit = function(realId, side, amount){
     var applied = botLiveMonitorGetApplied(realId);
     if(!applied) return;
     amount = Number(String(amount).replace(/[^0-9.]/g, ''));
     if(!amount || amount <= 0) return;
-    applied.selectedLimit = amount;
+    if(side === 'venta') applied.ventaLimit = amount; else applied.compraLimit = amount;
     botLiveMonitorSetApplied(realId, applied);
     delete window.__liveMonitorTop5[realId];
     window.botRenderExploreLiveMonitor(realId);
     botFetchLiveMonitorTop5(realId);
   };
 
-  window.botToggleLiveMonitorLimits = function(realId){
-    window.__liveMonitorLimitsOpen[realId] = !window.__liveMonitorLimitsOpen[realId];
+  window.botToggleLiveMonitorLimits = function(realId, side){
+    var key = realId + '_' + side;
+    window.__liveMonitorLimitsOpen[key] = !window.__liveMonitorLimitsOpen[key];
     window.botRenderExploreLiveMonitor(realId);
   };
 
@@ -3402,20 +3410,45 @@ function addP2PBotStyles(){
     }).join('');
   }
 
+  // Botón "Límite: X ▾" + panel de chips (50.000/100.000/200.000) + monto
+  // libre, para UN lado (side: 'venta' o 'compra'). Se repite igual en los
+  // dos cuadros, cada uno con su propio estado.
+  function botDjLimitsBlock(realId, side, currentLimit){
+    var presetLimits = [50000, 100000, 200000];
+    var chipsHtml = presetLimits.map(function(v){
+      var active = currentLimit === v;
+      return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
+    }).join('');
+    var open = !!window.__liveMonitorLimitsOpen[realId + '_' + side];
+    return '<div class="dj-box-limits">' +
+      '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorLimits(\'' + realId + '\', \'' + side + '\')">Límite: ' + (currentLimit ? Number(currentLimit).toLocaleString('es-CL') : '—') + ' ▾</button>' +
+      '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
+        '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
+        '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', this.value); this.value=\'\';}">' +
+      '</div>' +
+    '</div>';
+  }
+
   // dic 2026, pedido explícito del usuario: el monitor "En vivo" es ahora
   // parte FIJA de la tarjeta del anuncio (ver el div adLiveMonitor_${realId}
   // en botRenderAdPill), no un div adentro del resultado del Explorador --
   // así sobrevive a que la tarjeta se vuelva a dibujar (ej. al prender/
   // apagar el anuncio, que antes lo borraba por completo).
   //
-  // Dos "cuadros": VENTA (venta actual, con quién está compitiendo, hasta
-  // dónde se puede bajar el anuncio -- lastSafeFloor, el piso real que ya
-  // calcula engine.ts cada ciclo -- y su Top 5) y COMPRA (el piso de compra
-  // de referencia y su Top 5). "Compitiendo (venta)" y "Compra (tu piso)"
-  // se recalculan según el LÍMITE elegido arriba (el #1 del Top 5 de cada
-  // lado para ese límite); hasta que ese dato llegue, se muestra el
-  // competidor que el motor real está siguiendo ahora mismo
-  // (lastTargetNick/lastTargetPrice) como dato inicial rápido.
+  // Dos "cuadros", cada uno con su propio límite y su propio Top 5:
+  // VENTA (venta actual, con quién está compitiendo, hasta dónde se puede
+  // bajar el anuncio -- lastSafeFloor, el piso REAL que ya calcula
+  // engine.ts cada ciclo) y COMPRA (el piso elegido al aplicar la
+  // estrategia, con quién está compitiendo, y hasta dónde se podría subir
+  // -- este último es un ESTIMADO, no un valor real del motor: no existe
+  // (todavía) un "techo" persistido para el lado Compra de ESTE anuncio de
+  // Venta, así que se calcula desde el margen que el usuario ya eligió al
+  // aplicar la estrategia, proyectado sobre el precio de venta actual).
+  // "Compitiendo (venta)"/"Compitiendo (compra)" se recalculan según el
+  // LÍMITE elegido en cada cuadro (el #1 del Top 5 para ese límite); hasta
+  // que ese dato llegue, Venta muestra el competidor que el motor real está
+  // siguiendo ahora mismo (lastTargetNick/lastTargetPrice) como dato
+  // inicial rápido.
   //
   // Acepta realId (string) o el objeto `a` del anuncio con datos frescos ya
   // incluidos -- botRefreshAdPrices (más abajo) llama con el objeto
@@ -3434,9 +3467,10 @@ function addP2PBotStyles(){
     var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : (applied.ventaPrice != null ? Number(applied.ventaPrice) : null);
     var safeFloor = liveAd && liveAd.lastSafeFloor != null ? Number(liveAd.lastSafeFloor) : null;
 
-    var hasLimit = !!botLiveMonitorLimit(applied);
-    var top5Data = hasLimit ? window.__liveMonitorTop5[realId] : null;
-    if(hasLimit) botEnsureLiveMonitorTop5Timer(realId);
+    var ventaLimit = botLiveMonitorVentaLimit(applied);
+    var compraLimit = botLiveMonitorCompraLimit(applied);
+    var top5Data = (ventaLimit || compraLimit) ? window.__liveMonitorTop5[realId] : null;
+    if(ventaLimit || compraLimit) botEnsureLiveMonitorTop5Timer(realId);
 
     var targetNick, targetPrice;
     if(top5Data && top5Data.venta && top5Data.venta[0]){
@@ -3447,11 +3481,24 @@ function addP2PBotStyles(){
       targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
     }
 
-    var compraRef = (top5Data && top5Data.compra && top5Data.compra[0])
-      ? Number(top5Data.compra[0].price)
-      : Number(applied.compraPrice);
+    var compraCompetitorPrice = (top5Data && top5Data.compra && top5Data.compra[0]) ? Number(top5Data.compra[0].price) : null;
+    var compraCompetitorNick = (top5Data && top5Data.compra && top5Data.compra[0]) ? (top5Data.compra[0].nickName || null) : null;
+    var compraPisoElegido = Number(applied.compraPrice);
 
-    var margin = (ventaLive != null && !isNaN(ventaLive) && compraRef) ? (ventaLive - compraRef) / compraRef * 100 : null;
+    // Margen en vivo: venta actual vs. el mejor competidor de Compra ya
+    // encontrado (o, si todavía no cargó, el piso elegido al aplicar).
+    var marginRef = compraCompetitorPrice != null ? compraCompetitorPrice : compraPisoElegido;
+    var margin = (ventaLive != null && !isNaN(ventaLive) && marginRef) ? (ventaLive - marginRef) / marginRef * 100 : null;
+
+    // "Hasta dónde subir" en Compra: estimado, NO un valor real del motor
+    // (ver nota más arriba) -- proyecta el margen que el usuario ya eligió
+    // al aplicar la estrategia (ventaPrice0 vs. compraPrice0) sobre el
+    // precio de venta ACTUAL, para saber hasta cuánto se podría pagar hoy
+    // sin perder ese margen.
+    var impliedMarginPct = (applied.ventaPrice != null && compraPisoElegido) ? (Number(applied.ventaPrice) - compraPisoElegido) / compraPisoElegido * 100 : null;
+    var compraCeiling = (ventaLive != null && !isNaN(ventaLive) && impliedMarginPct != null && isFinite(impliedMarginPct))
+      ? ventaLive / (1 + impliedMarginPct / 100)
+      : null;
 
     // dic 2026, pedido explícito del usuario: "quiero que esa pantalla sea
     // tipo una pantalla de display de DJ" -- misma info de siempre, solo
@@ -3471,47 +3518,40 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
       '</div>';
 
-    var floorCell = '<div class="dj-cell dj-cell-floor"><div class="dj-cell-label">Compra (tu piso)</div><div class="dj-cell-value">' +
-      compraRef.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
+    var compraPisoCell = '<div class="dj-cell dj-cell-floor"><div class="dj-cell-label">Compra (piso elegido)</div><div class="dj-cell-value">' +
+      compraPisoElegido.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
+
+    var compraCompetitorCell = '<div class="dj-cell dj-cell-competitor"><div class="dj-cell-label">Compitiendo (compra)</div>' +
+      (compraCompetitorPrice != null
+        ? ('<div class="dj-cell-value">' + compraCompetitorPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + (compraCompetitorNick ? escHtml(compraCompetitorNick) : applied.fiat) + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    var compraCeilingCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde subir</div>' +
+      (compraCeiling != null
+        ? ('<div class="dj-cell-value">' + compraCeiling.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + ' · estimado según tu margen</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
 
     var ventaBox =
       '<div class="dj-box dj-box-venta">' +
         '<div class="dj-box-label">🟢 Venta</div>' +
+        botDjLimitsBlock(realId, 'venta', ventaLimit) +
         '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
-        (hasLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
+        (ventaLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
       '</div>';
 
     var compraBox =
       '<div class="dj-box dj-box-compra">' +
         '<div class="dj-box-label">🔴 Compra</div>' +
-        floorCell +
-        (hasLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' : '') +
+        botDjLimitsBlock(realId, 'compra', compraLimit) +
+        '<div class="dj-grid-3">' + compraPisoCell + compraCompetitorCell + compraCeilingCell + '</div>' +
+        (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' : '') +
       '</div>';
 
     var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
     var marginBadge = '<div class="dj-margin-badge ' + marginClass + '"><span class="dj-margin-badge-label">Margen</span><span class="dj-margin-badge-value">' +
       (margin != null ? margin.toFixed(3) + '%' : '—') + '</span></div>';
-
-    var limitsHtml;
-    if(hasLimit){
-      var selectedLimit = botLiveMonitorLimit(applied);
-      var presetLimits = [50000, 100000, 200000];
-      var chipsHtml = presetLimits.map(function(v){
-        var active = selectedLimit === v;
-        return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorLimit(\'' + realId + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
-      }).join('');
-      var panelOpen = !!window.__liveMonitorLimitsOpen[realId];
-      limitsHtml =
-        '<div class="dj-screen-sub">' + marginBadge +
-          '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorLimits(\'' + realId + '\')">Límites ▾</button>' +
-        '</div>' +
-        '<div class="dj-limits-panel" style="' + (panelOpen ? '' : 'display:none;') + '">' +
-          '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
-          '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', this.value); this.value=\'\';}">' +
-        '</div>';
-    } else {
-      limitsHtml = '<div class="dj-screen-sub">' + marginBadge + '</div>';
-    }
 
     el.style.display = '';
     el.innerHTML =
@@ -3519,7 +3559,7 @@ function addP2PBotStyles(){
         '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
           '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
         '</div>' +
-        limitsHtml +
+        '<div class="dj-screen-sub">' + marginBadge + '</div>' +
         ventaBox +
         compraBox +
       '</div></div>' +
