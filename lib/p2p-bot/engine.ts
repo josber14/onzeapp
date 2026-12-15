@@ -2926,6 +2926,14 @@ const bybitAdCache = new Map<string, any>();
 // reflejar el adId nuevo por uno o dos ciclos.
 const okxLastUpdateAt = new Map<string, number>(); // cooldown tras rechazo/rate-limit
 const okxAdCache = new Map<string, any>();
+// Límite real descubierto en vivo (dic 2026, código 55723): la cuenta tiene
+// un tope de valor TOTAL del anuncio en fiat (probablemente atado al nivel
+// de verificación/KYC de OKX) -- mandar el saldo completo de la wallet como
+// cryptoAmount puede superarlo por poco. No viene documentado en ningún
+// endpoint (ni ad/config lo expone) -- se aprende del propio mensaje de
+// rechazo de OKX la primera vez que pasa, se cachea por anuncio, y se usa
+// para no volver a mandar una cantidad que ya sabemos que va a rebotar.
+const okxMaxOrderValueFiat = new Map<string, number>(); // adId -> tope en fiat
 
 // "Estrategia Relevo" (oct 2026, rediseñada tras feedback explícito del
 // usuario -- la primera versión hacía que wing3 copiara el precio del leader
@@ -4239,7 +4247,16 @@ async function runOkxCycle(
 
       const minOrderSize = Number(ourAd.minOrderSize) || 0;
       const roundedPrice = Number(targetPrice.toFixed(2));
-      const roundedQty = Number(walletBalance.toFixed(2));
+      let roundedQty = Number(walletBalance.toFixed(2));
+      // Tope de valor total del anuncio ya descubierto antes para este
+      // anuncio (ver okxMaxOrderValueFiat más arriba) -- se aplica DE UNA,
+      // sin intentar primero con el saldo completo para que rebote de
+      // nuevo con el mismo error ya conocido.
+      const cachedMaxValue = okxMaxOrderValueFiat.get(adId);
+      if (cachedMaxValue && roundedPrice * roundedQty > cachedMaxValue) {
+        roundedQty = Math.floor((cachedMaxValue / roundedPrice) * 100) / 100;
+        await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat} ya conocido`);
+      }
       if (roundedPrice * roundedQty < minOrderSize) {
         await log( "info", "okx", `Ad ${adId}: saldo insuficiente para el mínimo (${roundedQty} USDT × ${roundedPrice} < ${minOrderSize} ${fiat} mín.) -- se salta hasta que haya más saldo`);
         continue;
@@ -4256,10 +4273,10 @@ async function runOkxCycle(
         continue;
       }
 
-      try {
+      const doOkxUpdate = async (qtyToSend: number) => {
         const updateFields: any = { adId };
         if (priceChanged) updateFields.unitPrice = roundedPrice.toFixed(2);
-        if (qtyChanged) updateFields.cryptoAmount = roundedQty.toFixed(2);
+        if (qtyChanged || qtyToSend !== roundedQty) updateFields.cryptoAmount = qtyToSend.toFixed(2);
         const res = await client.updateAd(updateFields);
         const newAdId = String(res?.data?.[0]?.newAdId || res?.data?.[0]?.oldAdId || adId);
 
@@ -4268,21 +4285,48 @@ async function runOkxCycle(
           okxAdCache.set(newAdId, {
             adId: newAdId,
             unitPrice: roundedPrice.toFixed(2),
-            availableAmount: roundedQty.toFixed(2),
+            availableAmount: qtyToSend.toFixed(2),
             minOrderSize: ourAd.minOrderSize,
             maxOrderSize: ourAd.maxOrderSize,
           });
           okxAdCache.delete(adId);
+          const cached = okxMaxOrderValueFiat.get(adId);
+          if (cached) { okxMaxOrderValueFiat.delete(adId); okxMaxOrderValueFiat.set(newAdId, cached); }
         }
         actions.push({ action: "update_price", exchange: "okx", adId: newAdId, currentPrice, suggestedPrice: roundedPrice, reason: `Ad ${adId} actualizado a ${roundedPrice.toFixed(2)}`, timestamp: Date.now() });
-        await log( "info", "okx", `Ad ${adId} actualizado${newAdId !== adId ? ` (nuevo id ${newAdId})` : ""}: precio ${currentPrice} → ${roundedPrice.toFixed(2)}${qtyChanged ? `, cantidad ${currentAvailable} → ${roundedQty.toFixed(2)}` : ""}`);
+        await log( "info", "okx", `Ad ${adId} actualizado${newAdId !== adId ? ` (nuevo id ${newAdId})` : ""}: precio ${currentPrice} → ${roundedPrice.toFixed(2)}${qtyToSend !== currentAvailable ? `, cantidad ${currentAvailable} → ${qtyToSend.toFixed(2)}` : ""}`);
+      };
+
+      try {
+        await doOkxUpdate(roundedQty);
       } catch (e: any) {
-        // Sin límite de velocidad documentado para esta cuenta -- cooldown
-        // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
-        // probado y confirmado estable para Binance (ver AGENTS.md, "NO
-        // BAJAR ESTE VALOR").
-        okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
-        await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
+        // Error real descubierto en vivo (dic 2026, código 55723): tope de
+        // valor TOTAL del anuncio en fiat, no documentado -- se lee del
+        // propio mensaje de OKX, se cachea para este anuncio (así los
+        // próximos ciclos ya mandan la cantidad correcta sin rebotar de
+        // nuevo) y se reintenta UNA vez ya mismo con la cantidad ajustada.
+        const limitMatch = /code":\s*55723|maximum order limit/i.test(e.message)
+          ? e.message.match(/([\d,]+)\s*CLP|([\d,]+)\s*VES|exceed\s+([\d,.]+)/i)
+          : null;
+        const parsedLimit = limitMatch ? Number((limitMatch[1] || limitMatch[2] || limitMatch[3] || "").replace(/,/g, "")) : null;
+        if (parsedLimit && parsedLimit > 0) {
+          okxMaxOrderValueFiat.set(adId, parsedLimit);
+          const retryQty = Math.floor((parsedLimit * 0.998 / roundedPrice) * 100) / 100;
+          await log( "warn", "okx", `Ad ${adId}: tope de anuncio descubierto (${parsedLimit} ${fiat}) -- reintentando con cantidad ajustada a ${retryQty}`);
+          try {
+            await doOkxUpdate(retryQty);
+          } catch (e2: any) {
+            okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
+            await log( "warn", "okx", `Ad ${adId}: el reintento ajustado también falló, cooldown de 5 min -- ${e2.message}`);
+          }
+        } else {
+          // Sin límite de velocidad documentado para esta cuenta -- cooldown
+          // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
+          // probado y confirmado estable para Binance (ver AGENTS.md, "NO
+          // BAJAR ESTE VALOR").
+          okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
+          await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
+        }
       }
 
       if (managedAds.length > 1 && managedAds.indexOf(managedAd) < managedAds.length - 1) {
