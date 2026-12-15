@@ -771,7 +771,12 @@ function addP2PBotStyles(){
     .dj-limit-chip{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);color:#8c9bb5;font-size:11px;font-weight:700;padding:4px 10px;border-radius:14px;cursor:pointer;font-family:inherit;}
     .dj-limit-chip:hover{border-color:rgba(45,212,255,.4);color:#cbd5e1;}
     .dj-limit-chip.active{background:rgba(45,212,255,.12);border-color:#2dd4ff;color:#2dd4ff;}
-    .dj-limits-input{width:100%;background:rgba(0,0,0,.3);border:1px solid rgba(148,163,184,.18);border-radius:6px;color:#f1f5f9;font-size:11px;padding:5px 8px;font-family:inherit;box-sizing:border-box;}
+    /* ".dj-limits-panel .dj-limits-input" (2 clases) en vez de solo
+       ".dj-limits-input" (1 clase) a propósito: el panel tiene un reset
+       global "input[type=text]{width:100%}" (1 clase-equivalente + 1 tipo)
+       con la MISMA especificidad que una sola clase -- sin el refuerzo acá,
+       ese reset le ganaba al ancho chico que se pidió para este campo. */
+    .dj-limits-panel .dj-limits-input{width:120px;max-width:100%;background:rgba(0,0,0,.3);border:1px solid rgba(148,163,184,.18);border-radius:6px;color:#f1f5f9;font-size:11px;padding:5px 8px;font-family:inherit;box-sizing:border-box;}
     .dj-limits-input::placeholder{color:#475569;}
     .dj-box{margin-top:10px;}
     .dj-box-label{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
@@ -3381,7 +3386,10 @@ function addP2PBotStyles(){
   window.botSetLiveMonitorLimit = function(realId, side, amount){
     var applied = botLiveMonitorGetApplied(realId);
     if(!applied) return;
-    amount = Number(String(amount).replace(/[^0-9.]/g, ''));
+    // El monto puede venir formateado con puntos de miles (ej. "300.000",
+    // escrito por el usuario en el campo libre) -- el punto NO es decimal
+    // acá, hay que descartarlo junto con cualquier otro caracter no numérico.
+    amount = Number(String(amount).replace(/[^0-9]/g, ''));
     if(!amount || amount <= 0) return;
     if(side === 'venta') applied.ventaLimit = amount; else applied.compraLimit = amount;
     botLiveMonitorSetApplied(realId, applied);
@@ -3410,11 +3418,20 @@ function addP2PBotStyles(){
     }).join('');
   }
 
-  // Botón "Límite: X ▾" + panel de chips (50.000/100.000/200.000) + monto
-  // libre, para UN lado (side: 'venta' o 'compra'). Se repite igual en los
-  // dos cuadros, cada uno con su propio estado.
+  // Formatea el campo de monto libre con puntos de miles MIENTRAS se
+  // escribe (ej. "300000" -> "300.000") -- pedido explícito del usuario.
+  // Global porque se llama desde el atributo oninput inline del input.
+  window.botFormatLimitInputValue = function(raw){
+    var digits = String(raw).replace(/[^0-9]/g, '');
+    if(!digits) return '';
+    return Number(digits).toLocaleString('es-CL');
+  };
+
+  // Botón "Límite: X ▾" + panel de chips + monto libre, para UN lado
+  // (side: 'venta' o 'compra'). Se repite igual en los dos cuadros, cada
+  // uno con su propio estado.
   function botDjLimitsBlock(realId, side, currentLimit){
-    var presetLimits = [50000, 100000, 200000];
+    var presetLimits = [200000, 300000, 500000, 1000000];
     var chipsHtml = presetLimits.map(function(v){
       var active = currentLimit === v;
       return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
@@ -3424,7 +3441,7 @@ function addP2PBotStyles(){
       '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorLimits(\'' + realId + '\', \'' + side + '\')">Límite: ' + (currentLimit ? Number(currentLimit).toLocaleString('es-CL') : '—') + ' ▾</button>' +
       '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
         '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
-        '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', this.value); this.value=\'\';}">' +
+        '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" oninput="this.value = window.botFormatLimitInputValue(this.value);" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', this.value); this.value=\'\';}">' +
       '</div>' +
     '</div>';
   }
