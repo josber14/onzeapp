@@ -729,6 +729,21 @@ function addP2PBotStyles(){
     .dj-live-dot{width:7px;height:7px;border-radius:50%;background:#ff4d6a;box-shadow:0 0 6px 1px rgba(255,77,106,.9);animation:dj-pulse 1.4s ease-in-out infinite;flex:0 0 auto;}
     @keyframes dj-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.35;transform:scale(.7);}}
     .dj-screen-label{font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#ff8fa3;}
+    /* "Ecualizador" decorativo (dic 2026, pedido explícito del usuario: "que
+       se vean como suben y bajan los decibeles", igual que el display real
+       de un mixer de DJ) -- puramente visual, no representa ningún dato. */
+    .dj-eq{display:flex;align-items:flex-end;gap:2px;height:14px;margin-left:auto;flex:0 0 auto;}
+    .dj-eq span{display:block;width:3px;border-radius:1px;background:linear-gradient(180deg,#2dd4ff,#39ff8f);animation:dj-eq-bounce 1s ease-in-out infinite;}
+    .dj-eq span:nth-child(1){animation-duration:.78s;animation-delay:-.1s;}
+    .dj-eq span:nth-child(2){animation-duration:1.05s;animation-delay:-.5s;}
+    .dj-eq span:nth-child(3){animation-duration:.68s;animation-delay:-.32s;}
+    .dj-eq span:nth-child(4){animation-duration:.95s;animation-delay:-.68s;}
+    .dj-eq span:nth-child(5){animation-duration:.86s;animation-delay:-.22s;}
+    @keyframes dj-eq-bounce{0%,100%{height:25%;}50%{height:100%;}}
+    @media (prefers-reduced-motion: reduce){
+      .dj-eq span{animation:none;height:55%;}
+      .dj-live-dot{animation:none;}
+    }
     .dj-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;position:relative;}
     @media (max-width:420px){ .dj-grid{grid-template-columns:1fr;} }
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
@@ -741,6 +756,14 @@ function addP2PBotStyles(){
     .dj-cell-margin.dj-neg .dj-cell-value{color:#ff4d6a;text-shadow:0 0 12px rgba(255,77,106,.45);}
     .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
     .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
+    /* Lista "con quién podría estar compitiendo" -- top 5 Venta y top 5
+       Compra (dic 2026, pedido explícito del usuario), misma piel DJ. */
+    .dj-top5{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
+    .dj-top5-row{display:flex;align-items:center;gap:7px;padding:4px 0;}
+    .dj-top5-row + .dj-top5-row{border-top:1px solid rgba(148,163,184,.06);}
+    .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
+    .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#8c9bb5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-price{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
   `;
   document.head.appendChild(style);
 }
@@ -3131,11 +3154,13 @@ function addP2PBotStyles(){
     var computed = botComputeExploreApply(realId, isBuy, ventaPrice, compraPrice, minMargin, fiat, pointsDiffInput);
     botRenderExploreApplyPreview(previewEl, realId, isBuy, newAmount, newMinCapital, fiat, computed, ventaMin, ventaMax);
     // Guarda la estrategia elegida (precio de venta + precio de compra de
-    // referencia) para que, una vez confirmada, el monitor en vivo sepa
-    // contra qué piso seguir calculando el margen -- ver
-    // botRenderExploreLiveMonitor más abajo.
+    // referencia, y los MONTOS usados para encontrarlos) para que, una vez
+    // confirmada, el monitor en vivo sepa contra qué piso seguir calculando
+    // el margen, y para poder volver a pedirle a Binance el Top 5 de cada
+    // lado con esos mismos montos (ver botFetchLiveMonitorTop5 más abajo) --
+    // ver botRenderExploreLiveMonitor más abajo.
     if(window.__marketExploreAdv && window.__marketExploreAdv[realId]){
-      window.__marketExploreAdv[realId].lastApplied = { ventaPrice: ventaPrice, compraPrice: compraPrice, fiat: fiat, isBuy: isBuy };
+      window.__marketExploreAdv[realId].lastApplied = { ventaPrice: ventaPrice, compraPrice: compraPrice, fiat: fiat, isBuy: isBuy, ventaAmount: ventaAmount, compraAmount: compraAmount };
     }
   };
 
@@ -3262,6 +3287,66 @@ function addP2PBotStyles(){
     try { localStorage.removeItem(botLiveMonitorStorageKey(realId)); } catch(e){}
     var el = document.getElementById('adLiveMonitor_' + realId);
     if(el){ el.style.display = 'none'; el.innerHTML = ''; }
+    botClearLiveMonitorTop5Timer(realId);
+  }
+
+  // dic 2026, pedido explícito del usuario: "agregame la lista de los
+  // primeros 5 comerciantes tanto de compra y venta con lo que posiblemente
+  // voy a estar compitiendo". Reusa el mismo endpoint de solo lectura que ya
+  // usa el Explorador (/api/p2p/bot/market-explore, modo Avanzado/matrix),
+  // pidiendo exactamente los MISMOS montos de Venta y Compra que se usaron
+  // al aplicar la estrategia (guardados en lastApplied -- ver
+  // botPreviewApplyMarketExploreRow) para que el Top 5 sea consistente con
+  // el margen que ya se está mostrando, no un monto distinto inventado acá.
+  // Se refresca cada 60s (no cada 12s como el resto del monitor) porque cada
+  // consulta son hasta 10 llamadas al endpoint público de Binance (5
+  // páginas x 2 lados) -- es lectura pública, no un update de anuncio, pero
+  // igual no tiene sentido pedirlo tan seguido para una lista informativa.
+  window.__liveMonitorTop5 = window.__liveMonitorTop5 || {};
+  window.__liveMonitorTop5Timer = window.__liveMonitorTop5Timer || {};
+
+  async function botFetchLiveMonitorTop5(realId){
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied || !applied.ventaAmount || !applied.compraAmount) return;
+    var label = window.botActiveLabel || "ONZE";
+    try{
+      var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label)
+        + "&ventaAmounts=" + encodeURIComponent(applied.ventaAmount) + "&compraAmounts=" + encodeURIComponent(applied.compraAmount);
+      var res = await fetch(url, { credentials: "include" });
+      var data = await res.json();
+      if(!data.ok) return;
+      var ventaCandidates = (data.ventaResults && data.ventaResults[0] && data.ventaResults[0].candidates) || [];
+      var compraCandidates = (data.compraResults && data.compraResults[0] && data.compraResults[0].candidates) || [];
+      window.__liveMonitorTop5[realId] = { venta: ventaCandidates.slice(0, 5), compra: compraCandidates.slice(0, 5) };
+    }catch(e){ /* deja lo que ya había, se reintenta solo en el próximo tick */ }
+    if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
+  }
+
+  function botEnsureLiveMonitorTop5Timer(realId){
+    if(window.__liveMonitorTop5Timer[realId]) return;
+    botFetchLiveMonitorTop5(realId);
+    window.__liveMonitorTop5Timer[realId] = setInterval(function(){ botFetchLiveMonitorTop5(realId); }, 60000);
+  }
+
+  function botClearLiveMonitorTop5Timer(realId){
+    if(window.__liveMonitorTop5Timer[realId]){
+      clearInterval(window.__liveMonitorTop5Timer[realId]);
+      delete window.__liveMonitorTop5Timer[realId];
+    }
+    delete window.__liveMonitorTop5[realId];
+  }
+
+  function botDjTop5Rows(candidates, dec, color){
+    if(!candidates || candidates.length === 0){
+      return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
+    }
+    return candidates.map(function(c, i){
+      return '<div class="dj-top5-row">' +
+        '<span class="dj-top5-rank">#' + (i + 1) + '</span>' +
+        '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
+        '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
+      '</div>';
+    }).join('');
   }
 
   // dic 2026, pedido explícito del usuario: el monitor "En vivo" es ahora
@@ -3321,11 +3406,29 @@ function addP2PBotStyles(){
     var marginCell = '<div class="dj-cell dj-cell-margin ' + marginClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
       (margin != null ? margin.toFixed(3) + '%' : '—') + '</div><div class="dj-cell-sub">vs. piso de compra</div></div>';
 
+    // Top 5 Venta/Compra (dic 2026, pedido explícito del usuario) -- solo si
+    // la estrategia aplicada guardó con qué montos buscar (ver
+    // botPreviewApplyMarketExploreRow); una estrategia aplicada ANTES de
+    // este cambio no los tiene, y el bloque simplemente no se muestra.
+    var top5Html = '';
+    if(applied.ventaAmount && applied.compraAmount){
+      botEnsureLiveMonitorTop5Timer(realId);
+      var top5Data = window.__liveMonitorTop5[realId];
+      top5Html =
+        '<div class="dj-grid" style="margin-top:8px;">' +
+          '<div class="dj-top5"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' +
+          '<div class="dj-top5"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' +
+        '</div>';
+    }
+
     el.style.display = '';
     el.innerHTML =
       '<div class="dj-display"><div class="dj-screen">' +
-        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span></div>' +
+        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
+          '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
+        '</div>' +
         '<div class="dj-grid">' + ventaCell + competitorCell + floorCell + marginCell + '</div>' +
+        top5Html +
       '</div></div>' +
       '<button type="button" class="dj-btn" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
   };
