@@ -600,52 +600,61 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
         continue;
       }
 
-      // Freno cruzado entre procesos (sep 2026): el freno de arriba
-      // (lastFullCycleAt, solo 300ms) vive en memoria del PROCESO -- no
-      // protege si hay 2 pestañas del navegador abiertas para la MISMA
-      // cuenta, porque cada una corre en una función serverless distinta de
-      // Vercel, cada una con su propia memoria. Confirmado en vivo (sep
-      // 2026): esto duplicaba trabajo real (llamadas a Binance, cálculo de
-      // precio) sin ninguna ganancia, cuando el usuario y Hector tenían el
-      // panel abierto al mismo tiempo. Con la fecha ya guardada en la base
-      // de datos (lastCycleAt, actualizada más abajo), se pregunta si
-      // ALGUIEN MÁS (otra pestaña, el cron) ya cicló esta cuenta hace muy
-      // poco antes de repetir el trabajo real -- 1.2s da margen para que 2
-      // pestañas no se pisen, sin notarse en la velocidad de reacción del
-      // bot (bien por debajo de MIN_CYCLE_GAP_MS de cualquier acción manual
-      // real de un competidor).
+      // Freno cruzado entre procesos (sep 2026, hecho atómico dic 2026): el
+      // freno de arriba (lastFullCycleAt, solo 300ms) vive en memoria del
+      // PROCESO -- no protege si hay 2 pestañas del navegador abiertas para
+      // la MISMA cuenta, porque cada una corre en una función serverless
+      // distinta de Vercel, cada una con su propia memoria. Confirmado en
+      // vivo (sep 2026): esto duplicaba trabajo real (llamadas a
+      // Binance/OKX, cálculo de precio) sin ninguna ganancia, cuando el
+      // usuario y Hector tenían el panel abierto al mismo tiempo.
+      //
+      // Bug real encontrado en vivo (dic 2026, investigando choques de ciclo
+      // en OKX -- rechazos esporádicos 55147/55730 justo después de un
+      // update exitoso): el freno original LEÍA lastCycleAt y recién más
+      // abajo lo escribía -- dos pedidos casi simultáneos (el timer de
+      // precio del panel, cada 1s, y el timer de chat, cada 2s, que con el
+      // tiempo se desfasan y a veces caen juntos) podían leer "ya pasó el
+      // tiempo" los DOS antes de que ninguno llegara a escribir, y los dos
+      // entraban a ciclar el mismo anuncio a la vez -- justo la causa de esos
+      // choques. Ahora el chequeo y el aviso son UNA sola operación atómica
+      // (`updateMany` condicional, el propio motor de Neon decide quién
+      // gana): solo sigue el pedido que la base de datos deja pasar: el
+      // resto se salta esta vuelta sin tocar nada, nunca los dos a la vez.
       const CROSS_TAB_CYCLE_GAP_MS = 1200;
+      let wonCycleClaim = true;
       if (!force) {
-        const dbLastCycle = await prisma.p2PBotExchangeConfig
-          .findUnique({
-            where: { tenantId_exchange_label: { tenantId, exchange, label } },
-            select: { lastCycleAt: true },
-          })
-          .catch(() => null);
-        if (dbLastCycle?.lastCycleAt && Date.now() - dbLastCycle.lastCycleAt.getTime() < CROSS_TAB_CYCLE_GAP_MS) {
-          if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
-          continue;
+        if (exchangeConfig) {
+          const claim = await prisma.p2PBotExchangeConfig
+            .updateMany({
+              where: {
+                tenantId,
+                exchange,
+                label,
+                OR: [{ lastCycleAt: null }, { lastCycleAt: { lt: new Date(Date.now() - CROSS_TAB_CYCLE_GAP_MS) } }],
+              },
+              data: { lastCycleAt: new Date() },
+            })
+            .catch(() => ({ count: 1 })); // si falla la consulta, no bloquear el ciclo por esto
+          wonCycleClaim = claim.count > 0;
+        } else {
+          const dbLastCycle = await prisma.p2PBotExchangeConfig
+            .findUnique({
+              where: { tenantId_exchange_label: { tenantId, exchange, label } },
+              select: { lastCycleAt: true },
+            })
+            .catch(() => null);
+          wonCycleClaim = !(
+            dbLastCycle?.lastCycleAt && Date.now() - dbLastCycle.lastCycleAt.getTime() < CROSS_TAB_CYCLE_GAP_MS
+          );
         }
+      }
+      if (!wonCycleClaim) {
+        if (exchange === "binance") cycleState.binance = await buildBinanceState(getBinanceState(tenantId, label), `${tenantId}:${label}`);
+        continue;
       }
 
       lastFullCycleAt.set(cycleGateKey, Date.now());
-
-      // Persistido en DB (a diferencia de lastFullCycleAt, que es solo en
-      // memoria del proceso) para que el cron de bot-cycle-cron Y el freno
-      // cruzado de arriba puedan ver si el navegador (u otra invocación) ya
-      // cicló esta cuenta hace muy poco, y así no duplicar el mismo trabajo
-      // -- ver bot-cycle-cron/route.ts.
-      if (exchangeConfig) {
-        try {
-          await prisma.p2PBotExchangeConfig.update({
-            where: { tenantId_exchange_label: { tenantId, exchange, label } },
-            data: { lastCycleAt: new Date() },
-          });
-        } catch {
-          // No crítico -- si falla, el peor caso es que el cron no se salte
-          // una vuelta que podría haberse ahorrado.
-        }
-      }
 
       if (exchange === "binance") {
         const creds = await prisma.binanceCredentials.findFirst({
