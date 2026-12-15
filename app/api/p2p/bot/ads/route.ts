@@ -4,6 +4,7 @@ import { verifySessionToken } from "@/lib/session";
 import { prisma, killStuckIdleTransactions } from "@/lib/prisma";
 import { BinanceP2PClient, getBinanceCredentials } from "@/lib/p2p-bot/binance-adapter";
 import { BybitP2PClient } from "@/lib/p2p-bot/bybit-adapter";
+import { OkxP2PClient, getOkxCredentials } from "@/lib/p2p-bot/okx-adapter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,12 @@ async function getBinanceClient(tenantId: number, label?: string) {
   const creds = await getBinanceCredentials(tenantId, label);
   if (!creds) return null;
   return new BinanceP2PClient(creds.apiKey, creds.secretKey);
+}
+
+async function getOkxClient(tenantId: number, label = "ONZE") {
+  const creds = await getOkxCredentials(tenantId, label);
+  if (!creds || !creds.passphrase) return null;
+  return new OkxP2PClient(creds.apiKey, creds.secretKey, creds.passphrase);
 }
 
 export async function GET(req: NextRequest) {
@@ -392,6 +399,65 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Si OKX, también trae los anuncios reales desde la API de OKX (dic 2026,
+    // integración nueva -- por ahora SOLO LECTURA: muestra el anuncio tal
+    // cual está en OKX, sin ninguna lógica de bot propia todavía -- "Monto",
+    // "Capital mínimo", "Margen", etc. quedan deshabilitados hasta que se
+    // construya el motor de precio para OKX en una sesión aparte, con
+    // confirmación explícita antes de tocar precio/cantidad reales. Probamos
+    // ambas monedas (CLP y VES) porque, a diferencia de Binance/Bybit, OKX no
+    // tiene un único endpoint que liste "todos mis anuncios" sin filtrar por
+    // side+cryptoCurrency+fiatCurrency.
+    let okxAds: any[] = [];
+    if (!exchange || exchange === "okx") {
+      try {
+        const client = await getOkxClient(session.tenantId, label);
+        if (client) {
+          const pairs: Array<["buy" | "sell", string]> = [
+            ["sell", "CLP"], ["buy", "CLP"], ["sell", "VES"], ["buy", "VES"],
+          ];
+          const results = await Promise.all(
+            pairs.map(([side, fiat]) => client.getMyAds(side, "USDT", fiat).catch(() => null))
+          );
+          for (let i = 0; i < results.length; i++) {
+            const res = results[i];
+            const items: any[] = res?.data || [];
+            const [side] = pairs[i];
+            for (const a of items) {
+              const localAd = ads.find(la => la.exchange === "okx" && la.adId === String(a.adId));
+              okxAds.push({
+                id: localAd?.id || a.adId,
+                adId: a.adId,
+                exchange: "okx",
+                nickname: localAd?.nickname || null,
+                tradeType: side === "sell" ? "SELL" : "BUY",
+                asset: String(a.cryptoCurrency || "usdt").toUpperCase(),
+                fiat: String(a.fiatCurrency || "").toUpperCase(),
+                priceType: a.type === "floating_market" ? "float" : "fixed",
+                price: Number(a.unitPrice) || 0,
+                amount: Number(a.availableAmount) || 0,
+                minAmount: Number(a.minOrderSize) || 0,
+                maxAmount: Number(a.maxOrderSize) || 0,
+                paymentMethods: (a.paymentMethodBasicInfoList || []).map((p: any) => ({
+                  id: p.paymentMethod, name: p.paymentMethod,
+                })),
+                payTime: Number(a.maxPaymentDurationInMinutes) || 15,
+                status: a.status === "new" && !a.isHidden ? "online" : "offline",
+                isActive: !a.isHidden,
+                botManaged: false,
+                botEnabled: false,
+                botStrategy: localAd?.botStrategy || "top1",
+                createdAt: a.createdTimestamp ? new Date(Number(a.createdTimestamp)).toISOString() : new Date().toISOString(),
+                fromOkx: true,
+              });
+            }
+          }
+        }
+      } catch (e) {
+        // silent -- misma convencion que Binance/Bybit arriba
+      }
+    }
+
     // Bug real confirmado en vivo (oct 2026): este fallback (anuncios SOLO de
     // nuestra base, sin datos en vivo del exchange) existe para cuando la
     // llamada en vivo a Binance/Bybit falla por algo transitorio -- en el
@@ -405,7 +471,7 @@ export async function GET(req: NextRequest) {
     // caen acá las filas que el usuario tiene realmente gestionadas
     // (botEnabled:true) -- las desactivadas quedan invisibles pase lo que
     // pase con la llamada en vivo, que es lo que el usuario espera ver.
-    const merged = [...binanceAds, ...bybitAds, ...ads.filter(a => a.botEnabled).map(a => ({
+    const merged = [...binanceAds, ...bybitAds, ...okxAds, ...ads.filter(a => a.botEnabled).map(a => ({
       id: a.id,
       exchange: a.exchange,
       adId: a.adId,
