@@ -18,7 +18,7 @@ import { computeVesBuyFifo } from "@/lib/p2p-ves-buy-fifo";
 // (acá se necesita el historial COMPLETO para que el reparto FIFO sea
 // correcto).
 async function loadTenantSales(tenantId: number, fiat: string): Promise<FifoSaleInput[]> {
-  const [binanceOrders, bybitOrders, manualSales, settings] = await Promise.all([
+  const [binanceOrders, bybitOrders, okxOrders, manualSales, settings] = await Promise.all([
     // selfFundedCapacity=true (soporte Venezuela, dic 2026) excluye la venta
     // que YA generó su propio capacity nuevo al completarse (ver
     // createVesAutoCapacity/syncBinanceOrdersOnly en engine.ts) -- si no se
@@ -48,6 +48,17 @@ async function loadTenantSales(tenantId: number, fiat: string): Promise<FifoSale
     prisma.bybitOrder.findMany({
       where: { tenantId, tradeType: "SELL", fiat, orderStatus: "COMPLETED" },
       select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, createdAt: true },
+    }),
+    // OKX (dic 2026): a diferencia de Binance/Bybit (tablas propias), OKX
+    // guarda su historial en P2PBotOrder (exchange="okx", ver
+    // syncOkxOrdersToDb en engine.ts) -- mismo patrón que la cuenta
+    // ONZE/ZINPLE de Binance de arriba, solo filtrando exchange. status
+    // viene en minúscula ("completed") de OKX, a diferencia de "COMPLETED"
+    // de Binance/Bybit -- ver cycle-stats.ts (COMPLETED_STATUSES) para el
+    // mismo chequeo ya usado en otro lugar del proyecto.
+    prisma.p2PBotOrder.findMany({
+      where: { tenantId, exchange: "okx", tradeType: "SELL", fiat, status: { in: ["COMPLETED", "completed"] } },
+      select: { orderNumber: true, amount: true, totalPrice: true, unitPrice: true, commission: true, executedAt: true },
     }),
     prisma.p2PManualSale.findMany({
       where: { tenantId, fiat },
@@ -90,6 +101,18 @@ async function loadTenantSales(tenantId: number, fiat: string): Promise<FifoSale
       unitPrice: Number(o.unitPrice),
       commission: Number(o.commission || 0),
       executedAt: o.createdAt,
+    });
+  }
+  for (const o of okxOrders) {
+    if (cutoff && o.executedAt.getTime() < cutoff) continue;
+    sales.push({
+      orderNumber: o.orderNumber,
+      exchange: "okx",
+      amount: Number(o.amount),
+      totalPrice: Number(o.totalPrice),
+      unitPrice: Number(o.unitPrice),
+      commission: Number(o.commission || 0),
+      executedAt: o.executedAt,
     });
   }
   for (const m of manualSales) {

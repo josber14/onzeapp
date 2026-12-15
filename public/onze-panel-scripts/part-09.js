@@ -314,6 +314,7 @@
                 <button id="btn-manual-sale-bybit" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.25);color:#fbbf24;">✚ manual</button>
               </div>
               <div id="p2pVentasOkxControls" style="margin-left:auto;display:none;gap:6px;align-items:center;">
+                <button id="btn-sync-okx-sales" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;" title="Sincronizar OKX P2P">🔄</button>
                 <button id="btn-manual-sale-okx" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.25);color:#fbbf24;">✚ manual</button>
               </div>
             </div>

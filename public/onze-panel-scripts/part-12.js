@@ -6703,8 +6703,59 @@
     setInterval(() => syncBybitSales(true), 60000);
   }
 
-  // OKX no tiene API conectada todavía (ver lib/p2p-bot/okx-adapter.ts) --
-  // solo ventas manuales, sin botón ni intervalo de sincronización.
+  function saveOkxSales(orders){
+    const existing = loadP2POkxOrders();
+    const merged = [...orders, ...existing];
+    const seen = new Set();
+    const deduped = [];
+    for (const o of merged) {
+      const key = o.orderNumber || o.id || Math.random();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(o);
+    }
+    saveP2POkxOrders(deduped);
+  }
+
+  // OKX ya tiene API conectada y funcionando (dic 2026, ver
+  // lib/p2p-bot/okx-adapter.ts y app/api/okx/p2p-history/route.ts) -- este
+  // sync trae el historial REAL (bot + manual) igual que Bybit, en vez de
+  // mostrar solo lo cargado a mano. Pedido explícito del usuario: estas
+  // ventas tienen que descontar el capacity igual que Binance/Bybit -- eso
+  // ya lo hace el servidor (ver syncOkxOrdersToDb/loadTenantSales), este
+  // sync solo refleja en pantalla lo que el servidor ya calculó.
+  window.syncOkxSales = function syncOkxSales(silent = false){
+    if(window.__p2pOkxSyncInFlight) return Promise.resolve();
+    const btn = document.getElementById('btn-sync-okx-sales');
+
+    window.__p2pOkxSyncInFlight = true;
+    const oldText = btn ? btn.textContent : null;
+    if(btn){ btn.disabled = true; btn.textContent = 'Sincronizando...'; }
+
+    return fetch('/api/okx/p2p-history' + '?label=' + encodeURIComponent(window.botActiveLabel || 'ONZE'))
+      .then(res => res.json())
+      .then(data => {
+        if(data.ok && data.orders){
+          if(!isP2PSalesResponseTenantValid(data)) throw new Error('Cambio de cuenta detectado -- recarga la pestaña');
+          saveOkxSales(data.orders);
+          if(typeof autoFinishP2PCapacities === 'function') autoFinishP2PCapacities();
+          if(typeof renderP2PDashboardFromOkx === 'function') renderP2PDashboardFromOkx();
+          if(typeof renderP2PCapacityPanel === 'function') renderP2PCapacityPanel();
+          if(typeof updateP2PDashboardWithCapacity === 'function') updateP2PDashboardWithCapacity();
+        }else{
+          throw new Error(data.error || 'Error sincronizando');
+        }
+      })
+      .catch(error => {
+        console.warn("syncOkxSales error:", error.message);
+        if(!silent) onzeAlert('❌ Error: ' + error.message);
+      })
+      .finally(() => {
+        window.__p2pOkxSyncInFlight = false;
+        if(btn){ btn.disabled = false; btn.textContent = oldText; }
+      });
+  }
+
   window.renderP2PDashboardFromOkx = function renderP2PDashboardFromOkx(){
     const container = document.getElementById("okx-sales-container");
     if(!container) return;
@@ -6715,7 +6766,7 @@
       .sort((a,b) => getOrderTs(b) - getOrderTs(a));
 
     if(!completedSales.length){
-      container.innerHTML = "Sin operaciones OKX registradas todavía. OKX solo admite ventas manuales por ahora.";
+      container.innerHTML = "Sin operaciones OKX registradas todavía.";
       return;
     }
 
@@ -6793,8 +6844,17 @@
     if(manualBtn){
       manualBtn.addEventListener('click', () => showManualSaleModal('okx'));
     }
+    const syncBtn = document.getElementById('btn-sync-okx-sales');
+    if(syncBtn){
+      syncBtn.addEventListener('click', () => syncOkxSales());
+    }
     if(typeof window.syncP2PManualSalesFromServer === "function") window.syncP2PManualSalesFromServer();
+    if(typeof syncOkxSales === 'function') syncOkxSales(true);
     if(typeof renderP2PDashboardFromOkx === 'function') renderP2PDashboardFromOkx();
+    // Mismo patrón que Bybit: corre todo el día de fondo mientras el panel
+    // esté abierto, para que una venta real nueva aparezca sola sin que el
+    // usuario tenga que tocar el botón de sync.
+    setInterval(() => syncOkxSales(true), 60000);
   }
 
   // Pestaña activa del bloque "Ventas Binance / Ventas Bybit / Ventas OKX"

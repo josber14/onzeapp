@@ -3972,8 +3972,21 @@ async function runBybitCycle(
   return { actions };
 }
 
-async function syncOkxOrdersToDb(tenantId: number, client: OkxP2PClient, label = "ONZE"): Promise<any[]> {
+// Exportada (dic 2026) para que app/api/okx/p2p-history/route.ts pueda
+// reusar EXACTAMENTE esta misma función en vez de reimplementar el mapeo de
+// campos de OKX por separado -- dos copias de esta lógica es justo el tipo
+// de "doble fuente de verdad" que ya causó los problemas de Capacity
+// documentados arriba en este archivo.
+export async function syncOkxOrdersToDb(tenantId: number, client: OkxP2PClient, label = "ONZE"): Promise<any[]> {
   let okxOrders: any[] = [];
+  // Igual que Binance/Bybit: dispara el motor de Capacity una sola vez por
+  // corrida de sync, solo si alguna venta pasó a "completed" recién acá --
+  // antes de este cambio, las ventas de OKX nunca llegaban a
+  // loadTenantSales() (lib/p2p-capacity-engine.ts) ni disparaban este motor,
+  // así que nunca descontaban ningún capacity -- pedido explícito del
+  // usuario (dic 2026): "estas ventas tienen que descontar el capacity y
+  // todo lo que hace una venta de bybit o binance tal cual".
+  let shouldTriggerCapacityEngine = false;
   try {
     const ordersRes = await client.getOrders({ page: 1, limit: 30, side: "all" });
     okxOrders = ordersRes?.data || [];
@@ -4001,17 +4014,27 @@ async function syncOkxOrdersToDb(tenantId: number, client: OkxP2PClient, label =
         counterparty: o.counterpartyDetail?.nickName || "",
         executedAt: new Date(Number(o.createdTimestamp)),
       };
+      // okxOrderStatusLabel() devuelve en minúscula ("completed") a
+      // diferencia de Binance/Bybit ("COMPLETED") -- ver cycle-stats.ts
+      // (COMPLETED_STATUSES ya contempla ambos casos) y
+      // p2p-capacity-engine.ts (mismo chequeo acá).
+      const isSellCompleted = data.status === "completed" && data.tradeType === "SELL";
       const existing = existingByOrderNumber.get(data.orderNumber);
       if (existing) {
-        if (existing.status !== data.status) toUpdate.push({ id: existing.id, status: data.status });
+        if (existing.status !== data.status) {
+          toUpdate.push({ id: existing.id, status: data.status });
+          if (isSellCompleted && existing.status !== "completed") shouldTriggerCapacityEngine = true;
+        }
       } else {
         toCreate.push(data);
+        if (isSellCompleted) shouldTriggerCapacityEngine = true;
       }
     }
     const ops: any[] = [];
     if (toCreate.length) ops.push(prisma.p2PBotOrder.createMany({ data: toCreate }));
     for (const u of toUpdate) ops.push(prisma.p2PBotOrder.update({ where: { id: u.id }, data: { status: u.status } }));
     if (ops.length) await prisma.$transaction(ops);
+    if (shouldTriggerCapacityEngine) await triggerCapacityEngineNow(tenantId);
   } catch (e: any) {}
   return okxOrders;
 }
