@@ -399,15 +399,22 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Si OKX, también trae los anuncios reales desde la API de OKX (dic 2026,
-    // integración nueva -- por ahora SOLO LECTURA: muestra el anuncio tal
-    // cual está en OKX, sin ninguna lógica de bot propia todavía -- "Monto",
-    // "Capital mínimo", "Margen", etc. quedan deshabilitados hasta que se
-    // construya el motor de precio para OKX en una sesión aparte, con
-    // confirmación explícita antes de tocar precio/cantidad reales. Probamos
+    // Si OKX, también trae los anuncios reales desde la API de OKX. Probamos
     // ambas monedas (CLP y VES) porque, a diferencia de Binance/Bybit, OKX no
     // tiene un único endpoint que liste "todos mis anuncios" sin filtrar por
     // side+cryptoCurrency+fiatCurrency.
+    //
+    // Bug real confirmado en vivo (dic 2026): este bloque se escribió para la
+    // integración de SOLO LECTURA (antes de que existiera el motor de precio
+    // real para OKX) y nunca se actualizó al construir ese motor -- hardcodeaba
+    // `botManaged:false, botEnabled:false` SIEMPRE (sin mirar la fila real en
+    // la base) y no mandaba ningún otro campo `botXxx` (Diferencia Top1,
+    // Margen, Capital mín competidor, etc.). La fila real en Neon tenía los
+    // valores correctos y el bot SÍ estaba gestionando el anuncio -- pero el
+    // panel, al refrescar, siempre mostraba el switch apagado y la
+    // configuración en blanco, dando la falsa impresión de "se apaga solo y
+    // borra lo que configuro". Ahora mapea exactamente los mismos campos que
+    // ya mapean los bloques de Binance/Bybit arriba.
     let okxAds: any[] = [];
     if (!exchange || exchange === "okx") {
       try {
@@ -444,9 +451,29 @@ export async function GET(req: NextRequest) {
                 payTime: Number(a.maxPaymentDurationInMinutes) || 15,
                 status: a.status === "new" && !a.isHidden ? "online" : "offline",
                 isActive: !a.isHidden,
-                botManaged: false,
-                botEnabled: false,
+                botManaged: localAd?.botManaged || false,
+                botEnabled: localAd?.botEnabled || false,
                 botStrategy: localAd?.botStrategy || "top1",
+                botTop1Diff: localAd?.botTop1Diff ? Number(localAd.botTop1Diff) : null,
+                botSpreadPct: localAd?.botSpreadPct ? Number(localAd.botSpreadPct) : null,
+                botPriceFloorPct: localAd?.botPriceFloorPct ? Number(localAd.botPriceFloorPct) : null,
+                botPriceSource: localAd?.botPriceSource || "capacity",
+                botCommissionPct: localAd?.botCommissionPct ? Number(localAd.botCommissionPct) : null,
+                botSafeMarginPct: localAd?.botSafeMarginPct ? Number(localAd.botSafeMarginPct) : null,
+                botManualRefPrice: localAd?.botManualRefPrice ? Number(localAd.botManualRefPrice) : null,
+                botMinCompetitorCapital: localAd?.botMinCompetitorCapital ? Number(localAd.botMinCompetitorCapital) : null,
+                botCompeteTransAmount: localAd?.botCompeteTransAmount ? Number(localAd.botCompeteTransAmount) : null,
+                botCompetePayTypes: localAd?.botCompetePayTypes as string[] | null || null,
+                botExcludedMerchants: localAd?.botExcludedMerchants as string[] | null || null,
+                botMatchAllowedMerchants: localAd?.botMatchAllowedMerchants as string[] | null || null,
+                botCycleInterval: localAd?.botCycleInterval ? Number(localAd.botCycleInterval) : null,
+                botCircuitBreakPct: localAd?.botCircuitBreakPct ? Number(localAd.botCircuitBreakPct) : null,
+                botDailyVolumeCapUsdt: localAd?.botDailyVolumeCapUsdt ? Number(localAd.botDailyVolumeCapUsdt) : null,
+                botMinAdPriceDiffPct: localAd?.botMinAdPriceDiffPct != null ? Number(localAd.botMinAdPriceDiffPct) : null,
+                botQtyManualTarget: localAd?.botQtyManualTarget != null ? Number(localAd.botQtyManualTarget) : null,
+                lastTargetNick: localAd?.lastTargetNick || null,
+                lastTargetPrice: localAd?.lastTargetPrice != null ? Number(localAd.lastTargetPrice) : null,
+                lastSafeFloor: localAd?.lastSafeFloor != null ? Number(localAd.lastSafeFloor) : null,
                 createdAt: a.createdTimestamp ? new Date(Number(a.createdTimestamp)).toISOString() : new Date().toISOString(),
                 fromOkx: true,
               });
