@@ -54,7 +54,25 @@ export async function GET(req: NextRequest) {
     }
     const ventaAmountsList = parseAmountsList(searchParams.get("ventaAmounts"));
     const compraAmountsList = parseAmountsList(searchParams.get("compraAmounts"));
-    const isMatrixMode = ventaAmountsList.length > 0 || compraAmountsList.length > 0;
+    // dic 2026, pedido explícito del usuario: el monitor en vivo del panel
+    // ahora quiere ver el Top 5 de cada lado DESDE EL PRINCIPIO, sin que la
+    // operadora tenga que elegir un Límite primero ("que aparezca con los
+    // competidores... sin límites ni nada eso"). `wantCandidates=1` (lo
+    // manda SOLO ese monitor) activa el modo Avanzado igual sin montos --
+    // cada lado sin lista propia usa `[null]` (sin filtro de monto, Top 5
+    // de TODO el mercado para ese método de pago). No cambia nada para el
+    // Explorador viejo (modo Avanzado de Compra), que nunca manda este flag.
+    const wantCandidates = searchParams.get("wantCandidates") === "1";
+    const isMatrixMode = ventaAmountsList.length > 0 || compraAmountsList.length > 0 || wantCandidates;
+    const ventaEntries: (number | null)[] = ventaAmountsList.length > 0 ? ventaAmountsList : (wantCandidates ? [null] : []);
+    const compraEntries: (number | null)[] = compraAmountsList.length > 0 ? compraAmountsList : (wantCandidates ? [null] : []);
+    // "Banco" (dic 2026, pedido explícito del usuario): un selector único
+    // (al lado del ecualizador en el monitor en vivo) para ver el Top 5 de
+    // un método de pago/banco específico (ej. "Mercantil") en vez del
+    // filtro "mismos métodos del anuncio" de siempre -- útil para armar la
+    // estrategia banco por banco a medida que se agreguen más. Si no viene,
+    // el comportamiento de siempre (mismos métodos del anuncio) sigue igual.
+    const payTypeFilter = searchParams.get("payType") || null;
 
     if (!localId) {
       return Response.json({ ok: false, error: "Falta el anuncio de referencia" }, { status: 400 });
@@ -100,7 +118,20 @@ export async function GET(req: NextRequest) {
       );
       const combined = pageResults.flatMap((p: any) => p?.data ?? []);
       let list = combined.map(normalizeBinanceAd);
-      if (ourPayMethods.length > 0) {
+      if (payTypeFilter) {
+        // "Banco" elegido a mano en el monitor en vivo -- reemplaza el
+        // filtro de siempre (métodos del anuncio) por ESE método puntual,
+        // comparación sin mayúsculas/minúsculas (los identificadores de
+        // Binance no siempre coinciden exacto en case).
+        const wanted = payTypeFilter.toLowerCase();
+        list = list.filter((c: any) => {
+          const cmpAll = [
+            ...(c.payments || []).map((p: any) => String(p)),
+            ...(c.paymentMethods || []).map((p: any) => String(p)),
+          ];
+          return cmpAll.some((p: string) => p.toLowerCase() === wanted);
+        });
+      } else if (ourPayMethods.length > 0) {
         list = list.filter((c: any) => {
           const cmpAll = [
             ...(c.payments || []).map((p: any) => String(p)),
@@ -162,17 +193,17 @@ export async function GET(req: NextRequest) {
       // quedan cortas para armar un top 10 confiable (mismo bug ya
       // documentado y resuelto en dic 2026 para ese otro modo).
       const [ventaFetched, compraFetched] = await Promise.all([
-        Promise.all(ventaAmountsList.map((amt) => fetchSide("BUY", amt, ventaMinCapital, 5))),
-        Promise.all(compraAmountsList.map((amt) => fetchSide("SELL", amt, compraMinCapital, 5))),
+        Promise.all(ventaEntries.map((amt) => fetchSide("BUY", amt, ventaMinCapital, 5))),
+        Promise.all(compraEntries.map((amt) => fetchSide("SELL", amt, compraMinCapital, 5))),
       ]);
-      const ventaResults = ventaAmountsList.map((amt, i) => {
+      const ventaResults = ventaEntries.map((amt, i) => {
         const top = topOf(ventaFetched[i], true);
         const candidates = topN(ventaFetched[i], true, 10);
         return top
           ? { amount: amt, price: Number(top.price), nickName: top.nickName, capital: Number(top.lastQuantity || 0), count: ventaFetched[i].length, candidates }
           : { amount: amt, price: null, count: ventaFetched[i].length, candidates: [] };
       });
-      const compraResults = compraAmountsList.map((amt, i) => {
+      const compraResults = compraEntries.map((amt, i) => {
         const top = topOf(compraFetched[i], false);
         const candidates = topN(compraFetched[i], false, 10);
         return top

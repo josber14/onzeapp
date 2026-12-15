@@ -749,7 +749,7 @@ function addP2PBotStyles(){
     .dj-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative;}
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-cell-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-cell-value{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
+    .dj-cell-value{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
     .dj-cell-sub{font-size:10px;color:#5b6b85;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-cell-venta .dj-cell-value{color:#2dd4ff;text-shadow:0 0 10px rgba(45,212,255,.45);}
     .dj-cell-competitor .dj-cell-value{color:#ffb627;text-shadow:0 0 10px rgba(255,182,39,.4);}
@@ -760,10 +760,12 @@ function addP2PBotStyles(){
        agrupando cada lado desde su precio hasta su Top 5. */
     .dj-screen-sub{display:flex;align-items:center;gap:8px;margin:-2px 0 10px;flex-wrap:wrap;}
     .dj-margin-badge{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.02);border:1px solid rgba(148,163,184,.1);border-radius:6px;padding:3px 9px;}
-    .dj-margin-badge-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;}
-    .dj-margin-badge-value{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-size:12px;color:#cbd5e1;}
+    .dj-margin-badge-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#fff;}
+    .dj-screen-head .dj-margin-badge{position:absolute;left:50%;transform:translateX(-50%);}
+    .dj-margin-badge-value{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-size:12px;color:#cbd5e1;}
     .dj-margin-badge.dj-pos .dj-margin-badge-value{color:#39ff8f;text-shadow:0 0 8px rgba(57,255,143,.4);}
     .dj-margin-badge.dj-neg .dj-margin-badge-value{color:#ff4d6a;text-shadow:0 0 8px rgba(255,77,106,.35);}
+    .dj-bank-select option{background:#0b0f18;color:#f1f5f9;}
     .dj-limits-btn{margin-left:auto;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.25);color:#2dd4ff;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 9px;border-radius:6px;cursor:pointer;font-family:inherit;}
     .dj-limits-btn:hover{background:rgba(45,212,255,.14);}
     .dj-limits-panel{margin-bottom:10px;padding:8px;background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;}
@@ -789,7 +791,13 @@ function addP2PBotStyles(){
        a los botones de al lado ni cambiar el ancho de la fila. */
     .dj-box-limits{position:relative;display:inline-block;vertical-align:top;margin:0 8px 8px 0;}
     .dj-box-limits .dj-limits-btn{margin-left:0;}
-    .dj-box-limits .dj-limits-panel{position:absolute;top:100%;left:0;z-index:20;min-width:220px;margin-top:4px;margin-bottom:0;}
+    /* El panel original tenía un fondo casi transparente (pensado para
+       cuando empujaba el contenido hacia abajo, no para flotar encima).
+       Ahora que es un flotante (position:absolute), necesita un fondo
+       SÓLIDO -- si no, se ve el texto de atrás (Venta actual, Compitiendo,
+       etc.) transparentándose a través de los chips, como reportó el
+       usuario. */
+    .dj-box-limits .dj-limits-panel{position:absolute;top:100%;left:0;z-index:20;min-width:220px;margin-top:4px;margin-bottom:0;background:#0b0f18;box-shadow:0 8px 20px -6px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.3);}
     .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
     .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
     /* Lista "con quién podría estar compitiendo" -- top 5 Venta y top 5
@@ -802,9 +810,33 @@ function addP2PBotStyles(){
     .dj-top5-row.dj-top5-qualify{background:rgba(57,255,143,.08);border-radius:6px;margin:0 -6px;padding:4px 6px;}
     .dj-top5-row.dj-top5-qualify .dj-top5-rank{width:auto;font-size:11px;}
     .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
-    .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-top5-cap{font-size:9px;color:#64748b;flex:0 0 auto;white-space:nowrap;}
-    .dj-top5-price{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
+    .dj-top5-nick{flex:0 1 62px;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-cap{font-size:9px;color:#fff;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-price{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
+    .dj-top5-margin{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:11px;flex:0 0 auto;min-width:48px;text-align:right;}
+    .dj-top5-margin.dj-pos{color:#39ff8f;text-shadow:0 0 8px rgba(57,255,143,.35);}
+    .dj-top5-margin.dj-neg{color:#ff4d6a;text-shadow:0 0 8px rgba(255,77,106,.3);}
+    .dj-ctrl-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+    .dj-ctrl-btn{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);color:#8c9bb5;font-size:11px;font-weight:700;padding:5px 10px;border-radius:14px;cursor:pointer;font-family:inherit;}
+    .dj-ctrl-btn.dj-ctrl-on{background:rgba(57,255,143,.08);border-color:rgba(57,255,143,.4);color:#39ff8f;}
+    .dj-ctrl-btn.dj-ctrl-off{background:rgba(255,77,106,.08);border-color:rgba(255,77,106,.35);color:#ff4d6a;}
+    .dj-ctrl-btn:disabled{opacity:.5;cursor:default;}
+
+    /* "Configuración" con el mismo display de DJ (dic 2026, pedido explícito
+       del usuario) -- SOLO look & feel: ningún id/onchange/condicional de
+       los 12 campos se tocó, esto es puro reskin de .dj-display/.dj-screen
+       (mismas clases que ya usa "En vivo") alrededor del .bot-config-grid
+       que ya existía. */
+    .dj-config-screen{padding:12px 12px 4px;}
+    .dj-config-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    .dj-config-grid label{display:flex;flex-direction:column;gap:3px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#9db3d6;}
+    .dj-config-grid input,.dj-config-grid select{padding:7px 10px;border-radius:7px;border:1px solid rgba(148,163,184,.18);background:rgba(0,0,0,.3);color:#f1f5f9;font-size:13px;font-weight:600;outline:none;font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;transition:border-color .15s;}
+    .dj-config-grid select{font-family:inherit;font-weight:600;}
+    .dj-config-grid input:focus,.dj-config-grid select:focus{border-color:#2dd4ff;box-shadow:0 0 0 3px rgba(45,212,255,.12);}
+    .dj-config-grid input::placeholder{color:#475569;}
+    .dj-config-grid input:disabled{opacity:.6;color:#9db3d6;}
+    .dj-config-grid .help-text{font-size:9px;color:#64748b;margin-top:1px;text-transform:none;letter-spacing:0;font-weight:500;}
+    .dj-config-grid .btn.small.ghost{background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.25);color:#2dd4ff;}
     /* "Apagado por margen estipulado" (dic 2026, pedido explícito del
        usuario) -- fila para configurar el % y, si ya se disparó, alerta
        roja con el botón "Reactivar anuncio". */
@@ -2214,7 +2246,9 @@ function addP2PBotStyles(){
         </div>
       </div>`}
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
-        <div class="bot-config-grid">
+        <div class="dj-display dj-config-display"><div class="dj-screen dj-config-screen">
+        <div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">Configuración</span><span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span></div>
+        <div class="bot-config-grid dj-config-grid">
           <label>Estrategia
             <select id="adCfg_${realId}_Strategy" onchange="botAdCfgStrategyChange('${realId}',this.value);botSaveAdCfgField('${realId}','botStrategy',this.value)">
               <option value="top1" ${strategy==='top1'?'selected':''}>Top 1</option>
@@ -2309,8 +2343,8 @@ function addP2PBotStyles(){
             </span>
             <span class="help-text">Vacío = Max (repone solo al 100% del saldo real, como siempre). Un número = techo fijo que el bot mantiene solo hasta ahí, nunca más, hasta que vuelvas a tocar Max.</span>
           </label>` : ''}
-          ${(String(a.fiat||'').toUpperCase()==='VES') ? `<div style="grid-column:1/-1;border:1px solid rgba(96,165,250,.25);border-radius:10px;padding:10px 12px;background:rgba(96,165,250,.05);">
-            <div style="font-size:11px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Límite y cantidad del anuncio (VES)</div>
+          ${(String(a.fiat||'').toUpperCase()==='VES') ? `<div style="grid-column:1/-1;border:1px solid rgba(45,212,255,.25);border-radius:10px;padding:10px 12px;background:rgba(45,212,255,.05);">
+            <div style="font-size:11px;font-weight:900;color:#2dd4ff;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Límite y cantidad del anuncio (VES)</div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
               <label>Límite mínimo (${a.fiat||'VES'})
                 <input id="adCfg_${realId}_MinAmount" type="text" inputmode="numeric" value="${a.minAmount!=null && Number(a.minAmount)>0 ? Number(a.minAmount).toLocaleString('es-CL') : ''}" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="botSaveAdCfgField('${realId}','minAmount',this.value.replace(/[^\\d]/g,''))">
@@ -2364,8 +2398,16 @@ function addP2PBotStyles(){
             <span class="help-text">Distancia mínima con tus otros anuncios (Binance exige ≥0.1%)</span>
           </label></form>
         </div>
+        </div></div>
         <div class="bot-explore" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.12);">
-          <div id="adLiveMonitor_${realId}" style="display:none;margin-bottom:10px;"></div>
+          <!-- dic 2026, pedido explícito del usuario: para anuncios de VENTA
+               se eliminó el Explorador (buscar → tabla → aplicar) -- el
+               cuadro "En vivo" de abajo (adLiveMonitor) ahora se muestra
+               siempre, sin pasos previos, y sus propios controles configuran
+               el anuncio real directo. Para Compra (isBuy) no se tocó nada:
+               sigue el flujo viejo (Explorador + Aplicar) -- ver
+               botRenderBuyExploreLiveMonitorLegacy más abajo. -->
+          ${isBuy ? `<div id="adLiveMonitor_${realId}" style="display:none;margin-bottom:10px;"></div>
           <button type="button" class="btn small ghost" onclick="window.botToggleMarketExplore('${realId}')" style="font-size:12px;">🔍 Explorador de mercado</button>
           <div id="adExplore_${realId}" class="bot-explore-panel" style="display:none;">
             <div style="display:flex;gap:6px;margin-bottom:10px;">
@@ -2433,7 +2475,7 @@ function addP2PBotStyles(){
               <button type="button" class="btn small" onclick="window.botRunMarketExploreAdvanced('${realId}', ${isBuy})" style="margin-top:12px;font-size:12px;">🔎 Buscar estrategias</button>
               <div id="adExplore_${realId}_AdvResult"></div>
             </div>
-          </div>
+          </div>` : `<div id="adLiveMonitor_${realId}" style="margin-bottom:10px;"></div>`}
         </div>
       </div>
     </div>`;
@@ -3331,11 +3373,15 @@ function addP2PBotStyles(){
 
   function botLiveMonitorStorageKey(realId){ return 'P2P_LIVE_MONITOR_' + realId; }
 
+  // dic 2026: devuelve SIEMPRE un objeto (nunca null) -- el cuadro "En vivo"
+  // de Venta ahora se muestra desde el principio, antes de elegir nada, así
+  // que "nada guardado todavía" se representa como selección vacía ({}), no
+  // como ausencia de estado.
   function botLiveMonitorGetApplied(realId){
     try {
       var raw = localStorage.getItem(botLiveMonitorStorageKey(realId));
-      return raw ? JSON.parse(raw) : null;
-    } catch(e) { return null; }
+      return raw ? JSON.parse(raw) : {};
+    } catch(e) { return {}; }
   }
 
   function botLiveMonitorSetApplied(realId, data){
@@ -3363,6 +3409,15 @@ function addP2PBotStyles(){
   window.__liveMonitorLimitsOpen = window.__liveMonitorLimitsOpen || {};
   window.__liveMonitorCapitalOpen = window.__liveMonitorCapitalOpen || {};
   window.__liveMonitorMarginOpen = window.__liveMonitorMarginOpen || {};
+  window.__liveMonitorBankOpen = window.__liveMonitorBankOpen || {};
+  // "Activar la estrategia y el bot desde esa pantalla en vivo" (dic 2026,
+  // pedido explícito del usuario) -- cache del estado real del anuncio
+  // (Bot encendido, Anuncio online en Binance), para que los botones de acá
+  // sigan mostrando el último estado conocido aunque este render puntual no
+  // traiga el objeto completo del anuncio (ver botRenderExploreLiveMonitor:
+  // la mayoría de los re-renders solo pasan el realId, no el ad completo --
+  // solo botRefreshAdPrices y el primer render lo traen fresco).
+  window.__liveMonitorAdState = window.__liveMonitorAdState || {};
   // "Apagado por margen estipulado" (dic 2026) -- cache local SOLO para que
   // el % que el usuario acaba de guardar/reactivar se vea al instante en
   // pantalla, sin esperar a los ~12s del próximo refresh real del anuncio
@@ -3402,19 +3457,28 @@ function addP2PBotStyles(){
 
   async function botFetchLiveMonitorTop5(realId){
     var applied = botLiveMonitorGetApplied(realId);
-    if(!applied) return;
     var ventaLimit = botLiveMonitorVentaLimit(applied);
     var compraLimit = botLiveMonitorCompraLimit(applied);
-    if(!ventaLimit && !compraLimit) return;
     var label = window.botActiveLabel || "ONZE";
     try{
-      var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label);
+      // dic 2026, pedido explícito del usuario: "que aparezca con los
+      // competidores... sin límites ni nada eso" -- wantCandidates=1 le pide
+      // al servidor el Top 5 de cada lado AUNQUE no se haya elegido ningún
+      // Límite todavía (sin filtro de monto, todo el mercado para ese
+      // método de pago). Si ya se eligió un Límite, igual se manda (filtra
+      // normal). Nunca cambia el comportamiento del Explorador viejo de
+      // Compra: ese nunca manda este flag.
+      var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label) + "&wantCandidates=1";
       if(ventaLimit) url += "&ventaAmounts=" + encodeURIComponent(ventaLimit);
       if(compraLimit) url += "&compraAmounts=" + encodeURIComponent(compraLimit);
       var ventaMinCapital = botLiveMonitorVentaMinCapital(applied);
       var compraMinCapital = botLiveMonitorCompraMinCapital(applied);
       if(ventaMinCapital) url += "&ventaMinCapital=" + encodeURIComponent(ventaMinCapital);
       if(compraMinCapital) url += "&compraMinCapital=" + encodeURIComponent(compraMinCapital);
+      // "Banco" (dic 2026, pedido explícito del usuario): un selector único
+      // para los dos lados -- filtra el Top 5 por ese método de pago
+      // puntual en vez de "mismos métodos del anuncio".
+      if(applied.bankFilter) url += "&payType=" + encodeURIComponent(applied.bankFilter);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;
@@ -3459,6 +3523,10 @@ function addP2PBotStyles(){
     if(side === 'venta') applied.ventaLimit = amount; else applied.compraLimit = amount;
     botLiveMonitorSetApplied(realId, applied);
     delete window.__liveMonitorTop5[realId];
+    // Pedido explícito del usuario (dic 2026): al elegir una opción (chip o
+    // monto libre) el panel se cierra solo -- antes quedaba abierto tapando
+    // el resto del cuadro hasta que el usuario lo cerraba a mano.
+    window.__liveMonitorLimitsOpen[realId + '_' + side] = false;
     window.botRenderExploreLiveMonitor(realId);
     botFetchLiveMonitorTop5(realId);
     // Si ya hay un % estipulado activo, el límite que vigila el guard en el
@@ -3467,6 +3535,20 @@ function addP2PBotStyles(){
     // se re-guarda junto al mismo % para que no queden desincronizados.
     if(side === 'compra' && window.__liveMonitorGuard[realId] && window.__liveMonitorGuard[realId].pct != null){
       window.botSetMarginGuardPct(realId, window.__liveMonitorGuard[realId].pct);
+    }
+    // dic 2026, pedido explícito del usuario: "se selecciona y de ahí hace
+    // toda la estrategia el bot" -- para anuncios de VENTA, elegir el
+    // Límite acá configura de verdad el anuncio, al toque, sin pasos de
+    // más. Mismo campo y mismo guardado que ya usa "Competir en lista de
+    // monto" en Configuración (botCompeteTransAmount) -- este control solo
+    // escribe ese mismo campo real, no inventa uno nuevo. Compra queda
+    // fuera (sigue siendo solo exploratorio acá, "Solo Venta por ahora").
+    var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var isBuyAd = pillEl && pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    if(!isBuyAd && side === 'venta'){
+      botSaveAdCfgField(realId, 'botCompeteTransAmount', String(amount));
+      var amountInp = document.getElementById("adCfg_" + realId + "_CompeteTransAmount");
+      if(amountInp) amountInp.value = Number(amount).toLocaleString('es-CL');
     }
   };
 
@@ -3486,8 +3568,19 @@ function addP2PBotStyles(){
     if(side === 'venta') applied.ventaMinCapital = amount || null; else applied.compraMinCapital = amount || null;
     botLiveMonitorSetApplied(realId, applied);
     delete window.__liveMonitorTop5[realId];
+    window.__liveMonitorCapitalOpen[realId + '_' + side] = false;
     window.botRenderExploreLiveMonitor(realId);
     botFetchLiveMonitorTop5(realId);
+    // dic 2026: mismo criterio que el Límite de arriba -- en Venta, esto
+    // configura de verdad el filtro real del anuncio (botMinCompetitorCapital,
+    // el mismo campo de "Capital min competidor" en Configuración).
+    var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var isBuyAd = pillEl && pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    if(!isBuyAd && side === 'venta'){
+      botSaveAdCfgField(realId, 'botMinCompetitorCapital', amount ? String(amount) : '');
+      var capInp = document.getElementById("adCfg_" + realId + "_MinCompetitorCapital");
+      if(capInp) capInp.value = amount || '';
+    }
   };
 
   window.botToggleLiveMonitorCapital = function(realId, side){
@@ -3506,11 +3599,47 @@ function addP2PBotStyles(){
     if(pct != null && (isNaN(pct) || pct <= 0)) pct = null;
     applied.compraMarginPct = pct;
     botLiveMonitorSetApplied(realId, applied);
+    window.__liveMonitorMarginOpen[realId] = false;
     window.botRenderExploreLiveMonitor(realId);
+    // dic 2026, pedido explícito del usuario: "Margen deseado" PARA
+    // ANUNCIOS DE VENTA es el mismo número que "Margen seguridad (%)" en
+    // Configuración (botSafeMarginPct) -- mismo campo, mismo guardado,
+    // ahora también editable desde acá. En "Precio fuente: Competidor" ese
+    // campo significa otra cosa (Diferencia de puntos, no un %) -- ahí no
+    // se toca nada real, el % queda solo informativo (como ya era antes).
+    var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var isBuyAd = pillEl && pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    var priceSourceSel = document.getElementById("adCfg_" + realId + "_PriceSource");
+    var isCompetitorMode = priceSourceSel && priceSourceSel.value === 'competitor';
+    if(!isBuyAd && !isCompetitorMode && pct != null){
+      botSaveAdCfgField(realId, 'botSafeMarginPct', String(pct));
+      var marginInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
+      if(marginInp) marginInp.value = pct;
+      if(typeof botAdUpdateSafeMarginHint === 'function') botAdUpdateSafeMarginHint(realId);
+    }
   };
 
   window.botToggleLiveMonitorMargin = function(realId){
     window.__liveMonitorMarginOpen[realId] = !window.__liveMonitorMarginOpen[realId];
+    window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // "Banco" (dic 2026, pedido explícito del usuario) -- selector único para
+  // ver el Top 5 de los dos lados filtrado por un método de pago puntual
+  // (ej. "Mercantil"). Puramente informativo/exploratorio, como Capital
+  // competidor -- no toca ningún campo real del anuncio.
+  window.botSetLiveMonitorBank = function(realId, bank){
+    var applied = botLiveMonitorGetApplied(realId);
+    applied.bankFilter = bank;
+    botLiveMonitorSetApplied(realId, applied);
+    delete window.__liveMonitorTop5[realId];
+    window.__liveMonitorBankOpen[realId] = false;
+    window.botRenderExploreLiveMonitor(realId);
+    botFetchLiveMonitorTop5(realId);
+  };
+
+  window.botToggleLiveMonitorBank = function(realId){
+    window.__liveMonitorBankOpen[realId] = !window.__liveMonitorBankOpen[realId];
     window.botRenderExploreLiveMonitor(realId);
   };
 
@@ -3567,12 +3696,49 @@ function addP2PBotStyles(){
     }
   };
 
+  // Copia exacta de la versión vieja de botDjTop5Rows (antes de mover el
+  // precio a la izquierda y agregar la columna de margen por fila, dic
+  // 2026) -- usada SOLO por la pantalla legacy de Compra
+  // (botRenderBuyExploreLiveMonitorLegacy), para no tocarle nada mientras
+  // se rediseña la pantalla nueva de Venta.
+  function botDjTop5RowsLegacy(candidates, dec, color, marginCheck, fiat){
+    if(!candidates || candidates.length === 0){
+      return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
+    }
+    return candidates.map(function(c, i){
+      var qualifies = false;
+      if(i === 0 && marginCheck && marginCheck.ventaLive != null && marginCheck.marginPct != null && Number(c.price) > 0){
+        var rowMargin = (marginCheck.ventaLive - Number(c.price)) / Number(c.price) * 100;
+        qualifies = rowMargin >= marginCheck.marginPct;
+      }
+      var capText = c.capital ? Number(c.capital).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' USDT' : '';
+      var limitBits = [];
+      var limitSuffix = fiat ? (' ' + fiat) : '';
+      if(c.minAmount) limitBits.push('mín ' + Number(c.minAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
+      if(c.maxAmount) limitBits.push('máx ' + Number(c.maxAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
+      if(limitBits.length) capText += (capText ? ' ' : '') + '(' + limitBits.join(' / ') + ')';
+      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + '">' +
+        '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
+        '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
+        '<span class="dj-top5-cap">' + capText + '</span>' +
+        '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
   // marginCheck (opcional, solo Top 5 Compra): { ventaLive, marginPct } --
   // si se pasa, resalta en verde cada fila que YA te da ese % de ganancia
   // o más contra el precio de Venta actual (pedido explícito del usuario,
   // dic 2026: "buscar la oportunidad en base a la ganancia que quiero
   // buscar"). No cambia ningún precio real, solo pinta distinto.
-  function botDjTop5Rows(candidates, dec, color, marginCheck){
+  // side/refPrice (dic 2026, pedido explícito del usuario): agrega una
+  // columna de margen POR FILA (no solo la #1) -- "el margen que gano
+  // dependiendo el precio de cada anuncio". Venta: este precio sería mi
+  // precio de Venta, comparado contra el mejor Compra conocido (refPrice).
+  // Compra: este precio sería mi precio de Compra, comparado contra el
+  // precio de Venta actual (refPrice). Verde si es positivo, rojo si es
+  // negativo -- mismo criterio que el resto de la pantalla (margin>=0).
+  function botDjTop5Rows(candidates, dec, color, marginCheck, fiat, side, refPrice){
     if(!candidates || candidates.length === 0){
       return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
     }
@@ -3585,14 +3751,43 @@ function addP2PBotStyles(){
       // "oportunidad" que en la práctica no se puede tomar.
       var qualifies = false;
       if(i === 0 && marginCheck && marginCheck.ventaLive != null && marginCheck.marginPct != null && Number(c.price) > 0){
-        var rowMargin = (marginCheck.ventaLive - Number(c.price)) / Number(c.price) * 100;
-        qualifies = rowMargin >= marginCheck.marginPct;
+        var rowMarginCheck = (marginCheck.ventaLive - Number(c.price)) / Number(c.price) * 100;
+        qualifies = rowMarginCheck >= marginCheck.marginPct;
       }
+      // dic 2026, pedido explícito del usuario: "campo nuevo q muestre el
+      // margen q gano dependiendo el precio de cada anuncio" -- margen que
+      // ganaría SI el anuncio operara al precio de ESTE competidor puntual
+      // (no solo el #1). Venta: este precio sería mi Venta, contra el mejor
+      // Compra conocido (refPrice). Compra: este precio sería mi Compra,
+      // contra mi Venta actual (refPrice). Verde si da positivo, rojo si da
+      // negativo -- mismo criterio que el resto de la pantalla.
+      var rowMargin = null;
+      if(refPrice != null && Number(c.price) > 0){
+        if(side === 'venta') rowMargin = (Number(c.price) - refPrice) / refPrice * 100;
+        else if(side === 'compra') rowMargin = (refPrice - Number(c.price)) / Number(c.price) * 100;
+      }
+      var marginHtml = rowMargin != null
+        ? '<span class="dj-top5-margin ' + (rowMargin >= 0 ? 'dj-pos' : 'dj-neg') + '">' + (rowMargin >= 0 ? '+' : '') + rowMargin.toFixed(3) + '%</span>'
+        : '<span class="dj-top5-margin" style="color:#475569;">—</span>';
+      // dic 2026, pedido explícito del usuario: al lado de la cantidad USDT
+      // del competidor, mostrar también SU límite real mínimo/máximo de
+      // transacción (minAmount/maxAmount, ya vienen del servidor -- ver
+      // topN() en market-explore/route.ts).
+      var capText = c.capital ? Number(c.capital).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' USDT' : '';
+      var limitBits = [];
+      var limitSuffix = fiat ? (' ' + fiat) : '';
+      if(c.minAmount) limitBits.push('mín ' + Number(c.minAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
+      if(c.maxAmount) limitBits.push('máx ' + Number(c.maxAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
+      if(limitBits.length) capText += (capText ? ' ' : '') + '(' + limitBits.join(' / ') + ')';
+      // dic 2026, pedido explícito del usuario: "mueve el precio de los
+      // comerciantes a la izquierda" -- el precio ahora va justo después
+      // del puesto (#1, #2...), no al final de la fila.
       return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + '">' +
         '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
-        '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
-        '<span class="dj-top5-cap">' + (c.capital ? Number(c.capital).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' USDT' : '') + '</span>' +
         '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
+        '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
+        '<span class="dj-top5-cap">' + capText + '</span>' +
+        marginHtml +
       '</div>';
     }).join('');
   }
@@ -3666,6 +3861,25 @@ function addP2PBotStyles(){
     '</div>';
   }
 
+  // "Banco: Mercantil ▾" -- mismo patrón que Límite/Capital competidor
+  // (pedido explícito del usuario: "ponlo al lado de capital competidor
+  // ahi es donde tiene que ir"), al lado de "Capital competidor" en la fila
+  // de Venta. Filtra el Top 5 de los DOS lados por ese método de pago
+  // puntual -- ver botSetLiveMonitorBank.
+  function botDjBankBlock(realId, selectedBank, bankOptions){
+    var chipsHtml = bankOptions.map(function(b){
+      var active = b === selectedBank;
+      return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorBank(\'' + realId + '\', \'' + String(b).replace(/'/g, '') + '\')">' + escHtml(b) + '</button>';
+    }).join('');
+    var open = !!window.__liveMonitorBankOpen[realId];
+    return '<div class="dj-box-limits">' +
+      '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorBank(\'' + realId + '\')">Banco: ' + (selectedBank ? escHtml(selectedBank) : '—') + ' ▾</button>' +
+      '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
+        '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
   // dic 2026, pedido explícito del usuario: el monitor "En vivo" es ahora
   // parte FIJA de la tarjeta del anuncio (ver el div adLiveMonitor_${realId}
   // en botRenderAdPill), no un div adentro del resultado del Explorador --
@@ -3690,11 +3904,290 @@ function addP2PBotStyles(){
   // Acepta realId (string) o el objeto `a` del anuncio con datos frescos ya
   // incluidos -- botRefreshAdPrices (más abajo) llama con el objeto
   // completo cada ~12s; el resto de los call sites solo tiene el id.
+  // dic 2026, pedido explícito del usuario: "quiero que esa pantalla... me
+  // salga sin necesidad de buscar una estrategia... eliminar todos esos
+  // pasos" -- para anuncios de VENTA el Explorador (buscar → tabla →
+  // aplicar) se reemplaza del todo por este cuadro "En vivo", que ahora se
+  // muestra SIEMPRE (no hace falta aplicar nada antes) y cuyos propios
+  // controles (Límite, Capital competidor, Margen deseado) configuran el
+  // anuncio real directo, al tocarlos -- ver botSetLiveMonitorLimit/
+  // botSetLiveMonitorCapital/botSetLiveMonitorMarginPct más abajo. Alcance
+  // confirmado con el usuario: "Solo Venta por ahora" -- Compra sigue
+  // exactamente igual que antes (botRenderBuyExploreLiveMonitorLegacy).
   window.botRenderExploreLiveMonitor = function(realIdOrAd){
     var realId = typeof realIdOrAd === 'object' ? String(realIdOrAd.id) : String(realIdOrAd);
     var liveAd = typeof realIdOrAd === 'object' ? realIdOrAd : null;
     var el = document.getElementById('adLiveMonitor_' + realId);
     if(!el) return;
+    var pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var isBuyAd = pillEl && pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    if(isBuyAd){ botRenderBuyExploreLiveMonitorLegacy(realId, liveAd, el); return; }
+
+    // applied nunca es null (botLiveMonitorGetApplied devuelve {} si no hay
+    // nada guardado todavía) -- arranca vacío, esperando que se elija un
+    // Límite en cada lado (Venta y Compra), como confirmó el usuario.
+    var applied = botLiveMonitorGetApplied(realId);
+    var fiat = getAdFiat(realId);
+    var dec = (typeof priceDecimalsFor === 'function') ? priceDecimalsFor(fiat) : 2;
+
+    // "Banco" (dic 2026, pedido explícito del usuario): selector único (al
+    // lado de donde se mueve el ecualizador) para ver el Top 5 de un método
+    // de pago puntual -- "ahorita por defecto que siempre tenga Mercantil
+    // porque es el banco que uso". Se arma con los métodos de pago reales
+    // ya configurados en el anuncio (liveAd.paymentMethods); si todavía no
+    // incluye Mercantil, se agrega igual como opción (para que el default
+    // nunca falte, aunque el anuncio aún no lo tenga). Se cachea para que
+    // un render sin liveAd (ej. tras el fetch del Top 5) no pierda la lista.
+    window.__liveMonitorBankOptions = window.__liveMonitorBankOptions || {};
+    if(liveAd && Array.isArray(liveAd.paymentMethods) && liveAd.paymentMethods.length){
+      window.__liveMonitorBankOptions[realId] = liveAd.paymentMethods.filter(Boolean);
+    }
+    var bankOptions = (window.__liveMonitorBankOptions[realId] || []).slice();
+    if(!bankOptions.some(function(b){ return /mercantil/i.test(b); })) bankOptions.push('Mercantil');
+    if(!bankOptions.some(function(b){ return /banco de venezuela/i.test(b); })) bankOptions.push('Banco de Venezuela');
+    var selectedBank = applied.bankFilter || bankOptions.find(function(b){ return /mercantil/i.test(b); }) || bankOptions[0];
+    if(!applied.bankFilter && selectedBank){
+      applied.bankFilter = selectedBank;
+      botLiveMonitorSetApplied(realId, applied);
+    }
+
+    // "Activar la estrategia y el bot desde esa pantalla en vivo" (dic 2026,
+    // pedido explícito del usuario) -- mismos 2 switches que ya existen en
+    // el encabezado de la tarjeta (Bot / Anuncio), reusando EXACTAMENTE las
+    // mismas funciones reales (window.botToggleAdMain/window.toggleAdOnline)
+    // -- esto es solo un acceso directo, no una lógica nueva.
+    if(liveAd){
+      window.__liveMonitorAdState[realId] = {
+        id: liveAd.id,
+        adId: liveAd.adId || '',
+        botEnabled: liveAd.botEnabled === true,
+        adOnline: liveAd.status === 'online' || liveAd.status === 'active',
+        fromBinance: !!liveAd.fromBinance,
+        tradeType: liveAd.tradeType || 'SELL'
+      };
+    }
+    var adState = window.__liveMonitorAdState[realId] || {};
+
+    var liveSpan = document.getElementById("botAdPrice_" + realId);
+    var ventaLiveParsed = liveAd && liveAd.price != null ? Number(liveAd.price) : (liveSpan ? parseFloat(liveSpan.textContent) : NaN);
+    var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : null;
+    var safeFloor = liveAd && liveAd.lastSafeFloor != null ? Number(liveAd.lastSafeFloor) : null;
+
+    var ventaLimit = botLiveMonitorVentaLimit(applied);
+    var compraLimit = botLiveMonitorCompraLimit(applied);
+    var ventaMinCapital = botLiveMonitorVentaMinCapital(applied);
+    var compraMinCapital = botLiveMonitorCompraMinCapital(applied);
+    var compraMarginPct = botLiveMonitorCompraMarginPct(applied);
+    // dic 2026, pedido explícito del usuario: el Top 5 de cada lado se pide
+    // SIEMPRE, no solo cuando se elige un Límite -- "que aparezca con los
+    // competidores... sin límites ni nada eso... como si me estuviera
+    // recién metiendo a p2p". Sin Límite elegido, el servidor ya sabe
+    // devolver el Top 5 de TODO el mercado (ver wantCandidates en
+    // botFetchLiveMonitorTop5).
+    var top5Data = window.__liveMonitorTop5[realId];
+    botEnsureLiveMonitorTop5Timer(realId);
+
+    // "Apagado por margen estipulado" (dic 2026) -- cuando llega el anuncio
+    // fresco (liveAd, cada ~12s vía botRefreshAdPrices) el servidor manda la
+    // verdad y se usa para refrescar el cache local; si no llegó todavía
+    // (ej. justo después de guardar el %), se usa lo último guardado en el
+    // cache para que no "parpadee" a vacío mientras tanto.
+    var guardCached = window.__liveMonitorGuard[realId];
+    var guardPct, guardTriggered, guardTriggeredPrice, guardTriggeredNick;
+    if(liveAd){
+      guardPct = liveAd.marginGuardPct != null ? Number(liveAd.marginGuardPct) : null;
+      guardTriggered = !!liveAd.marginGuardTriggered;
+      guardTriggeredPrice = liveAd.marginGuardTriggeredPrice != null ? Number(liveAd.marginGuardTriggeredPrice) : null;
+      guardTriggeredNick = liveAd.marginGuardTriggeredNick || null;
+      window.__liveMonitorGuard[realId] = { pct: guardPct, limit: liveAd.marginGuardLimit != null ? Number(liveAd.marginGuardLimit) : null, triggered: guardTriggered };
+    } else {
+      guardPct = guardCached ? guardCached.pct : null;
+      guardTriggered = guardCached ? !!guardCached.triggered : false;
+      guardTriggeredPrice = null;
+      guardTriggeredNick = null;
+    }
+
+    var targetNick, targetPrice;
+    if(top5Data && top5Data.venta && top5Data.venta[0]){
+      targetNick = top5Data.venta[0].nickName || null;
+      targetPrice = Number(top5Data.venta[0].price);
+    } else {
+      targetNick = liveAd && liveAd.lastTargetNick ? String(liveAd.lastTargetNick) : null;
+      targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
+    }
+
+    var compraCompetitorPrice = (top5Data && top5Data.compra && top5Data.compra[0]) ? Number(top5Data.compra[0].price) : null;
+    var compraCompetitorNick = (top5Data && top5Data.compra && top5Data.compra[0]) ? (top5Data.compra[0].nickName || null) : null;
+
+    // Margen en vivo: venta actual vs. el mejor competidor de Compra ya
+    // encontrado. Ya no hay "piso elegido" (no hay más Aplicar) -- sin un
+    // competidor de Compra todavía cargado, el margen queda "sin datos" en
+    // vez de estimarse con un valor viejo.
+    var marginRef = compraCompetitorPrice;
+    var margin = (ventaLive != null && !isNaN(ventaLive) && marginRef) ? (ventaLive - marginRef) / marginRef * 100 : null;
+
+    // "Margen deseado" (dic 2026, pedido explícito del usuario): reusa el
+    // mismo `margin`/`marginRef` de arriba (ya es contra el MEJOR
+    // comprador conocido) -- si ya lo cumple, se avisa; si no, se calcula a
+    // qué precio de Venta habría que estar para lograrlo HOY con ese mismo
+    // comprador.
+    var marginAlreadyMet = margin != null && compraMarginPct != null && margin >= compraMarginPct;
+    var neededVentaPrice = (compraMarginPct != null && marginRef) ? marginRef * (1 + compraMarginPct / 100) : null;
+
+    // "Hasta dónde subir" en Compra: dic 2026 -- ahora se calcula con el
+    // margen REAL ya configurado en el anuncio (Margen seguridad % +
+    // Comisión %, los mismos campos que usa el motor para el piso de
+    // Venta), no con una estrategia vieja elegida a mano. Solo tiene
+    // sentido en el modo normal (Capacity/Manual) -- en "Precio fuente:
+    // Competidor" ese mismo campo es "Diferencia de puntos" (no un %), así
+    // que ahí se deja en blanco.
+    var priceSourceSel = document.getElementById("adCfg_" + realId + "_PriceSource");
+    var isCompetitorModeView = priceSourceSel ? priceSourceSel.value === 'competitor' : (liveAd && liveAd.botPriceSource === 'competitor');
+    var realMarginPct = (liveAd && liveAd.botSafeMarginPct != null && !isCompetitorModeView)
+      ? (Number(liveAd.botSafeMarginPct) + (Number(liveAd.botCommissionPct) || 0))
+      : null;
+    var compraCeiling = (ventaLive != null && !isNaN(ventaLive) && realMarginPct != null && isFinite(realMarginPct))
+      ? ventaLive / (1 + realMarginPct / 100)
+      : null;
+
+    // dic 2026, pedido explícito del usuario: "quiero que esa pantalla sea
+    // tipo una pantalla de display de DJ" -- misma info de siempre, solo
+    // cambia cómo se ve (clases .dj-* definidas en addP2PBotStyles).
+    var ventaCell = '<div class="dj-cell dj-cell-venta"><div class="dj-cell-label">Venta actual</div><div class="dj-cell-value">' +
+      (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + '</div><div class="dj-cell-sub">' + fiat + '</div></div>';
+
+    var competitorCell = '<div class="dj-cell dj-cell-competitor"><div class="dj-cell-label">Compitiendo (venta)</div>' +
+      (targetPrice != null
+        ? ('<div class="dj-cell-value">' + targetPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + (targetNick ? escHtml(targetNick) : fiat) + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    var safeFloorCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde bajar</div>' +
+      (safeFloor != null
+        ? ('<div class="dj-cell-value">' + safeFloor.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + ' · piso real</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    // dic 2026: ya no hay "piso elegido" (no hay más Aplicar) -- en su lugar,
+    // conveniencia: el mismo margen de la insignia de arriba, inline en el
+    // cuadro de Compra.
+    var marginCell = '<div class="dj-cell dj-cell-floor"><div class="dj-cell-label">Margen actual</div>' +
+      (margin != null
+        ? ('<div class="dj-cell-value">' + margin.toFixed(3) + '%</div><div class="dj-cell-sub">vs. mejor comprador</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    var compraCompetitorCell = '<div class="dj-cell dj-cell-competitor"><div class="dj-cell-label">Compitiendo (compra)</div>' +
+      (compraCompetitorPrice != null
+        ? ('<div class="dj-cell-value">' + compraCompetitorPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + (compraCompetitorNick ? escHtml(compraCompetitorNick) : fiat) + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
+    var compraCeilingCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde subir</div>' +
+      (compraCeiling != null
+        ? ('<div class="dj-cell-value">' + compraCeiling.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + ' · según tu margen real</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">' + (isCompetitorModeView ? 'no aplica en modo Competidor' : 'sin datos aún') + '</div>') +
+      '</div>';
+
+    var ventaBox =
+      '<div class="dj-box dj-box-venta">' +
+        '<div class="dj-box-label">🟢 Venta</div>' +
+        botDjLimitsBlock(realId, 'venta', ventaLimit) +
+        botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
+        botDjBankBlock(realId, selectedBank, bankOptions) +
+        '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', compraCompetitorPrice) + '</div>' +
+      '</div>';
+
+    // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
+    // usuario): ✅ si el mejor comprador conocido YA te da ese margen, o el
+    // precio de Venta que necesitarías para lograrlo si todavía ninguno
+    // llega. Se muestra solo si se configuró un % (botón "Margen deseado").
+    var marginInfoLine = '';
+    if(compraMarginPct != null){
+      if(marginAlreadyMet){
+        marginInfoLine = '<div style="font-size:10px;color:#39ff8f;margin:2px 0 8px;">✅ Ya estás logrando ' + margin.toFixed(3) + '% -- por encima de tu ' + compraMarginPct + '% deseado.</div>';
+      } else if(neededVentaPrice != null){
+        marginInfoLine = '<div style="font-size:10px;color:#ffb627;margin:2px 0 8px;">Para ganar ' + compraMarginPct + '% con el mejor comprador actual' + (compraCompetitorNick ? ' (' + escHtml(compraCompetitorNick) + ')' : '') + ' necesitás vender a ' + neededVentaPrice.toFixed(dec) + ' ' + fiat + '.</div>';
+      } else {
+        marginInfoLine = '<div style="font-size:10px;color:#475569;margin:2px 0 8px;">Esperando datos del mejor comprador…</div>';
+      }
+    }
+
+    // Fila para configurar el guard, anclada al límite de Compra YA elegido
+    // arriba en este mismo cuadro -- pedido explícito del usuario: el guard
+    // no tiene límite propio, siempre vigila al mismo que se ve acá.
+    var guardRow = '<div class="dj-guard-row">' +
+      '<label for="marginGuard_' + realId + '">⚠️ Apagar venta si margen baja de</label>' +
+      '<input id="marginGuard_' + realId + '" class="dj-guard-input" type="text" inputmode="decimal" value="' + (guardPct != null ? guardPct : '') + '" placeholder="0.3" onchange="window.botSetMarginGuardPct(\'' + realId + '\', this.value)">' +
+      '<span>% ' + (compraLimit ? ('al límite ' + Number(compraLimit).toLocaleString('es-CL')) : '(elegí un límite de Compra arriba)') + '</span>' +
+      '</div>';
+
+    var compraBox =
+      '<div class="dj-box dj-box-compra">' +
+        '<div class="dj-box-label">🔴 Compra</div>' +
+        botDjLimitsBlock(realId, 'compra', compraLimit) +
+        botDjCapitalBlock(realId, 'compra', compraMinCapital) +
+        botDjMarginBlock(realId, compraMarginPct) +
+        marginInfoLine +
+        '<div class="dj-grid-3">' + marginCell + compraCompetitorCell + compraCeilingCell + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaLive, marginPct: compraMarginPct } : null, fiat, 'compra', ventaLive) + '</div>' +
+        guardRow +
+      '</div>';
+
+    var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
+    // dic 2026, pedido explícito del usuario: Margen se mueve junto al
+    // ecualizador animado ("al lado de donde se esta moviendo como si
+    // estuviera sonando la musica"); Banco pasó a ir al lado de "Capital
+    // competidor" en la fila de Venta (botDjBankBlock, más abajo) --
+    // "ponlo al lado de capital competidor ahi es donde tiene que ir".
+    var marginBadge = '<div class="dj-margin-badge ' + marginClass + '"><span class="dj-margin-badge-label">Margen</span><span class="dj-margin-badge-value">' +
+      (margin != null ? margin.toFixed(3) + '%' : '—') + '</span></div>';
+
+    var guardAlert = guardTriggered ? (
+      '<div class="dj-guard-alert">' +
+        '<div class="dj-guard-alert-text">⚠️ <b>Anuncio apagado</b>: un comprador' + (guardTriggeredNick ? ' (' + escHtml(guardTriggeredNick) + ')' : '') +
+          ' superó tu margen de ganancia estipulado' + (guardPct != null ? ' (' + guardPct + '%)' : '') +
+          (guardTriggeredPrice != null ? (' -- precio de compra ' + guardTriggeredPrice.toFixed(dec)) : '') + '.</div>' +
+        '<button type="button" class="dj-guard-reactivate-btn" onclick="window.botReactivateMarginGuardAd(\'' + realId + '\', this)">✅ Reactivar anuncio</button>' +
+      '</div>'
+    ) : '';
+
+    // "Activar la estrategia y el bot desde esa pantalla en vivo" -- mismos
+    // switches de la cabecera de la tarjeta, reusando sus mismas funciones
+    // reales (zero lógica nueva, solo un acceso directo acá). Sin id/adId
+    // conocido todavía (recién entrando, antes del primer refresh real) se
+    // muestran deshabilitados -- nunca mandar un toggle con el anuncio
+    // vacío/equivocado.
+    var adStateReady = !!(adState.id || adState.adId);
+    var botCtrlHtml = adStateReady
+      ? ('<button type="button" class="dj-ctrl-btn ' + (adState.botEnabled ? 'dj-ctrl-on' : 'dj-ctrl-off') + '" onclick="event.stopPropagation();window.botToggleAdMain(\'' + escHtml(String(adState.id || '')) + '\',\'' + escHtml(adState.adId || '') + '\',' + (!adState.botEnabled) + ',\'' + (adState.tradeType || 'SELL') + '\')">🤖 Bot: ' + (adState.botEnabled ? 'ON' : 'OFF') + '</button>')
+      : '<button type="button" class="dj-ctrl-btn" disabled>🤖 Bot: …</button>';
+    var adCtrlHtml = (adStateReady && adState.fromBinance)
+      ? ('<button type="button" class="dj-ctrl-btn ' + (adState.adOnline ? 'dj-ctrl-on' : 'dj-ctrl-off') + '" onclick="event.stopPropagation();window.toggleAdOnline(\'binance\',\'' + escHtml(adState.adId || '') + '\',' + (!adState.adOnline) + ',this)">📢 Anuncio: ' + (adState.adOnline ? 'ON' : 'OFF') + '</button>')
+      : '';
+    var controlsRow = '<div class="dj-ctrl-row">' + botCtrlHtml + adCtrlHtml + '</div>';
+
+    el.style.display = '';
+    el.innerHTML =
+      '<div class="dj-display"><div class="dj-screen">' +
+        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
+          marginBadge +
+          '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
+        '</div>' +
+        controlsRow +
+        guardAlert +
+        ventaBox +
+        compraBox +
+      '</div></div>';
+  };
+
+  // Compra: legacy, sin tocar -- sigue el flujo viejo (Explorador de
+  // mercado: buscar → tabla → aplicar). Alcance confirmado con el usuario
+  // (dic 2026): "Solo Venta por ahora" -- es EXACTAMENTE el cuerpo que tenía
+  // window.botRenderExploreLiveMonitor antes de este cambio, solo movido a
+  // esta función aparte.
+  function botRenderBuyExploreLiveMonitorLegacy(realId, liveAd, el){
     var applied = botLiveMonitorGetApplied(realId);
     if(!applied || applied.compraPrice == null){ el.style.display = 'none'; el.innerHTML = ''; return; }
 
@@ -3712,11 +4205,6 @@ function addP2PBotStyles(){
     var top5Data = (ventaLimit || compraLimit) ? window.__liveMonitorTop5[realId] : null;
     if(ventaLimit || compraLimit) botEnsureLiveMonitorTop5Timer(realId);
 
-    // "Apagado por margen estipulado" (dic 2026) -- cuando llega el anuncio
-    // fresco (liveAd, cada ~12s vía botRefreshAdPrices) el servidor manda la
-    // verdad y se usa para refrescar el cache local; si no llegó todavía
-    // (ej. justo después de guardar el %), se usa lo último guardado en el
-    // cache para que no "parpadee" a vacío mientras tanto.
     var guardCached = window.__liveMonitorGuard[realId];
     var guardPct, guardTriggered, guardTriggeredPrice, guardTriggeredNick;
     if(liveAd){
@@ -3750,27 +4238,18 @@ function addP2PBotStyles(){
     var marginRef = compraCompetitorPrice != null ? compraCompetitorPrice : compraPisoElegido;
     var margin = (ventaLive != null && !isNaN(ventaLive) && marginRef) ? (ventaLive - marginRef) / marginRef * 100 : null;
 
-    // "Margen deseado" (dic 2026, pedido explícito del usuario): reusa el
-    // mismo `margin`/`marginRef` de arriba (ya es contra el MEJOR
-    // comprador conocido) -- si ya lo cumple, se avisa; si no, se calcula a
-    // qué precio de Venta habría que estar para lograrlo HOY con ese mismo
-    // comprador. Puramente informativo, no toca el anuncio real.
     var marginAlreadyMet = margin != null && compraMarginPct != null && margin >= compraMarginPct;
     var neededVentaPrice = (compraMarginPct != null && marginRef) ? marginRef * (1 + compraMarginPct / 100) : null;
 
-    // "Hasta dónde subir" en Compra: estimado, NO un valor real del motor
-    // (ver nota más arriba) -- proyecta el margen que el usuario ya eligió
-    // al aplicar la estrategia (ventaPrice0 vs. compraPrice0) sobre el
-    // precio de venta ACTUAL, para saber hasta cuánto se podría pagar hoy
-    // sin perder ese margen.
+    // "Hasta dónde subir" en Compra: estimado, NO un valor real del motor --
+    // proyecta el margen que el usuario ya eligió al aplicar la estrategia
+    // (ventaPrice0 vs. compraPrice0) sobre el precio de venta ACTUAL, para
+    // saber hasta cuánto se podría pagar hoy sin perder ese margen.
     var impliedMarginPct = (applied.ventaPrice != null && compraPisoElegido) ? (Number(applied.ventaPrice) - compraPisoElegido) / compraPisoElegido * 100 : null;
     var compraCeiling = (ventaLive != null && !isNaN(ventaLive) && impliedMarginPct != null && isFinite(impliedMarginPct))
       ? ventaLive / (1 + impliedMarginPct / 100)
       : null;
 
-    // dic 2026, pedido explícito del usuario: "quiero que esa pantalla sea
-    // tipo una pantalla de display de DJ" -- misma info de siempre, solo
-    // cambia cómo se ve (clases .dj-* definidas en addP2PBotStyles).
     var ventaCell = '<div class="dj-cell dj-cell-venta"><div class="dj-cell-label">Venta actual</div><div class="dj-cell-value">' +
       (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
 
@@ -3807,13 +4286,9 @@ function addP2PBotStyles(){
         botDjLimitsBlock(realId, 'venta', ventaLimit) +
         botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
         '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
-        (ventaLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
+        (ventaLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5RowsLegacy(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
       '</div>';
 
-    // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
-    // usuario): ✅ si el mejor comprador conocido YA te da ese margen, o el
-    // precio de Venta que necesitarías para lograrlo si todavía ninguno
-    // llega. Se muestra solo si se configuró un % (botón "Margen deseado").
     var marginInfoLine = '';
     if(compraMarginPct != null){
       if(marginAlreadyMet){
@@ -3825,9 +4300,6 @@ function addP2PBotStyles(){
       }
     }
 
-    // Fila para configurar el guard, anclada al límite de Compra YA elegido
-    // arriba en este mismo cuadro -- pedido explícito del usuario: el guard
-    // no tiene límite propio, siempre vigila al mismo que se ve acá.
     var guardRow = '<div class="dj-guard-row">' +
       '<label for="marginGuard_' + realId + '">⚠️ Apagar venta si margen baja de</label>' +
       '<input id="marginGuard_' + realId + '" class="dj-guard-input" type="text" inputmode="decimal" value="' + (guardPct != null ? guardPct : '') + '" placeholder="0.3" onchange="window.botSetMarginGuardPct(\'' + realId + '\', this.value)">' +
@@ -3842,7 +4314,7 @@ function addP2PBotStyles(){
         botDjMarginBlock(realId, compraMarginPct) +
         marginInfoLine +
         '<div class="dj-grid-3">' + compraPisoCell + compraCompetitorCell + compraCeilingCell + '</div>' +
-        (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaLive, marginPct: compraMarginPct } : null) + '</div>' : '') +
+        (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5RowsLegacy(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaLive, marginPct: compraMarginPct } : null) + '</div>' : '') +
         guardRow +
       '</div>';
 
@@ -3871,7 +4343,7 @@ function addP2PBotStyles(){
         compraBox +
       '</div></div>' +
       '<button type="button" class="dj-btn" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
-  };
+  }
 
   // Apaga el monitor (se borra el estado guardado, la tarjeta deja de
   // mostrarlo) y dispara una búsqueda nueva -- pedido explícito del
