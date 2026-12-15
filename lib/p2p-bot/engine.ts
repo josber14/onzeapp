@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { BybitP2PClient, bybitOrderGroup, bybitOrderStatusLabel } from "./bybit-adapter";
 import { BinanceP2PClient } from "./binance-adapter";
+import { OkxP2PClient, okxOrderStatusLabel, okxOrderIsFinal } from "./okx-adapter";
 import { canCallPriority, canCallNonUrgent, recordCall, getUsage } from "./rate-limiter";
 import { computeCycleOrderStats, computeLocalCycleStats, mapCycleOrdersForDisplay, excludeOrdersFromStats, mergeExtraOrdersIntoStats } from "./cycle-stats";
 import { processChats } from "./chat-agent";
@@ -773,11 +774,38 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
 
         if (bybitPromises.length > 0) await Promise.all(bybitPromises);
       } else if (exchange === "okx") {
-        // Mismo caso que Bybit: OKX es una única cuenta fija, sin ONZE/ZINPLE.
+        // OKX SÍ separa ONZE/ZINPLE (credenciales por label, igual que
+        // Binance/Bybit) -- usa el mismo label con el que se llamó a
+        // executeBotCycle.
+        const okxLabel = label;
+        const creds = await prisma.okxCredentials.findFirst({
+          where: { tenantId, isActive: true, label: okxLabel },
+        });
+        if (!creds || !creds.passphrase) {
+          await l("warn", "okx", "Sin credenciales OKX configuradas (falta Passphrase)");
+          continue;
+        }
+
+        // Motor de precio real (dic 2026) -- ver runOkxCycle. Chat
+        // automático para OKX queda PENDIENTE a propósito en esta primera
+        // versión: el agente de chat (chat-agent.ts) es un motor de
+        // conversación de 3000+ líneas muy afinado para Binance/Bybit
+        // (bancos, pagos partidos, plantillas KYC) -- conectarlo a OKX sin
+        // auditar cada rama a fondo podría mandar un mensaje raro a un
+        // comprador real. Se arma en una sesión aparte, con calma.
+        if (!isDisabled) {
+          try {
+            const result = await runOkxCycle(tenantId, activeConfig, creds.apiKey, creds.secretKey, creds.passphrase, okxLabel);
+            if (result.actions.length > 0) {
+              actions.push(...result.actions);
+              await l( "info", "okx", `${result.actions.length} acción(es) ejecutada(s)`, { actions: result.actions });
+            }
+          } catch (e: any) {
+            await l( "error", "okx", e.message || "Error en ciclo OKX");
+          }
+        }
         if (chatEnabled) {
-          await l( "info", "okx", "Chat OKX pendiente de API");
-        } else if (!isDisabled) {
-          await l( "info", "okx", "OKX integración pendiente de API");
+          await l( "info", "okx", "Chat OKX: todavía no está conectado (próxima sesión)");
         }
       }
     } catch (e: any) {
@@ -2891,6 +2919,14 @@ const bybitLastUpdateAt = new Map<string, number>();
 const bybitModCount = new Map<string, number>();
 const bybitAdCache = new Map<string, any>();
 
+// OKX: a diferencia de Bybit (que recrea solo cada 10 mods, o si Bybit
+// rechaza con rate limit), CADA update en OKX ya recrea el anuncio -- no
+// hace falta modCount. okxAdCache cubre la misma ventana de carrera que
+// bybitAdCache: justo después de recrear, active-list todavía puede no
+// reflejar el adId nuevo por uno o dos ciclos.
+const okxLastUpdateAt = new Map<string, number>(); // cooldown tras rechazo/rate-limit
+const okxAdCache = new Map<string, any>();
+
 // "Estrategia Relevo" (oct 2026, rediseñada tras feedback explícito del
 // usuario -- la primera versión hacía que wing3 copiara el precio del leader
 // todo el tiempo, que NO es lo que pidió). El diseño real es un RELEVO: de
@@ -3917,6 +3953,358 @@ async function runBybitCycle(
   return { actions };
 }
 
+async function syncOkxOrdersToDb(tenantId: number, client: OkxP2PClient, label = "ONZE"): Promise<any[]> {
+  let okxOrders: any[] = [];
+  try {
+    const ordersRes = await client.getOrders({ page: 1, limit: 30, side: "all" });
+    okxOrders = ordersRes?.data || [];
+    if (okxOrders.length === 0) return okxOrders;
+
+    const orderNumbers = okxOrders.map((o: any) => String(o.orderId));
+    const existingRows = await prisma.p2PBotOrder.findMany({
+      where: { tenantId, exchange: "okx", label, orderNumber: { in: orderNumbers } },
+      select: { id: true, orderNumber: true, status: true },
+    });
+    const existingByOrderNumber = new Map(existingRows.map((r) => [r.orderNumber, r]));
+
+    const toCreate: any[] = [];
+    const toUpdate: { id: number; status: string }[] = [];
+    for (const o of okxOrders) {
+      const data = {
+        tenantId, exchange: "okx", label, orderNumber: String(o.orderId),
+        tradeType: String(o.side).toLowerCase() === "buy" ? "BUY" : "SELL",
+        asset: String(o.cryptoCurrency || "usdt").toUpperCase(),
+        fiat: String(o.fiatCurrency || "").toUpperCase(),
+        amount: Number(o.cryptoAmount) || 0,
+        totalPrice: Number(o.fiatAmount) || 0,
+        unitPrice: Number(o.unitPrice) || 0,
+        status: okxOrderStatusLabel(o.orderStatus),
+        counterparty: o.counterpartyDetail?.nickName || "",
+        executedAt: new Date(Number(o.createdTimestamp)),
+      };
+      const existing = existingByOrderNumber.get(data.orderNumber);
+      if (existing) {
+        if (existing.status !== data.status) toUpdate.push({ id: existing.id, status: data.status });
+      } else {
+        toCreate.push(data);
+      }
+    }
+    const ops: any[] = [];
+    if (toCreate.length) ops.push(prisma.p2PBotOrder.createMany({ data: toCreate }));
+    for (const u of toUpdate) ops.push(prisma.p2PBotOrder.update({ where: { id: u.id }, data: { status: u.status } }));
+    if (ops.length) await prisma.$transaction(ops);
+  } catch (e: any) {}
+  return okxOrders;
+}
+
+// Ciclo de precio para OKX (dic 2026, primera versión real). Reusa el MISMO
+// algoritmo de selección de competidor que ya está probado en Binance/Bybit
+// (top1/top2/top3/spread, piso de seguridad, comerciantes excluidos/
+// permitidos para empate, capital mínimo) -- pero MÁS SIMPLE que Bybit en un
+// punto clave: NO existe "Estrategia Relevo" para OKX todavía (el usuario
+// solo tiene un anuncio de Venta ahí, no hace falta esa coordinación
+// multi-anuncio), y NO hace falta trackear un "mod count" como Bybit (que
+// recrea recién al mod 9) porque en OKX CADA update YA recrea el anuncio
+// (confirmado en la doc oficial) -- no hay un camino "normal" vs "camino de
+// recreación", es siempre el mismo.
+//
+// Simplificación real importante (no un atajo): a diferencia de Binance
+// (que exige la fórmula exacta de initAmount para no chocar con 187040/
+// 187049 -- ver AGENTS.md) y de Bybit (que exige actionType:"MODIFY" +
+// reenviar TODOS los campos), OKX deja explícito en su doc que `ad/update`
+// solo necesita los campos que de verdad cambian -- "si no se pasa un
+// parámetro, se usa el valor viejo del anuncio". Por eso precio Y cantidad
+// se mandan en la MISMA llamada cuando ambos cambian, en vez de 2 llamadas
+// separadas (como hace Binance con updateAd/updateAdQuantity) -- menos
+// llamadas de escritura por ciclo, que es justo lo que más importa dado que
+// no existe ningún límite de velocidad documentado para esta cuenta.
+async function runOkxCycle(
+  tenantId: number,
+  config: P2PBotConfigData | P2PBotExchangeConfigData,
+  apiKey: string,
+  secretKey: string,
+  passphrase: string,
+  label = "ONZE"
+): Promise<{ actions: BotAction[] }> {
+  const actions: BotAction[] = [];
+  const client = new OkxP2PClient(apiKey, secretKey, passphrase);
+  const log = (level: string, exchange: string | null, message: string, details?: any): Promise<void> =>
+    logBot(tenantId, level, exchange, message, details, label);
+
+  try {
+    let managedAds: any[] = [];
+    try {
+      managedAds = await prisma.p2PBotAd.findMany({
+        where: { tenantId, exchange: "okx", botEnabled: true, label },
+      });
+      // Compra OKX todavía no está armada (solo Venta por ahora) -- un
+      // anuncio de Compra gestionado acá se ignora en vez de tratarlo mal.
+      managedAds = managedAds.filter((ma) => ma.adId && ma.tradeType === "SELL");
+      if (managedAds.length === 0) {
+        await log( "info", "okx", "Sin anuncios de Venta OKX con bot activado. Actívalo desde el panel.");
+        await syncOkxOrdersToDb(tenantId, client, label);
+        try {
+          await autoCloseCycle(prisma, tenantId, label, client, log, "okx", "SELL");
+        } catch (e: any) {
+          await log( "warn", "okx", `Auto-close cycle check: ${e.message}`);
+        }
+        return { actions };
+      }
+    } catch (e: any) {
+      await log( "warn", "okx", `Error al leer anuncios gestionados: ${e.message}`);
+      return { actions };
+    }
+
+    const exchangeTop1Diff = Number(config.top1Diff) || 0.1;
+    const exchangeSafeMarginPct = Number((config as any).safeMarginPct) || 0;
+    const exchangeMinCapital = Number((config as any).minCompetitorCapital) || 0;
+    const exchangePriceSource = (config as any).priceSource || "capacity";
+    const exchangePriceFloorPct = (config as any).priceFloorPct ? Number((config as any).priceFloorPct) : 0;
+
+    let activeCapacityBuyPrice: number | null = null;
+    try {
+      const activeCap = await getActiveCapacity(prisma, tenantId, "CLP");
+      activeCapacityBuyPrice = activeCap?.buyPrice ? Number(activeCap.buyPrice) : null;
+      if (activeCapacityBuyPrice && activeCapacityBuyPrice > 0) {
+        await prisma.p2PBotAd.updateMany({
+          where: { tenantId, exchange: "okx", tradeType: "SELL", botEnabled: true, botPriceSource: { not: "manual" } },
+          data: { botPriceFloorPct: Math.round(activeCapacityBuyPrice * 100) / 100 },
+        });
+      }
+    } catch (e) {}
+
+    // Saldo de la wallet: UNA sola lectura, se reusa para todos los
+    // anuncios gestionados en este ciclo -- es saldo de toda la cuenta, no
+    // por anuncio (mismo criterio que Binance/Bybit: se manda el saldo
+    // COMPLETO, nunca repartido entre anuncios -- ver AGENTS.md).
+    let walletBalance = 0;
+    try {
+      walletBalance = await client.getBalance("USDT");
+      await log( "info", "okx", `Saldo USDT: ${walletBalance}`);
+    } catch (e: any) {
+      await log( "warn", "okx", `Balance no disponible: ${e.message}`);
+    }
+
+    const competitorCache = new Map<string, any[]>();
+    const getCompetitors = async (fiat: string): Promise<any[]> => {
+      const key = fiat.toLowerCase();
+      if (competitorCache.has(key)) return competitorCache.get(key)!;
+      let all: any[] = [];
+      try {
+        const [p1, p2] = await Promise.all([
+          client.getMarketplaceList("sell", "USDT", fiat, 1),
+          client.getMarketplaceList("sell", "USDT", fiat, 2),
+        ]);
+        all = [...(p1?.data?.[0]?.sellAds || []), ...(p2?.data?.[0]?.sellAds || [])];
+      } catch (e: any) {
+        await log( "error", "okx", `Error marketplace-list: ${e.message}`);
+      }
+      competitorCache.set(key, all);
+      return all;
+    };
+
+    const myAdsCache = new Map<string, any[]>();
+    const getMyAdsFor = async (fiat: string): Promise<any[]> => {
+      const key = fiat.toLowerCase();
+      if (myAdsCache.has(key)) return myAdsCache.get(key)!;
+      let items: any[] = [];
+      try {
+        const res = await client.getMyAds("sell", "USDT", fiat);
+        items = res?.data || [];
+      } catch (e: any) {
+        await log( "warn", "okx", `Error active-list: ${e.message}`);
+      }
+      myAdsCache.set(key, items);
+      return items;
+    };
+
+    for (const managedAd of managedAds) {
+      const adId = managedAd.adId as string;
+      const fiat = (managedAd.fiat || "CLP").toUpperCase();
+
+      const cooldownKey = `okx:${adId}`;
+      const cooldownUntil = okxLastUpdateAt.get(cooldownKey);
+      if (cooldownUntil && Date.now() < cooldownUntil) {
+        await log( "debug", "okx", `Ad ${adId}: cooldown activo, saltando (${((cooldownUntil - Date.now()) / 1000).toFixed(0)}s restantes)`);
+        continue;
+      }
+
+      const myAdsForFiat = await getMyAdsFor(fiat);
+      let ourAd = myAdsForFiat.find((a: any) => String(a.adId) === String(adId));
+      if (!ourAd) {
+        const cached = okxAdCache.get(adId);
+        if (cached) {
+          ourAd = cached;
+          await log( "info", "okx", `Ad ${adId}: usando datos cacheados (recreación reciente)`);
+        } else {
+          await log( "warn", "okx", `Ad ${adId}: no encontrado en active-list`);
+          continue;
+        }
+      } else {
+        okxAdCache.delete(adId);
+      }
+      const currentPrice = Number(ourAd.unitPrice);
+
+      const adTop1Diff = managedAd.botTop1Diff != null ? Number(managedAd.botTop1Diff) : exchangeTop1Diff;
+      const adSafeMarginPct = managedAd.botSafeMarginPct != null ? Number(managedAd.botSafeMarginPct) : exchangeSafeMarginPct;
+      const adMinCapital = managedAd.botMinCompetitorCapital != null ? Number(managedAd.botMinCompetitorCapital) : exchangeMinCapital;
+      const adPriceSource = managedAd.botPriceSource || exchangePriceSource;
+      const adPriceFloorPct = managedAd.botPriceFloorPct != null ? Number(managedAd.botPriceFloorPct) : (exchangePriceFloorPct > 0 ? exchangePriceFloorPct : null);
+      const adExcludedMerchants = new Set(
+        ((managedAd.botExcludedMerchants as string[] | null) || [])
+          .map((n) => String(n).trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const adMatchAllowedMerchants = new Set(
+        ((managedAd as any).botMatchAllowedMerchants as string[] | null || [])
+          .map((n) => String(n).trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const matchDiff = (c: any) =>
+        adMatchAllowedMerchants.has(String(c.creator?.nickName || "").trim().toLowerCase()) ? 0 : adTop1Diff;
+      const adStrategy = managedAd.botStrategy === "spread" ? "spread"
+        : managedAd.botStrategy === "top2" ? "top2"
+        : managedAd.botStrategy === "top3" ? "top3"
+        : "top1";
+      const adRankOffset = adStrategy === "top2" ? 1 : adStrategy === "top3" ? 2 : 0;
+      const adSpreadPct = managedAd.botSpreadPct != null ? Number(managedAd.botSpreadPct) : 0;
+
+      let minSellPrice = 0;
+      if (adPriceSource === "manual" && adPriceFloorPct != null && adPriceFloorPct > 0) minSellPrice = adPriceFloorPct;
+      if (minSellPrice <= 0 && activeCapacityBuyPrice) minSellPrice = activeCapacityBuyPrice;
+      if (minSellPrice <= 0) {
+        await log( "warn", "okx", `Ad ${adId}: sin precio mínimo`);
+        continue;
+      }
+
+      let targetPrice: number;
+      let safeFloor = minSellPrice * (1 + adSafeMarginPct / 100);
+
+      if (adStrategy === "spread") {
+        targetPrice = minSellPrice * (1 + adSpreadPct / 100);
+        safeFloor = targetPrice;
+      } else {
+        const rawCompetitors = await getCompetitors(fiat);
+        let competitors = rawCompetitors.filter((c: any) => {
+          if (String(c.isOwner) === "true") return false; // string, no boolean -- ver OkxP2PClient
+          if (Number(c.unitPrice) < minSellPrice) return false;
+          if (adMinCapital > 0 && Number(c.availableAmount || 0) < adMinCapital) return false;
+          if (adExcludedMerchants.size > 0 && adExcludedMerchants.has(String(c.creator?.nickName || "").trim().toLowerCase())) return false;
+          return true;
+        });
+        if (competitors.length === 0) {
+          await log( "info", "okx", `Ad ${adId}: sin competidores viables -- cayendo al piso de seguridad`);
+        }
+        competitors.sort((a: any, b: any) => Number(a.unitPrice) - Number(b.unitPrice));
+
+        let targetCompetitor: any = null;
+        let targetIndex = adRankOffset;
+        let targetDiff = adTop1Diff;
+        for (let i = adRankOffset; i < competitors.length; i++) {
+          const comp = competitors[i];
+          const marginPct = minSellPrice > 0 ? ((Number(comp.unitPrice) - minSellPrice) / minSellPrice) * 100 : 999;
+          if (marginPct >= adSafeMarginPct) {
+            const diff = matchDiff(comp);
+            const testPrice = Number(comp.unitPrice) - diff;
+            if (testPrice > safeFloor) {
+              targetCompetitor = comp; targetIndex = i; targetDiff = diff; break;
+            }
+          }
+        }
+        if (!targetCompetitor && competitors.length > 0) {
+          for (let i = adRankOffset; i < competitors.length; i++) {
+            const comp = competitors[i];
+            if (currentPrice > 0 && Number(comp.unitPrice) > currentPrice) {
+              const diff = matchDiff(comp);
+              const testPrice = Number(comp.unitPrice) - diff;
+              if (testPrice > safeFloor) {
+                targetCompetitor = comp; targetIndex = i; targetDiff = diff;
+                await log( "warn", "okx", `Ad ${adId}: sin margen/piso, usando más cercano sobre precio: ${Number(targetCompetitor.unitPrice).toFixed(2)}`);
+                break;
+              }
+            }
+          }
+        }
+
+        if (targetCompetitor) {
+          await log( "info", "okx", `Ad ${adId}: target #${targetIndex + 1}: ${Number(targetCompetitor.unitPrice).toFixed(2)}`);
+          const targetRaw = Number(targetCompetitor.unitPrice) - targetDiff;
+          targetPrice = targetRaw > safeFloor ? targetRaw : safeFloor;
+        } else {
+          await log( "warn", "okx", `Ad ${adId}: sin competidor objetivo sobre el piso de seguridad -- cayendo al piso`);
+          targetPrice = safeFloor;
+        }
+        if (targetPrice < safeFloor) targetPrice = safeFloor;
+      }
+
+      const minOrderSize = Number(ourAd.minOrderSize) || 0;
+      const roundedPrice = Number(targetPrice.toFixed(2));
+      const roundedQty = Number(walletBalance.toFixed(2));
+      if (roundedPrice * roundedQty < minOrderSize) {
+        await log( "info", "okx", `Ad ${adId}: saldo insuficiente para el mínimo (${roundedQty} USDT × ${roundedPrice} < ${minOrderSize} ${fiat} mín.) -- se salta hasta que haya más saldo`);
+        continue;
+      }
+
+      const priceChanged = roundedPrice.toFixed(2) !== currentPrice.toFixed(2);
+      const currentAvailable = Number(ourAd.availableAmount) || 0;
+      // Mismo umbral de 0.5 USDT que ya usa el sync de cantidad de Binance
+      // para decidir "vale la pena actualizar" -- ver AGENTS.md.
+      const qtyChanged = Math.abs(currentAvailable - roundedQty) > 0.5;
+
+      if (!priceChanged && !qtyChanged) {
+        await log( "debug", "okx", `Ad ${adId}: sin cambios (precio=${currentPrice}, saldo=${currentAvailable})`);
+        continue;
+      }
+
+      try {
+        const updateFields: any = { adId };
+        if (priceChanged) updateFields.unitPrice = roundedPrice.toFixed(2);
+        if (qtyChanged) updateFields.cryptoAmount = roundedQty.toFixed(2);
+        const res = await client.updateAd(updateFields);
+        const newAdId = String(res?.data?.[0]?.newAdId || res?.data?.[0]?.oldAdId || adId);
+
+        if (newAdId !== adId) {
+          await prisma.p2PBotAd.update({ where: { id: managedAd.id }, data: { adId: newAdId } });
+          okxAdCache.set(newAdId, {
+            adId: newAdId,
+            unitPrice: roundedPrice.toFixed(2),
+            availableAmount: roundedQty.toFixed(2),
+            minOrderSize: ourAd.minOrderSize,
+            maxOrderSize: ourAd.maxOrderSize,
+          });
+          okxAdCache.delete(adId);
+        }
+        actions.push({ action: "update_price", exchange: "okx", adId: newAdId, currentPrice, suggestedPrice: roundedPrice, reason: `Ad ${adId} actualizado a ${roundedPrice.toFixed(2)}`, timestamp: Date.now() });
+        await log( "info", "okx", `Ad ${adId} actualizado${newAdId !== adId ? ` (nuevo id ${newAdId})` : ""}: precio ${currentPrice} → ${roundedPrice.toFixed(2)}${qtyChanged ? `, cantidad ${currentAvailable} → ${roundedQty.toFixed(2)}` : ""}`);
+      } catch (e: any) {
+        // Sin límite de velocidad documentado para esta cuenta -- cooldown
+        // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
+        // probado y confirmado estable para Binance (ver AGENTS.md, "NO
+        // BAJAR ESTE VALOR").
+        okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
+        await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
+      }
+
+      if (managedAds.length > 1 && managedAds.indexOf(managedAd) < managedAds.length - 1) {
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+
+    const okxOrders = await syncOkxOrdersToDb(tenantId, client, label);
+    await log( "info", "okx", `Ciclo completado: ${okxOrders.length} órdenes, managedAds: ${managedAds.length}`);
+
+    try {
+      await autoCloseCycle(prisma, tenantId, label, client, log, "okx", "SELL");
+    } catch (e: any) {
+      await log( "warn", "okx", `Auto-close cycle check: ${e.message}`);
+    }
+  } catch (e: any) {
+    await log( "error", "okx", `Error en ciclo: ${e.message}`);
+  }
+
+  return { actions };
+}
+
 async function autoCloseCycle(
   prisma: any,
   tenantId: number,
@@ -4002,14 +4390,23 @@ async function autoCloseCycle(
     return;
   }
 
-  const balanceRes = await client.getBalance("USDT");
+  // OkxP2PClient.getBalance ya devuelve un número plano (no un objeto para
+  // destructurar como Binance/Bybit) -- se lee directo, antes de pedirle
+  // forma de objeto a lo que no es.
+  const balanceRes = exchange === "okx" ? null : await client.getBalance("USDT");
   // Si la consulta de saldo falla o no trae el campo esperado, NO se puede
   // confirmar el saldo real — antes esto caía a `balance = 0`, lo que
   // disparaba un auto-cierre falso (0 < minClose) aunque el saldo real
   // nunca hubiera bajado. Ahora se aborta el chequeo este ciclo en vez de
   // asumir que el saldo es 0.
   let balance: number | null = null;
-  if (balanceRes?.balance !== undefined) {
+  if (exchange === "okx") {
+    try {
+      balance = await client.getBalance("USDT");
+    } catch (e: any) {
+      await log( "warn", null, `Auto-close OKX: no se pudo leer el saldo (${e.message})`);
+    }
+  } else if (balanceRes?.balance !== undefined) {
     balance = Number(balanceRes.balance);
   } else if (balanceRes?.result?.balance) {
     const usdtCoin = balanceRes.result.balance?.find((c: any) => c.coin === "USDT");
@@ -4047,6 +4444,12 @@ async function autoCloseCycle(
     const recentOrdersRes = await client.getOrders({ page: 1, rows: 20 });
     recentOrders = recentOrdersRes?.data || [];
     hasPending = recentOrders.some((o: any) => !FINAL_ORDER_STATUSES.has(o.orderStatus));
+  } else if (exchange === "okx") {
+    // okxOrderIsFinal: mismo criterio "cualquier estado no reconocido es NO
+    // final" ya documentado en okx-adapter.ts -- ver ese comentario.
+    const recentOrdersRes = await client.getOrders({ page: 1, limit: 20, side: "all" });
+    recentOrders = recentOrdersRes?.data || [];
+    hasPending = recentOrders.some((o: any) => !okxOrderIsFinal(o.orderStatus));
   } else {
     // Bybit (y cualquier otro exchange sin historial propio integrado acá)
     // usa su propio esquema de estados numéricos — bybitOrderGroup ya sabe

@@ -52,6 +52,65 @@ export class OkxP2PClient {
     const qs = new URLSearchParams({ side, cryptoCurrency, fiatCurrency }).toString();
     return this.request("GET", `/api/v5/p2p/ad/active-list?${qs}`);
   }
+
+  // GET /api/v5/p2p/ad/marketplace-list -- anuncios de competidores (no
+  // propios). sortType "price_asc" para competir en Venta (más barato
+  // primero). page va de 1 en 1 -- OKX pagina, no hay un "traerlos todos".
+  async getMarketplaceList(side: "buy" | "sell", cryptoCurrency: string, fiatCurrency: string, page = 1) {
+    const qs = new URLSearchParams({
+      side, cryptoCurrency, fiatCurrency, sortType: "price_asc", limit: "100", page: String(page),
+    }).toString();
+    return this.request("GET", `/api/v5/p2p/ad/marketplace-list?${qs}`);
+  }
+
+  // POST /api/v5/p2p/ad/update -- OJO: esto CANCELA el anuncio viejo y CREA
+  // uno nuevo (confirmado en la doc oficial, docs/okx-p2p-api-reference.md).
+  // La respuesta trae oldAdId/newAdId -- el caller SIEMPRE debe guardar el
+  // newAdId, nunca asumir que el adId se mantiene igual tras este llamado.
+  async updateAd(fields: Record<string, any>) {
+    return this.request("POST", "/api/v5/p2p/ad/update", fields);
+  }
+
+  // GET /api/v5/p2p/user/balance
+  async getBalance(currencySymbol: string): Promise<number> {
+    const res = await this.request("GET", `/api/v5/p2p/user/balance?currencySymbol=${encodeURIComponent(currencySymbol)}`);
+    const row = (res?.data || [])[0];
+    return row ? Number(row.availableAmount) || 0 : 0;
+  }
+
+  // GET /api/v5/p2p/order/list
+  async getOrders(opts: { page?: number; limit?: number; side?: "buy" | "sell" | "all" } = {}) {
+    const qs = new URLSearchParams({
+      pageIndex: String(opts.page || 1),
+      limit: String(opts.limit || 30),
+      side: opts.side || "all",
+    }).toString();
+    return this.request("GET", `/api/v5/p2p/order/list?${qs}`);
+  }
+}
+
+// orderStatus real de OKX (confirmado en vivo, dic 2026): "completed",
+// "cancelled" son los únicos que vimos en el historial real de la cuenta.
+// Por la misma lección aprendida con Binance (ver AGENTS.md, punto 9 del
+// problema 187049/187040): CUALQUIER valor no reconocido se trata como NO
+// final (pendiente) -- nunca al revés. Mejor esperar de más a que el ciclo
+// de ventas se cierre antes de tiempo por un estado intermedio que no
+// conocíamos todavía.
+const OKX_FINAL_STATUSES = new Set(["completed", "cancelled"]);
+export function okxOrderStatusLabel(orderStatus: string): string {
+  const s = String(orderStatus || "").toLowerCase();
+  if (s === "completed") return "completed";
+  if (s === "cancelled" || s === "canceled") return "cancelled";
+  return s || "unknown";
+}
+export function okxOrderGroup(orderStatus: string): "pending" | "completed" | "cancelled" {
+  const s = String(orderStatus || "").toLowerCase();
+  if (s === "completed") return "completed";
+  if (s === "cancelled" || s === "canceled") return "cancelled";
+  return "pending";
+}
+export function okxOrderIsFinal(orderStatus: string): boolean {
+  return OKX_FINAL_STATUSES.has(String(orderStatus || "").toLowerCase());
 }
 
 export async function getOkxCredentials(tenantId: number, label = "ONZE") {
