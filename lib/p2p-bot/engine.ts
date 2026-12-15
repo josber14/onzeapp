@@ -4268,10 +4268,6 @@ async function runOkxCycle(
       // rechaza -- no hay atajo, solo aprender del propio rechazo cuando
       // pasa.
       const cachedMaxValue = managedAd.okxOrderCapFiat ? Number(managedAd.okxOrderCapFiat) : null;
-      // TEMP DIAGNÓSTICO (dic 2026, a borrar apenas se entienda por qué el
-      // clamp no se activa en producción pese a que la condición da true en
-      // una prueba aislada con los mismos datos reales).
-      await log( "warn", "okx", `DIAG adId=${adId} okxOrderCapFiatRaw=${JSON.stringify(managedAd.okxOrderCapFiat)} cachedMaxValue=${cachedMaxValue} roundedPrice=${roundedPrice} roundedQty=${roundedQty} product=${roundedPrice * roundedQty}`);
       if (cachedMaxValue && roundedPrice * roundedQty > cachedMaxValue) {
         roundedQty = Math.floor((cachedMaxValue * 0.999 / roundedPrice) * 100) / 100;
         await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat}`);
@@ -4295,20 +4291,32 @@ async function runOkxCycle(
       const doOkxUpdate = async (qtyToSend: number) => {
         const updateFields: any = { adId };
         if (priceChanged) updateFields.unitPrice = roundedPrice.toFixed(2);
-        // Bug real confirmado en vivo (dic 2026): antes solo se mandaba
-        // `cryptoAmount` cuando NUESTRO propio umbral decía "cambió" -- en un
-        // ciclo donde solo cambiaba el precio, `cryptoAmount` quedaba SIN
-        // mandar, y por la regla de OKX ("campo no enviado = se queda con el
-        // valor viejo") el anuncio recreado heredaba la cantidad VIEJA tal
-        // cual. Si esa cantidad vieja × el precio NUEVO (más alto) supera el
-        // tope real de la cuenta, el update se rechaza con 55723 aunque la
-        // cantidad en sí no haya cambiado -- confirmado viendo que el precio
-        // se quedó pegado en ciclos donde el log no mostraba ningún cambio
-        // de cantidad. Ahora SIEMPRE se manda `cryptoAmount` explícito (ya
-        // clampeado arriba contra el tope conocido) en cada update, haya
-        // cambiado o no -- así el precio nunca multiplica contra una
-        // cantidad fuera de nuestro control.
+        // Antes solo se mandaba `cryptoAmount` cuando NUESTRO propio umbral
+        // decía "cambió" -- en un ciclo de solo precio, `cryptoAmount`
+        // quedaba sin mandar y, por la regla de OKX ("campo no enviado =
+        // valor viejo"), el anuncio recreado heredaba la cantidad VIEJA tal
+        // cual. Ahora se manda siempre, ya clampeada contra el tope conocido.
         updateFields.cryptoAmount = qtyToSend.toFixed(2);
+        // CAUSA RAÍZ REAL del 55723 persistente (dic 2026, confirmada
+        // leyendo docs/okx-p2p-api-reference.md fila 1.3): `ad/update`
+        // acepta un campo `maxOrderLimit` (tope FIAT por orden) que nunca se
+        // mandaba -- por la misma regla de "no enviado = valor viejo", el
+        // anuncio seguía arrastrando el `maxOrderLimit` de cuando se CREÓ
+        // (ej. ~1.274.033 CLP, calculado de su cryptoAmount×precio inicial),
+        // sin importar cuánto cambiáramos precio/cantidad después. Cuando el
+        // precio o el saldo se movían, ese campo viejo quedaba MÁS GRANDE
+        // que el nuevo total real, y OKX rechazaba con "the maximum order
+        // limit cannot exceed X" -- donde X es el total ACTUAL que estamos
+        // pidiendo, no un límite de cuenta. Por eso el "tope" rechazado
+        // siempre se parecía sospechosamente a lo que nosotros mismos
+        // pedíamos (confirmado en vivo con 3 anuncios/saldos distintos), y
+        // por eso ni pausar el bot ni mandar cantidades más chicas ayudaba:
+        // el campo desincronizado seguía ahí pase lo que pase. Mandarlo
+        // siempre, igual al total nuevo (cryptoAmount × precio, redondeado
+        // hacia abajo porque CLP no tiene decimales), corrige la causa de
+        // raíz en vez de perseguir el síntoma.
+        const maxOrderLimitFiat = Math.floor(qtyToSend * roundedPrice);
+        updateFields.maxOrderLimit = String(maxOrderLimitFiat);
         const res = await client.updateAd(updateFields);
         const newAdId = String(res?.data?.[0]?.newAdId || res?.data?.[0]?.oldAdId || adId);
 
