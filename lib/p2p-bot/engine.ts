@@ -4268,6 +4268,10 @@ async function runOkxCycle(
       // rechaza -- no hay atajo, solo aprender del propio rechazo cuando
       // pasa.
       const cachedMaxValue = managedAd.okxOrderCapFiat ? Number(managedAd.okxOrderCapFiat) : null;
+      // TEMP DIAGNÓSTICO (dic 2026, a borrar apenas se entienda por qué el
+      // clamp no se activa en producción pese a que la condición da true en
+      // una prueba aislada con los mismos datos reales).
+      await log( "warn", "okx", `DIAG adId=${adId} okxOrderCapFiatRaw=${JSON.stringify(managedAd.okxOrderCapFiat)} cachedMaxValue=${cachedMaxValue} roundedPrice=${roundedPrice} roundedQty=${roundedQty} product=${roundedPrice * roundedQty}`);
       if (cachedMaxValue && roundedPrice * roundedQty > cachedMaxValue) {
         roundedQty = Math.floor((cachedMaxValue * 0.999 / roundedPrice) * 100) / 100;
         await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat}`);
