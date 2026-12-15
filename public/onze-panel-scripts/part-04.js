@@ -789,6 +789,10 @@ function addP2PBotStyles(){
     .dj-top5{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-top5-row{display:flex;align-items:center;gap:7px;padding:4px 0;}
     .dj-top5-row + .dj-top5-row{border-top:1px solid rgba(148,163,184,.06);}
+    /* "Margen deseado" (dic 2026) -- resalta la fila que YA cumple el %
+       pedido, sin tocar nada real, solo para que salte a la vista. */
+    .dj-top5-row.dj-top5-qualify{background:rgba(57,255,143,.08);border-radius:6px;margin:0 -6px;padding:4px 6px;}
+    .dj-top5-row.dj-top5-qualify .dj-top5-rank{width:auto;font-size:11px;}
     .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
     .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-top5-cap{font-size:9px;color:#64748b;flex:0 0 auto;white-space:nowrap;}
@@ -3349,6 +3353,8 @@ function addP2PBotStyles(){
   window.__liveMonitorTop5 = window.__liveMonitorTop5 || {};
   window.__liveMonitorTop5Timer = window.__liveMonitorTop5Timer || {};
   window.__liveMonitorLimitsOpen = window.__liveMonitorLimitsOpen || {};
+  window.__liveMonitorCapitalOpen = window.__liveMonitorCapitalOpen || {};
+  window.__liveMonitorMarginOpen = window.__liveMonitorMarginOpen || {};
   // "Apagado por margen estipulado" (dic 2026) -- cache local SOLO para que
   // el % que el usuario acaba de guardar/reactivar se vea al instante en
   // pantalla, sin esperar a los ~12s del próximo refresh real del anuncio
@@ -3365,6 +3371,26 @@ function addP2PBotStyles(){
   function botLiveMonitorCompraLimit(applied){
     return Number(applied.compraLimit || applied.selectedLimit || applied.compraAmount || 0) || null;
   }
+  // "Capital competidor" (dic 2026, pedido explícito del usuario) -- mismo
+  // filtro de capital mínimo que ya existe en el Explorador avanzado
+  // (ventaMinCapital/compraMinCapital, YA soportado por market-explore/
+  // route.ts), ahora también elegible acá al lado del Límite -- descarta
+  // competidores con poca liquidez real de la búsqueda, por lado.
+  function botLiveMonitorVentaMinCapital(applied){
+    return Number(applied.ventaMinCapital || 0) || null;
+  }
+  function botLiveMonitorCompraMinCapital(applied){
+    return Number(applied.compraMinCapital || 0) || null;
+  }
+  // "Margen deseado" (dic 2026, pedido explícito del usuario) -- SOLO en
+  // Compra: "buscar la oportunidad en base a la ganancia que quiero
+  // buscar". No mueve nada real -- resalta en el Top 5 quién YA te da ese
+  // margen (contra el precio de Venta actual) y, si ninguno llega todavía,
+  // calcula a qué precio de Venta necesitarías vender con el mejor
+  // comprador de hoy para lograrlo (ver botRenderExploreLiveMonitor).
+  function botLiveMonitorCompraMarginPct(applied){
+    return applied.compraMarginPct != null && applied.compraMarginPct !== '' ? Number(applied.compraMarginPct) : null;
+  }
 
   async function botFetchLiveMonitorTop5(realId){
     var applied = botLiveMonitorGetApplied(realId);
@@ -3377,6 +3403,10 @@ function addP2PBotStyles(){
       var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label);
       if(ventaLimit) url += "&ventaAmounts=" + encodeURIComponent(ventaLimit);
       if(compraLimit) url += "&compraAmounts=" + encodeURIComponent(compraLimit);
+      var ventaMinCapital = botLiveMonitorVentaMinCapital(applied);
+      var compraMinCapital = botLiveMonitorCompraMinCapital(applied);
+      if(ventaMinCapital) url += "&ventaMinCapital=" + encodeURIComponent(ventaMinCapital);
+      if(compraMinCapital) url += "&compraMinCapital=" + encodeURIComponent(compraMinCapital);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;
@@ -3401,6 +3431,9 @@ function addP2PBotStyles(){
     delete window.__liveMonitorTop5[realId];
     delete window.__liveMonitorLimitsOpen[realId + '_venta'];
     delete window.__liveMonitorLimitsOpen[realId + '_compra'];
+    delete window.__liveMonitorCapitalOpen[realId + '_venta'];
+    delete window.__liveMonitorCapitalOpen[realId + '_compra'];
+    delete window.__liveMonitorMarginOpen[realId];
   }
 
   // Cambia el límite (monto) de UN lado (side: 'venta' o 'compra') -- cada
@@ -3432,6 +3465,44 @@ function addP2PBotStyles(){
   window.botToggleLiveMonitorLimits = function(realId, side){
     var key = realId + '_' + side;
     window.__liveMonitorLimitsOpen[key] = !window.__liveMonitorLimitsOpen[key];
+    window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // "Capital competidor" -- mismo patrón que el Límite: cambia el filtro de
+  // UN lado, borra el Top 5 cacheado (cambió el criterio de búsqueda) y
+  // refetch inmediato.
+  window.botSetLiveMonitorCapital = function(realId, side, amount){
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied) return;
+    amount = Number(String(amount).replace(/[^0-9]/g, ''));
+    if(side === 'venta') applied.ventaMinCapital = amount || null; else applied.compraMinCapital = amount || null;
+    botLiveMonitorSetApplied(realId, applied);
+    delete window.__liveMonitorTop5[realId];
+    window.botRenderExploreLiveMonitor(realId);
+    botFetchLiveMonitorTop5(realId);
+  };
+
+  window.botToggleLiveMonitorCapital = function(realId, side){
+    var key = realId + '_' + side;
+    window.__liveMonitorCapitalOpen[key] = !window.__liveMonitorCapitalOpen[key];
+    window.botRenderExploreLiveMonitor(realId);
+  };
+
+  // "Margen deseado" (Compra) -- no cambia la búsqueda de competidores en
+  // sí (no hace falta refetch), solo cómo se PINTA el Top 5 ya cargado y el
+  // cálculo de precio necesario -- por eso solo re-renderiza.
+  window.botSetLiveMonitorMarginPct = function(realId, value){
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied) return;
+    var pct = value === '' || value == null ? null : Number(String(value).replace(',', '.'));
+    if(pct != null && (isNaN(pct) || pct <= 0)) pct = null;
+    applied.compraMarginPct = pct;
+    botLiveMonitorSetApplied(realId, applied);
+    window.botRenderExploreLiveMonitor(realId);
+  };
+
+  window.botToggleLiveMonitorMargin = function(realId){
+    window.__liveMonitorMarginOpen[realId] = !window.__liveMonitorMarginOpen[realId];
     window.botRenderExploreLiveMonitor(realId);
   };
 
@@ -3488,13 +3559,29 @@ function addP2PBotStyles(){
     }
   };
 
-  function botDjTop5Rows(candidates, dec, color){
+  // marginCheck (opcional, solo Top 5 Compra): { ventaLive, marginPct } --
+  // si se pasa, resalta en verde cada fila que YA te da ese % de ganancia
+  // o más contra el precio de Venta actual (pedido explícito del usuario,
+  // dic 2026: "buscar la oportunidad en base a la ganancia que quiero
+  // buscar"). No cambia ningún precio real, solo pinta distinto.
+  function botDjTop5Rows(candidates, dec, color, marginCheck){
     if(!candidates || candidates.length === 0){
       return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
     }
     return candidates.map(function(c, i){
-      return '<div class="dj-top5-row">' +
-        '<span class="dj-top5-rank">#' + (i + 1) + '</span>' +
+      // Solo la fila #1 puede "cumplir" -- es la única que de verdad hace
+      // falta igualarle para ganar la operación (mismo criterio que ya usa
+      // el resto de la pantalla: marginRef/compraCompetitorPrice siempre es
+      // top5.compra[0]). Las filas de abajo son compradores más débiles ya
+      // superados por el #1 -- resaltarlas igual sería mostrar una
+      // "oportunidad" que en la práctica no se puede tomar.
+      var qualifies = false;
+      if(i === 0 && marginCheck && marginCheck.ventaLive != null && marginCheck.marginPct != null && Number(c.price) > 0){
+        var rowMargin = (marginCheck.ventaLive - Number(c.price)) / Number(c.price) * 100;
+        qualifies = rowMargin >= marginCheck.marginPct;
+      }
+      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + '">' +
+        '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
         '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
         '<span class="dj-top5-cap">' + (c.capital ? Number(c.capital).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' USDT' : '') + '</span>' +
         '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
@@ -3526,6 +3613,47 @@ function addP2PBotStyles(){
       '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
         '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
         '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" oninput="this.value = window.botFormatLimitInputValue(this.value);" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', \'' + side + '\', this.value); this.value=\'\';}">' +
+      '</div>' +
+    '</div>';
+  }
+
+  // "Capital competidor: X ▾" -- mismo patrón visual que botDjLimitsBlock
+  // (reusa exactamente las mismas clases CSS .dj-limits-*), para UN lado.
+  // Filtra competidores de poca liquidez real de la búsqueda (dic 2026,
+  // pedido explícito del usuario).
+  function botDjCapitalBlock(realId, side, currentCapital){
+    var presetCapitals = [100, 500, 1000, 5000];
+    var chipsHtml = presetCapitals.map(function(v){
+      var active = currentCapital === v;
+      return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorCapital(\'' + realId + '\', \'' + side + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
+    }).join('');
+    var open = !!window.__liveMonitorCapitalOpen[realId + '_' + side];
+    return '<div class="dj-box-limits">' +
+      '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorCapital(\'' + realId + '\', \'' + side + '\')">Capital competidor: ' + (currentCapital ? Number(currentCapital).toLocaleString('es-CL') + ' USDT' : '—') + ' ▾</button>' +
+      '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
+        '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
+        '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto USDT…" oninput="this.value = window.botFormatLimitInputValue(this.value);" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorCapital(\'' + realId + '\', \'' + side + '\', this.value); this.value=\'\';}">' +
+      '</div>' +
+    '</div>';
+  }
+
+  // "Margen deseado: X% ▾" -- SOLO Compra. "buscar la oportunidad en base a
+  // la ganancia que quiero buscar" (pedido explícito del usuario, dic
+  // 2026): resalta en el Top 5 quién ya cumple (botDjTop5Rows) y
+  // botRenderExploreLiveMonitor calcula aparte el precio de Venta
+  // necesario si todavía nadie cumple.
+  function botDjMarginBlock(realId, currentMarginPct){
+    var presetMargins = [0.3, 0.5, 1, 2];
+    var chipsHtml = presetMargins.map(function(v){
+      var active = currentMarginPct === v;
+      return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorMarginPct(\'' + realId + '\', ' + v + ')">' + v + '%</button>';
+    }).join('');
+    var open = !!window.__liveMonitorMarginOpen[realId];
+    return '<div class="dj-box-limits">' +
+      '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorMargin(\'' + realId + '\')">Margen deseado: ' + (currentMarginPct != null ? currentMarginPct + '%' : '—') + ' ▾</button>' +
+      '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
+        '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
+        '<input type="text" inputmode="decimal" class="dj-limits-input" placeholder="Otro % (ej. 0.8)…" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorMarginPct(\'' + realId + '\', this.value); this.value=\'\';}">' +
       '</div>' +
     '</div>';
   }
@@ -3570,6 +3698,9 @@ function addP2PBotStyles(){
 
     var ventaLimit = botLiveMonitorVentaLimit(applied);
     var compraLimit = botLiveMonitorCompraLimit(applied);
+    var ventaMinCapital = botLiveMonitorVentaMinCapital(applied);
+    var compraMinCapital = botLiveMonitorCompraMinCapital(applied);
+    var compraMarginPct = botLiveMonitorCompraMarginPct(applied);
     var top5Data = (ventaLimit || compraLimit) ? window.__liveMonitorTop5[realId] : null;
     if(ventaLimit || compraLimit) botEnsureLiveMonitorTop5Timer(realId);
 
@@ -3610,6 +3741,14 @@ function addP2PBotStyles(){
     // encontrado (o, si todavía no cargó, el piso elegido al aplicar).
     var marginRef = compraCompetitorPrice != null ? compraCompetitorPrice : compraPisoElegido;
     var margin = (ventaLive != null && !isNaN(ventaLive) && marginRef) ? (ventaLive - marginRef) / marginRef * 100 : null;
+
+    // "Margen deseado" (dic 2026, pedido explícito del usuario): reusa el
+    // mismo `margin`/`marginRef` de arriba (ya es contra el MEJOR
+    // comprador conocido) -- si ya lo cumple, se avisa; si no, se calcula a
+    // qué precio de Venta habría que estar para lograrlo HOY con ese mismo
+    // comprador. Puramente informativo, no toca el anuncio real.
+    var marginAlreadyMet = margin != null && compraMarginPct != null && margin >= compraMarginPct;
+    var neededVentaPrice = (compraMarginPct != null && marginRef) ? marginRef * (1 + compraMarginPct / 100) : null;
 
     // "Hasta dónde subir" en Compra: estimado, NO un valor real del motor
     // (ver nota más arriba) -- proyecta el margen que el usuario ya eligió
@@ -3658,9 +3797,25 @@ function addP2PBotStyles(){
       '<div class="dj-box dj-box-venta">' +
         '<div class="dj-box-label">🟢 Venta</div>' +
         botDjLimitsBlock(realId, 'venta', ventaLimit) +
+        botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
         '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
         (ventaLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
       '</div>';
+
+    // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
+    // usuario): ✅ si el mejor comprador conocido YA te da ese margen, o el
+    // precio de Venta que necesitarías para lograrlo si todavía ninguno
+    // llega. Se muestra solo si se configuró un % (botón "Margen deseado").
+    var marginInfoLine = '';
+    if(compraMarginPct != null){
+      if(marginAlreadyMet){
+        marginInfoLine = '<div style="font-size:10px;color:#39ff8f;margin:2px 0 8px;">✅ Ya estás logrando ' + margin.toFixed(3) + '% -- por encima de tu ' + compraMarginPct + '% deseado.</div>';
+      } else if(neededVentaPrice != null){
+        marginInfoLine = '<div style="font-size:10px;color:#ffb627;margin:2px 0 8px;">Para ganar ' + compraMarginPct + '% con el mejor comprador actual' + (compraCompetitorNick ? ' (' + escHtml(compraCompetitorNick) + ')' : '') + ' necesitás vender a ' + neededVentaPrice.toFixed(dec) + ' ' + applied.fiat + '.</div>';
+      } else {
+        marginInfoLine = '<div style="font-size:10px;color:#475569;margin:2px 0 8px;">Esperando datos del mejor comprador…</div>';
+      }
+    }
 
     // Fila para configurar el guard, anclada al límite de Compra YA elegido
     // arriba en este mismo cuadro -- pedido explícito del usuario: el guard
@@ -3675,8 +3830,11 @@ function addP2PBotStyles(){
       '<div class="dj-box dj-box-compra">' +
         '<div class="dj-box-label">🔴 Compra</div>' +
         botDjLimitsBlock(realId, 'compra', compraLimit) +
+        botDjCapitalBlock(realId, 'compra', compraMinCapital) +
+        botDjMarginBlock(realId, compraMarginPct) +
+        marginInfoLine +
         '<div class="dj-grid-3">' + compraPisoCell + compraCompetitorCell + compraCeilingCell + '</div>' +
-        (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' : '') +
+        (compraLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaLive, marginPct: compraMarginPct } : null) + '</div>' : '') +
         guardRow +
       '</div>';
 
