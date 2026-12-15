@@ -4301,32 +4301,35 @@ async function runOkxCycle(
         await doOkxUpdate(roundedQty);
       } catch (e: any) {
         // Error real descubierto en vivo (dic 2026, código 55723): tope de
-        // valor TOTAL del anuncio en fiat, no documentado -- se lee del
-        // propio mensaje de OKX, se cachea para este anuncio (así los
-        // próximos ciclos ya mandan la cantidad correcta sin rebotar de
-        // nuevo) y se reintenta UNA vez ya mismo con la cantidad ajustada.
+        // valor TOTAL del anuncio en fiat, no documentado. Se probó primero
+        // reintentar YA MISMO con la cantidad ajustada al número que devuelve
+        // el propio rechazo -- confirmado en vivo que esto NO funciona: el
+        // tope real es un cupo que se va GASTANDO con cada intento (bajó de
+        // 1.272.453 a 1.269.905 a 1.267.355 CLP en menos de un minuto, en
+        // decrementos casi idénticos de ~2.550 CLP, aunque el reintento
+        // también fue rechazado) -- exactamente el mismo patrón de "límite de
+        // velocidad de cuenta no revelado" ya confirmado por soporte de
+        // Binance (ver AGENTS.md, punto 1: "no revelan el número exacto ni la
+        // ventana de tiempo") -- reintentar en el momento solo gasta MÁS cupo
+        // y empeora las chances del próximo intento real. Ahora: se cachea el
+        // número para que el PRÓXIMO ciclo (después de esperar el cooldown,
+        // cuando el cupo tiene chance real de recuperarse) ya mande una
+        // cantidad más conservadora de entrada -- sin un segundo intento en
+        // vivo dentro del mismo ciclo.
         const limitMatch = /code":\s*55723|maximum order limit/i.test(e.message)
           ? e.message.match(/([\d,]+)\s*CLP|([\d,]+)\s*VES|exceed\s+([\d,.]+)/i)
           : null;
         const parsedLimit = limitMatch ? Number((limitMatch[1] || limitMatch[2] || limitMatch[3] || "").replace(/,/g, "")) : null;
         if (parsedLimit && parsedLimit > 0) {
           okxMaxOrderValueFiat.set(adId, parsedLimit);
-          const retryQty = Math.floor((parsedLimit * 0.998 / roundedPrice) * 100) / 100;
-          await log( "warn", "okx", `Ad ${adId}: tope de anuncio descubierto (${parsedLimit} ${fiat}) -- reintentando con cantidad ajustada a ${retryQty}`);
-          try {
-            await doOkxUpdate(retryQty);
-          } catch (e2: any) {
-            okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
-            await log( "warn", "okx", `Ad ${adId}: el reintento ajustado también falló, cooldown de 5 min -- ${e2.message}`);
-          }
-        } else {
-          // Sin límite de velocidad documentado para esta cuenta -- cooldown
-          // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
-          // probado y confirmado estable para Binance (ver AGENTS.md, "NO
-          // BAJAR ESTE VALOR").
-          okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
-          await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
+          await log( "warn", "okx", `Ad ${adId}: tope de anuncio descubierto (${parsedLimit} ${fiat}) -- se usará de entrada en el próximo intento, cooldown de 5 min`);
         }
+        // Sin límite de velocidad documentado para esta cuenta -- cooldown
+        // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
+        // probado y confirmado estable para Binance (ver AGENTS.md, "NO
+        // BAJAR ESTE VALOR").
+        okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
+        await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
       }
 
       if (managedAds.length > 1 && managedAds.indexOf(managedAd) < managedAds.length - 1) {
