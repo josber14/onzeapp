@@ -574,7 +574,7 @@ model TenantSettings {
   // tenant nunca corra 2 veces en paralelo -- un disparo que llega mientras
   // otro ya está corriendo simplemente se salta (el cron de cada 30 min, o
   // el próximo disparo real, lo termina agarrando igual).
-  capacityEngineLockUntil        DateTime?
+  capacityEngineLockUntil         DateTime?
   // Clave de 4 dígitos para proteger "Liberar" en el panel P2P (jul 2026) —
   // nunca se guarda en texto plano, solo el hash (bcryptjs, mismo patrón que
   // el login). El bloqueo temporal es para que no se pueda "adivinar" por
@@ -1204,21 +1204,21 @@ model BybitCredentials {
 }
 
 model P2PBotOrder {
-  id           Int      @id @default(autoincrement())
-  tenantId     Int
-  label        String?
-  exchange     String
-  orderNumber  String
-  tradeType    String
-  asset        String   @default("USDT")
-  fiat         String   @default("CLP")
-  amount       Decimal  @db.Decimal(18, 8)
-  totalPrice   Decimal  @db.Decimal(18, 8)
-  unitPrice    Decimal  @db.Decimal(18, 8)
-  commission   Decimal? @db.Decimal(18, 8)
-  status       String
-  counterparty String?
-  isBotOrder   Boolean  @default(true)
+  id                 Int      @id @default(autoincrement())
+  tenantId           Int
+  label              String?
+  exchange           String
+  orderNumber        String
+  tradeType          String
+  asset              String   @default("USDT")
+  fiat               String   @default("CLP")
+  amount             Decimal  @db.Decimal(18, 8)
+  totalPrice         Decimal  @db.Decimal(18, 8)
+  unitPrice          Decimal  @db.Decimal(18, 8)
+  commission         Decimal? @db.Decimal(18, 8)
+  status             String
+  counterparty       String?
+  isBotOrder         Boolean  @default(true)
   // Soporte Venezuela (dic 2026): esta venta YA generó su propio capacity
   // nuevo al completarse (ver syncBinanceOrdersOnly en lib/p2p-bot/engine.ts)
   // -- el motor de Capacity (lib/p2p-capacity-engine.ts) la excluye del
@@ -1226,10 +1226,10 @@ model P2PBotOrder {
   // capacity, otra intentando cerrar uno viejo). Default false para TODO lo
   // existente -- nunca se activa para CLP, solo lo pone en true el flujo
   // nuevo de auto-creación de capacity VES.
-  selfFundedCapacity Boolean @default(false)
-  executedAt   DateTime @default(now())
-  createdAt    DateTime @default(now())
-  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  selfFundedCapacity Boolean  @default(false)
+  executedAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([exchange])
@@ -1456,11 +1456,11 @@ model P2PAccount {
 //   CUALQUIER monto, es el mismo botón que ya existe para CLP pero con
 //   contenido 100% distinto para VES (ver app/api/p2p/bot/orders/route.ts).
 model P2PVesOrderState {
-  id            Int       @id @default(autoincrement())
-  tenantId      Int
-  exchange      String    @default("binance")
-  orderNumber   String
-  kycSentAt     DateTime?
+  id                    Int       @id @default(autoincrement())
+  tenantId              Int
+  exchange              String    @default("binance")
+  orderNumber           String
+  kycSentAt             DateTime?
   // dic 2026: kycSentAt se escribía ANTES de mandar los 3 mensajes (para que
   // dos ciclos solapados no duplicaran el envío) -- pero si el ciclo se
   // cortaba a la mitad (ej. el error intermitente -2015 de Binance en el
@@ -1470,33 +1470,33 @@ model P2PVesOrderState {
   // mandaron los 3" -- se escribe solo después de confirmar que los 3 send()
   // devolvieron ok. Mientras no esté seteado, el próximo ciclo reintenta
   // solo, sin que el operador tenga que hacer nada.
-  kycConfirmedAt DateTime?
-  accountSentAt DateTime?
+  kycConfirmedAt        DateTime?
+  accountSentAt         DateTime?
   // Mensaje de cierre (agradecimiento / pedido de calificación) al
   // completarse la orden -- ver P2PVesBuyerCount para la lógica de
   // primera-vez vs cliente recurrente.
-  closingSentAt DateTime?
+  closingSentAt         DateTime?
   // Datos de pago del VENDEDOR para órdenes de COMPRA (nosotros pagamos
   // Bs) -- se llenan al verificar, leyendo el método de pago seleccionado
   // (selectedPayId) directo de getUserOrderDetail de Binance. Se guarda tal
   // cual lo devuelve Binance (array de {label, value}), sin que nada los
   // reescriba, para que el botón "Detalles" del panel los muestre listos
   // para copiar sin riesgo de que se transcriba mal un número de cuenta.
-  buyPaymentDetails   Json?
-  buyPaymentDetailsAt DateTime?
+  buyPaymentDetails     Json?
+  buyPaymentDetailsAt   DateTime?
   // Mensaje de "posición en la fila" al verificar una orden de Compra VES
   // (nosotros pagamos Bs) -- dic 2026, pedido explícito del usuario, mismo
   // patrón de "reservar antes de mandar" que el resto de este modelo.
-  queueMessageSentAt DateTime?
+  queueMessageSentAt    DateTime?
   // Aviso de "estamos validando tu pago" al marcar Pagado (Venta VES, dic
   // 2026, pedido explícito del usuario) -- también sirve de referencia para
   // contar los 30s de espera del comprobante. receiptReminderSentAt evita
   // repetir el pedido de comprobante para la misma orden.
   paidAckSentAt         DateTime?
   receiptReminderSentAt DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  Tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  Tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, exchange, orderNumber])
   @@index([tenantId])
@@ -1509,14 +1509,14 @@ model P2PVesOrderState {
 // P2PVesOrderState: aislar por completo lo de VES de lo de CLP, aunque el
 // comprador sea la misma persona/nickName en ambos casos.
 model P2PVesBuyerCount {
-  id          Int      @id @default(autoincrement())
-  tenantId    Int
-  label       String   @default("ONZE")
-  nickName    String
-  orderCount  Int      @default(0)
-  updatedAt   DateTime @updatedAt
-  createdAt   DateTime @default(now())
-  Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  label      String   @default("ONZE")
+  nickName   String
+  orderCount Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  Tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, label, nickName])
 }
@@ -1528,14 +1528,14 @@ model P2PVesBuyerCount {
 // nickName podría en teoría vendernos Y comprarnos, y no queremos mezclar
 // ambos conteos (dic 2026, pedido explícito del usuario).
 model P2PVesSellerCount {
-  id          Int      @id @default(autoincrement())
-  tenantId    Int
-  label       String   @default("ONZE")
-  nickName    String
-  orderCount  Int      @default(0)
-  updatedAt   DateTime @updatedAt
-  createdAt   DateTime @default(now())
-  Tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  label      String   @default("ONZE")
+  nickName   String
+  orderCount Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  Tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, label, nickName])
 }
@@ -1645,38 +1645,38 @@ model SystemAlertCooldown {
 }
 
 model P2PBotAd {
-  id                      Int       @id @default(autoincrement())
-  tenantId                Int
-  label                   String    @default("ONZE")
-  exchange                String
-  adId                    String?
+  id                        Int       @id @default(autoincrement())
+  tenantId                  Int
+  label                     String    @default("ONZE")
+  exchange                  String
+  adId                      String?
   // Nombre propio del anuncio (pedido explícito del usuario, sep 2026): solo
   // para distinguirlos de un vistazo en el panel cuando hay 2+ anuncios del
   // mismo exchange/cuenta (ej. "Todos los bancos" vs "Banco Estado") -- es
   // puramente cosmético, vive solo en Neon, nunca se manda a Binance/Bybit.
-  nickname                String?
-  tradeType               String    @default("SELL")
-  asset                   String    @default("USDT")
-  fiat                    String    @default("CLP")
-  priceType               String    @default("fixed")
-  price                   Decimal   @db.Decimal(18, 8)
-  amount                  Decimal   @db.Decimal(18, 8)
-  amountType              String    @default("fixed")
-  minAmount               Decimal   @db.Decimal(18, 8)
-  maxAmount               Decimal   @db.Decimal(18, 8)
-  paymentMethods          Json      @default("[]")
-  payTime                 Int       @default(15)
-  status                  String    @default("online")
-  isActive                Boolean   @default(true)
-  botManaged              Boolean   @default(false)
-  botEnabled              Boolean   @default(false)
-  botStrategy             String?   @default("top1")
-  botTop1Diff             Decimal?  @db.Decimal(18, 8)
-  botSpreadPct            Decimal?  @db.Decimal(8, 4)
-  botPriceFloorPct        Decimal?  @db.Decimal(8, 4)
-  botPriceSource          String?   @default("capacity")
-  botCommissionPct        Decimal?  @db.Decimal(8, 4)
-  botSafeMarginPct        Decimal?  @db.Decimal(8, 4)
+  nickname                  String?
+  tradeType                 String    @default("SELL")
+  asset                     String    @default("USDT")
+  fiat                      String    @default("CLP")
+  priceType                 String    @default("fixed")
+  price                     Decimal   @db.Decimal(18, 8)
+  amount                    Decimal   @db.Decimal(18, 8)
+  amountType                String    @default("fixed")
+  minAmount                 Decimal   @db.Decimal(18, 8)
+  maxAmount                 Decimal   @db.Decimal(18, 8)
+  paymentMethods            Json      @default("[]")
+  payTime                   Int       @default(15)
+  status                    String    @default("online")
+  isActive                  Boolean   @default(true)
+  botManaged                Boolean   @default(false)
+  botEnabled                Boolean   @default(false)
+  botStrategy               String?   @default("top1")
+  botTop1Diff               Decimal?  @db.Decimal(18, 8)
+  botSpreadPct              Decimal?  @db.Decimal(8, 4)
+  botPriceFloorPct          Decimal?  @db.Decimal(8, 4)
+  botPriceSource            String?   @default("capacity")
+  botCommissionPct          Decimal?  @db.Decimal(8, 4)
+  botSafeMarginPct          Decimal?  @db.Decimal(8, 4)
   // dic 2026, pedido explícito del usuario: rediseño del modo "Precio
   // fuente: Competidor" para Venta en VES. botPriceFloorPct ahora es
   // "Precio inicial" y botSafeMarginPct es "Diferencia de puntos" (un
@@ -1696,43 +1696,43 @@ model P2PBotAd {
   // calcular "costo real" (= este precio x (1 - comisión%)) y de ahí Margen
   // de ganancia (%)/Techo máximo -- misma fórmula que Capacity, solo cambia
   // de dónde sale el precio base. Solo aplica a Compra.
-  botManualRefPrice       Decimal?  @db.Decimal(8, 4)
-  botMinCompetitorCapital Decimal?  @db.Decimal(18, 2)
+  botManualRefPrice         Decimal?  @db.Decimal(8, 4)
+  botMinCompetitorCapital   Decimal?  @db.Decimal(18, 2)
   // Monto (CLP) para filtrar la lista de competidores a la que Binance
   // muestra ese monto como transacción -- pedido explícito del usuario (sep
   // 2026), imita el buscador "monto" que usa un comprador real en Binance
   // (parámetro transAmount de la API). Null = sin cambios de comportamiento,
   // se compite contra la lista completa como siempre.
-  botCompeteTransAmount   Decimal?  @db.Decimal(18, 2)
-  botCompetePayTypes      Json?
+  botCompeteTransAmount     Decimal?  @db.Decimal(18, 2)
+  botCompetePayTypes        Json?
   // Nicknames de Binance a excluir de la competencia de este anuncio (ago
   // 2026, pedido explícito del usuario). Lista vacía/null = sin cambios de
   // comportamiento, se compite contra todo el mercado como siempre.
-  botExcludedMerchants    Json?
+  botExcludedMerchants      Json?
   // Nicknames con los que el anuncio puede EMPATAR precio exacto (diff 0)
   // en vez de tener que ir más barato por el "top1Diff" de siempre (sep
   // 2026, pedido explícito del usuario). Solo aplica cuando ESE competidor
   // puntual termina siendo el objetivo del ciclo -- si el objetivo es otro
   // comerciante no listado acá, se sigue restando el top1Diff normal. Lista
   // vacía/null = sin cambios de comportamiento (siempre se resta el diff).
-  botMatchAllowedMerchants Json?
-  botCycleInterval        Int?
-  botCircuitBreakPct      Decimal?  @db.Decimal(8, 4)
-  botDailyVolumeCapUsdt   Decimal?  @db.Decimal(18, 8)
-  botMinAdPriceDiffPct    Decimal?  @db.Decimal(8, 4)
+  botMatchAllowedMerchants  Json?
+  botCycleInterval          Int?
+  botCircuitBreakPct        Decimal?  @db.Decimal(8, 4)
+  botDailyVolumeCapUsdt     Decimal?  @db.Decimal(18, 8)
+  botMinAdPriceDiffPct      Decimal?  @db.Decimal(8, 4)
   // "Estrategia Relevo" (oct 2026, pedido explícito del usuario): 3 anuncios de
   // Bybit coordinados entre sí -- leader (baja precio sin parar, ciclo a
   // ciclo), wing3 (copia el precio del leader + 1 paso, de refuerzo mientras
   // el leader se recrea) y wing2 (defiende el 2do puesto, usa la estrategia
   // "top1" normal sin código nuevo). Null = anuncio normal, sin rol.
-  botRelevoRole           String?
+  botRelevoRole             String?
   // Paso en CLP que bajan leader/wing3 cada ciclo. Null = 0.01 por defecto
   // (ver runBybitCycle en engine.ts).
-  botRelevoTickStep       Decimal?  @db.Decimal(18, 8)
+  botRelevoTickStep         Decimal?  @db.Decimal(18, 8)
   // Rango máximo (CLP) que el leader puede bajar por debajo del competidor
   // real contra el que se ancló, antes de quedarse quieto a esperar que el
   // mercado se mueva de verdad. Solo aplica a leader. Null = 20 por defecto.
-  botRelevoTickBudget     Decimal?  @db.Decimal(18, 8)
+  botRelevoTickBudget       Decimal?  @db.Decimal(18, 8)
   // dic 2026, pedido explícito del usuario: techo fijo de cantidad USDT
   // para anuncios de VENTA, alternativa al sync automático que repone al
   // 100% del saldo de la wallet cada ciclo (ver runBinanceCycle en
@@ -1742,15 +1742,24 @@ model P2PBotAd {
   // el usuario lo vuelva a dejar en null (botón "Max" en el panel). Solo
   // aplica a anuncios de Venta (Compra ya tiene su propio campo, "Cantidad
   // a comprar", con un mecanismo de push único en vez de ciclo periódico).
-  botQtyManualTarget      Decimal?  @db.Decimal(18, 8)
+  botQtyManualTarget        Decimal?  @db.Decimal(18, 8)
+  // dic 2026: tope real de OKX (error 55723) y cooldown tras un rechazo,
+  // persistidos en Neon en vez de en memoria del servidor -- Vercel puede
+  // atender cada ciclo del bot desde una copia distinta del servidor, y la
+  // memoria en RAM (un Map de JS) NO se comparte entre copias. Guardar esto
+  // acá asegura que cualquier copia que atienda el próximo ciclo vea el
+  // mismo tope aprendido y el mismo cooldown, sin importar cuál lo haya
+  // descubierto (ver runOkxCycle en engine.ts).
+  okxOrderCapFiat           Decimal?  @db.Decimal(18, 2)
+  okxCooldownUntil          DateTime?
   // Competidor que el motor está siguiendo AHORA MISMO para competir, y el
   // piso de seguridad real usado -- dic 2026, pedido explícito del usuario
   // para que el panel pueda mostrar en vivo "dónde estamos buscando
   // competir" (antes solo quedaba en el log). Se escribe cada ciclo, solo
   // de lectura para el panel -- no cambia en nada cómo se decide el precio.
-  lastTargetNick          String?
-  lastTargetPrice         Decimal?  @db.Decimal(18, 8)
-  lastSafeFloor           Decimal?  @db.Decimal(18, 8)
+  lastTargetNick            String?
+  lastTargetPrice           Decimal?  @db.Decimal(18, 8)
+  lastSafeFloor             Decimal?  @db.Decimal(18, 8)
   // "Apagado por margen estipulado" (dic 2026, pedido explícito del
   // usuario) -- configurado desde el monitor en vivo del panel, NO desde la
   // Configuración técnica del anuncio: si el precio del comerciante de
@@ -1762,12 +1771,12 @@ model P2PBotAd {
   // disparado, el motor NO lo vuelve a mostrar solo -- queda apagado hasta
   // que el usuario presiona "Reactivar anuncio" en el panel (que limpia
   // marginGuardTriggered y vuelve a pedir visible:1).
-  marginGuardPct              Decimal?  @db.Decimal(8, 4)
-  marginGuardLimit            Decimal?  @db.Decimal(18, 2)
-  marginGuardTriggered        Boolean   @default(false)
-  marginGuardTriggeredAt      DateTime?
-  marginGuardTriggeredPrice   Decimal?  @db.Decimal(18, 8)
-  marginGuardTriggeredNick    String?
+  marginGuardPct            Decimal?  @db.Decimal(8, 4)
+  marginGuardLimit          Decimal?  @db.Decimal(18, 2)
+  marginGuardTriggered      Boolean   @default(false)
+  marginGuardTriggeredAt    DateTime?
+  marginGuardTriggeredPrice Decimal?  @db.Decimal(18, 8)
+  marginGuardTriggeredNick  String?
   // "Posicionar el precio ahora mismo contra ese competidor" (dic 2026,
   // pedido explícito del usuario, desde el Top 5 del monitor en vivo) --
   // SOLO Venta. Si tiene un nick, el próximo ciclo real (runBinanceCycle)
@@ -1779,12 +1788,12 @@ model P2PBotAd {
   // vez, lo encuentre o no -- es un empujón de un solo ciclo, NO una
   // preferencia permanente (el usuario confirmó explícitamente que el
   // próximo ciclo puede volver a elegir otro automáticamente).
-  forcedTargetNick        String?
-  forcedTargetPrice       Decimal?  @db.Decimal(18, 8)
-  recreateLockUntil       DateTime?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @default(now())
-  Tenant                  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  forcedTargetNick          String?
+  forcedTargetPrice         Decimal?  @db.Decimal(18, 8)
+  recreateLockUntil         DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @default(now())
+  Tenant                    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([exchange])
@@ -1879,12 +1888,12 @@ model P2PCycleSetAsideOrder {
 }
 
 model P2PCycleManualSale {
-  id        Int      @id @default(autoincrement())
-  cycleId   Int
-  concept   String
-  amountClp Decimal  @db.Decimal(18, 2)
-  createdAt DateTime @default(now())
-  cycle     P2PCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  id                 Int      @id @default(autoincrement())
+  cycleId            Int
+  concept            String
+  amountClp          Decimal  @db.Decimal(18, 2)
+  createdAt          DateTime @default(now())
+  cycle              P2PCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   // Pedido explícito del usuario (oct 2026): "1 solo proceso" -- al guardar
   // una venta manual (P2PManualSale, la que alimenta ganancia/capacity),
   // esta misma entrada de ciclo se crea automáticamente, sin que el usuario
@@ -1894,7 +1903,7 @@ model P2PCycleManualSale {
   // manual original se borra. Null para ventas agregadas a mano desde el
   // botón "+ Venta Manual" (sin venta manual de origen) -- esas siguen
   // funcionando exactamente igual que antes.
-  sourceManualSaleId String? @unique
+  sourceManualSaleId String?  @unique
 
   @@index([cycleId])
 }

@@ -2924,16 +2924,18 @@ const bybitAdCache = new Map<string, any>();
 // hace falta modCount. okxAdCache cubre la misma ventana de carrera que
 // bybitAdCache: justo después de recrear, active-list todavía puede no
 // reflejar el adId nuevo por uno o dos ciclos.
-const okxLastUpdateAt = new Map<string, number>(); // cooldown tras rechazo/rate-limit
 const okxAdCache = new Map<string, any>();
 // Límite real descubierto en vivo (dic 2026, código 55723): la cuenta tiene
 // un tope de valor TOTAL del anuncio en fiat (probablemente atado al nivel
 // de verificación/KYC de OKX) -- mandar el saldo completo de la wallet como
 // cryptoAmount puede superarlo por poco. No viene documentado en ningún
 // endpoint (ni ad/config lo expone) -- se aprende del propio mensaje de
-// rechazo de OKX la primera vez que pasa, se cachea por anuncio, y se usa
-// para no volver a mandar una cantidad que ya sabemos que va a rebotar.
-const okxMaxOrderValueFiat = new Map<string, number>(); // adId -> tope en fiat
+// rechazo de OKX la primera vez que pasa. Persistido en Neon
+// (P2PBotAd.okxOrderCapFiat/okxCooldownUntil), NO en un Map en RAM -- varias
+// copias del servidor (Vercel) no comparten memoria entre sí, así que un Map
+// acá se "olvida" apenas el siguiente ciclo cae en otra copia (confirmado en
+// vivo dic 2026: el cooldown funcionaba 2-3 ciclos y después se reiniciaba
+// solo, justo el patrón de memoria no compartida).
 
 // "Estrategia Relevo" (oct 2026, rediseñada tras feedback explícito del
 // usuario -- la primera versión hacía que wing3 copiara el precio del leader
@@ -4138,8 +4140,10 @@ async function runOkxCycle(
       const adId = managedAd.adId as string;
       const fiat = (managedAd.fiat || "CLP").toUpperCase();
 
-      const cooldownKey = `okx:${adId}`;
-      const cooldownUntil = okxLastUpdateAt.get(cooldownKey);
+      // Cooldown persistido en Neon (managedAd.okxCooldownUntil), no en
+      // memoria del servidor -- ver comentario en el schema (okxCooldownUntil)
+      // sobre por qué un Map en RAM no sirve con varias copias del servidor.
+      const cooldownUntil = managedAd.okxCooldownUntil ? new Date(managedAd.okxCooldownUntil).getTime() : null;
       if (cooldownUntil && Date.now() < cooldownUntil) {
         await log( "debug", "okx", `Ad ${adId}: cooldown activo, saltando (${((cooldownUntil - Date.now()) / 1000).toFixed(0)}s restantes)`);
         continue;
@@ -4256,13 +4260,14 @@ async function runOkxCycle(
       const minOrderSize = Number(ourAd.minOrderSize) || 0;
       const roundedPrice = Number(targetPrice.toFixed(2));
       let roundedQty = Number(walletBalance.toFixed(2));
-      // Tope aprendido de un rechazo real anterior (okxMaxOrderValueFiat) --
-      // se probó leer esto de `GET /api/v5/p2p/ad/config` en vez de
-      // adivinarlo de un rechazo, pero esa consulta devuelve un techo
-      // estructural genérico (100.000.000 CLP, ver comentario más arriba),
-      // nada que ver con el tope real que rechaza -- no hay atajo, solo
-      // aprender del propio rechazo cuando pasa.
-      const cachedMaxValue = okxMaxOrderValueFiat.get(adId) || null;
+      // Tope aprendido de un rechazo real anterior, persistido en Neon
+      // (managedAd.okxOrderCapFiat) -- se probó leer esto de
+      // `GET /api/v5/p2p/ad/config` en vez de adivinarlo de un rechazo, pero
+      // esa consulta devuelve un techo estructural genérico (100.000.000
+      // CLP, ver comentario más arriba), nada que ver con el tope real que
+      // rechaza -- no hay atajo, solo aprender del propio rechazo cuando
+      // pasa.
+      const cachedMaxValue = managedAd.okxOrderCapFiat ? Number(managedAd.okxOrderCapFiat) : null;
       if (cachedMaxValue && roundedPrice * roundedQty > cachedMaxValue) {
         roundedQty = Math.floor((cachedMaxValue * 0.999 / roundedPrice) * 100) / 100;
         await log( "debug", "okx", `Ad ${adId}: cantidad ajustada a ${roundedQty} por el tope de ${cachedMaxValue} ${fiat}`);
@@ -4313,8 +4318,9 @@ async function runOkxCycle(
             maxOrderSize: ourAd.maxOrderSize,
           });
           okxAdCache.delete(adId);
-          const cached = okxMaxOrderValueFiat.get(adId);
-          if (cached) { okxMaxOrderValueFiat.delete(adId); okxMaxOrderValueFiat.set(newAdId, cached); }
+          // Sin migración de clave acá: el tope/cooldown ahora vive en la
+          // fila de managedAd.id (estable), no en un Map por adId -- sigue
+          // siendo válido aunque OKX recree el anuncio con un adId nuevo.
         }
         actions.push({ action: "update_price", exchange: "okx", adId: newAdId, currentPrice, suggestedPrice: roundedPrice, reason: `Ad ${adId} actualizado a ${roundedPrice.toFixed(2)}`, timestamp: Date.now() });
         await log( "info", "okx", `Ad ${adId} actualizado${newAdId !== adId ? ` (nuevo id ${newAdId})` : ""}: precio ${currentPrice} → ${roundedPrice.toFixed(2)}${qtyToSend !== currentAvailable ? `, cantidad ${currentAvailable} → ${qtyToSend.toFixed(2)}` : ""}`);
@@ -4343,15 +4349,18 @@ async function runOkxCycle(
           ? e.message.match(/([\d,]+)\s*CLP|([\d,]+)\s*VES|exceed\s+([\d,.]+)/i)
           : null;
         const parsedLimit = limitMatch ? Number((limitMatch[1] || limitMatch[2] || limitMatch[3] || "").replace(/,/g, "")) : null;
+        // Persistido en Neon (no en un Map en RAM) -- ver comentario en el
+        // schema (okxOrderCapFiat/okxCooldownUntil) sobre por qué.
+        const dbUpdate: any = { okxCooldownUntil: new Date(Date.now() + 5 * 60 * 1000) };
         if (parsedLimit && parsedLimit > 0) {
-          okxMaxOrderValueFiat.set(adId, parsedLimit);
+          dbUpdate.okxOrderCapFiat = parsedLimit;
           await log( "warn", "okx", `Ad ${adId}: tope de anuncio descubierto (${parsedLimit} ${fiat}) -- se usará de entrada en el próximo intento, cooldown de 5 min`);
         }
         // Sin límite de velocidad documentado para esta cuenta -- cooldown
         // conservador de 5 min tras CUALQUIER rechazo, mismo valor ya
         // probado y confirmado estable para Binance (ver AGENTS.md, "NO
         // BAJAR ESTE VALOR").
-        okxLastUpdateAt.set(cooldownKey, Date.now() + 5 * 60 * 1000);
+        await prisma.p2PBotAd.update({ where: { id: managedAd.id }, data: dbUpdate });
         await log( "warn", "okx", `Ad ${adId}: error actualización, cooldown de 5 min -- ${e.message}`);
       }
 
