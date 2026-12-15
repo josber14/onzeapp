@@ -1520,6 +1520,22 @@ async function runBinanceCycle(
       );
       const matchDiff = (c: any) =>
         adMatchAllowedMerchants.has(String(c.nickName || "").trim().toLowerCase()) ? 0 : adTop1Diff;
+      // "Posicionar el precio ahora mismo contra ese competidor" (dic 2026,
+      // pedido explícito del usuario desde el Top 5 del monitor en vivo).
+      // Se lee UNA sola vez acá y se borra de inmediato (fire-and-forget) --
+      // es un empujón de un solo ciclo, no una preferencia permanente: si el
+      // nick elegido ya no aparece en el mercado este ciclo, simplemente no
+      // hace nada especial (cae en la selección automática de siempre), en
+      // vez de quedar reintentando para siempre.
+      const forcedTargetNick = (managedAd as any).forcedTargetNick
+        ? String((managedAd as any).forcedTargetNick).trim().toLowerCase()
+        : null;
+      if (forcedTargetNick) {
+        prisma.p2PBotAd.updateMany({
+          where: { id: managedAd.id },
+          data: { forcedTargetNick: null, forcedTargetPrice: null },
+        }).catch(() => {});
+      }
       const adPriceSource = managedAd.botPriceSource || exchangePriceSource;
       // "competidor" (dic 2026, pedido explícito del usuario, confirmado
       // para el anuncio de Venta ONZE/VES): en VES no existe un costo real
@@ -1780,12 +1796,22 @@ async function runBinanceCycle(
         // si NINGUNO de toda la lista alcanza, recién ahí cae al piso (ver
         // "ningún competidor..." más abajo) -- igual que ya hacía el modo
         // Capacity/Manual para este mismo caso.
+        const forcedMatch = forcedTargetNick
+          ? sortedCompetitors.find((c: any) => String(c.nickName || "").trim().toLowerCase() === forcedTargetNick)
+          : null;
+        if (forcedMatch) {
+          targetCompetitor = forcedMatch;
+          targetIndex = sortedCompetitors.indexOf(forcedMatch);
+          targetDiff = matchDiff(forcedMatch);
+          await log("info", "binance", `Ad ${adId} (fuente=competidor): competidor forzado manualmente desde el panel -> ${forcedMatch.nickName || forcedMatch.id}@${forcedMatch.price}`);
+        } else {
         const startIdx = Math.min(adRankOffset, sortedCompetitors.length - 1);
         for (let i = startIdx; i < sortedCompetitors.length; i++) {
           const comp = sortedCompetitors[i];
           const diff = matchDiff(comp);
           const testPrice = Number(comp.price) - diff;
           if (testPrice > safeFloor) { targetCompetitor = comp; targetIndex = i; targetDiff = diff; break; }
+        }
         }
         if (!targetCompetitor) {
           const detail = sortedCompetitors.map((c: any) => `${c.nickName || c.id}@${c.price}`).join(" | ");
@@ -1841,6 +1867,15 @@ async function runBinanceCycle(
       // necesita mostrarlo).
       safeFloor = minSellPrice * (1 + (adCommissionPct + adSafeMarginPct) / 100);
 
+      const forcedMatch = forcedTargetNick
+        ? sortedCompetitors.find((c: any) => String(c.nickName || "").trim().toLowerCase() === forcedTargetNick)
+        : null;
+      if (forcedMatch) {
+        targetCompetitor = forcedMatch;
+        targetIndex = sortedCompetitors.indexOf(forcedMatch);
+        targetDiff = matchDiff(forcedMatch);
+        await log("info", "binance", `Ad ${adId}: competidor forzado manualmente desde el panel -> ${forcedMatch.nickName || forcedMatch.id}@${forcedMatch.price}`);
+      } else {
       // Safe margin filter
       const viableCompetitors: any[] = [];
       for (let i = 0; i < sortedCompetitors.length; i++) {
@@ -1899,6 +1934,7 @@ async function runBinanceCycle(
           if (testPrice > safeFloor) { targetCompetitor = highest; targetIndex = viableCompetitors.length - 1; targetDiff = diff; }
         }
       }
+      } // fin else (sin competidor forzado)
 
       // Sin competidor objetivo (nadie viable, ej: mercado completo por debajo de
       // nuestro costo) → el anuncio cae al piso de seguridad, nunca se queda fijo

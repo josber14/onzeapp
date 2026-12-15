@@ -495,7 +495,7 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json();
     const label = body.label || req.nextUrl.searchParams.get("label") || "ONZE";
-    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botQtyManualTarget, botRelevoRole, botRelevoTickStep, adOnline, nickname, marginGuardPct, marginGuardLimit, marginGuardReset } = body;
+    const { id, adId, exchange, tradeType, asset, fiat, priceType, price, amount, minAmount, maxAmount, paymentMethods, payTime, status, isActive, botManaged, botEnabled, botTop1Diff, botSafeMarginPct, botManualRefPrice, botCompetePayTypes, botExcludedMerchants, botMatchAllowedMerchants, botPriceFloorPct, botPriceSource, botCommissionPct, botMinCompetitorCapital, botCompeteTransAmount, botStrategy, botSpreadPct, botCycleInterval, botCircuitBreakPct, botDailyVolumeCapUsdt, botMinAdPriceDiffPct, botQtyManualTarget, botRelevoRole, botRelevoTickStep, adOnline, nickname, marginGuardPct, marginGuardLimit, marginGuardReset, forcedTargetNick, forcedTargetPrice } = body;
 
     if (!exchange) {
       return Response.json({ ok: false, error: "exchange es requerido" }, { status: 400 });
@@ -735,6 +735,11 @@ export async function PUT(req: NextRequest) {
     if (botRelevoTickStep !== undefined) updateData.botRelevoTickStep = botRelevoTickStep;
     if (body.label !== undefined) updateData.label = body.label;
     if (nickname !== undefined) updateData.nickname = nickname === '' ? null : nickname;
+    // "Posicionar el precio ahora mismo contra ese competidor" (dic 2026,
+    // desde el Top 5 del monitor en vivo) -- se consume y se borra solo en
+    // el próximo ciclo real (ver runBinanceCycle en engine.ts).
+    if (forcedTargetNick !== undefined) updateData.forcedTargetNick = forcedTargetNick === '' ? null : forcedTargetNick;
+    if (forcedTargetPrice !== undefined) updateData.forcedTargetPrice = forcedTargetPrice === null || forcedTargetPrice === '' ? null : Number(forcedTargetPrice);
 
     if (dbRecord) {
       updateData.updatedAt = new Date();

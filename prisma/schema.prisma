@@ -1768,6 +1768,19 @@ model P2PBotAd {
   marginGuardTriggeredAt      DateTime?
   marginGuardTriggeredPrice   Decimal?  @db.Decimal(18, 8)
   marginGuardTriggeredNick    String?
+  // "Posicionar el precio ahora mismo contra ese competidor" (dic 2026,
+  // pedido explícito del usuario, desde el Top 5 del monitor en vivo) --
+  // SOLO Venta. Si tiene un nick, el próximo ciclo real (runBinanceCycle)
+  // busca ese nick en SU PROPIA lectura en vivo del mercado y, si lo
+  // encuentra, lo usa como targetCompetitor en vez del que el algoritmo
+  // normal hubiera elegido -- el piso de seguridad y el resto de la lógica
+  // de precio (rate limit, fórmula de cantidad, etc.) se aplican exactamente
+  // igual después. Se borra solo (vuelve a null) apenas el ciclo lo usa una
+  // vez, lo encuentre o no -- es un empujón de un solo ciclo, NO una
+  // preferencia permanente (el usuario confirmó explícitamente que el
+  // próximo ciclo puede volver a elegir otro automáticamente).
+  forcedTargetNick        String?
+  forcedTargetPrice       Decimal?  @db.Decimal(18, 8)
   recreateLockUntil       DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @default(now())

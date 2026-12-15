@@ -809,6 +809,11 @@ function addP2PBotStyles(){
        pedido, sin tocar nada real, solo para que salte a la vista. */
     .dj-top5-row.dj-top5-qualify{background:rgba(57,255,143,.08);border-radius:6px;margin:0 -6px;padding:4px 6px;}
     .dj-top5-row.dj-top5-qualify .dj-top5-rank{width:auto;font-size:11px;}
+    /* dic 2026, pedido explícito del usuario: elegir con cuál competidor
+       competir, tocando directo la fila. */
+    .dj-top5-row.dj-top5-clickable{cursor:pointer;border-radius:6px;margin:0 -6px;padding:4px 6px;transition:background .12s;}
+    .dj-top5-row.dj-top5-clickable:hover{background:rgba(45,212,255,.1);}
+    .dj-top5-row.dj-top5-clickable:active{background:rgba(45,212,255,.18);}
     .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
     .dj-top5-nick{flex:0 1 62px;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-top5-cap{font-size:9px;color:#fff;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -3643,6 +3648,39 @@ function addP2PBotStyles(){
     window.botRenderExploreLiveMonitor(realId);
   };
 
+  // dic 2026, pedido explícito del usuario: "según cada competidor yo elija
+  // en cuál quiero competir y desde ahí aplica la estrategia" -- tocar una
+  // fila del Top 5 de Venta guarda `forcedTargetNick`/`forcedTargetPrice` en
+  // el anuncio real y dispara un ciclo ya mismo (en vez de esperar los
+  // 10-30s normales). El motor (runBinanceCycle en engine.ts) consume y
+  // borra ese campo solo, una vez -- el piso de seguridad sigue aplicando
+  // igual que siempre, esto solo elige A QUIÉN seguir ese ciclo.
+  window.botSetLiveMonitorForceTarget = function(realId, nickName, price){
+    var adState = (window.__liveMonitorAdState || {})[realId] || {};
+    if(!adState.id && !adState.adId){
+      console.warn('[P2P Bot] forceTarget: todavía no se conoce el anuncio real para', realId);
+      return;
+    }
+    var label = window.botActiveLabel || 'ONZE';
+    var body = { exchange: window.botSelectedExchange || 'binance', label: label, forcedTargetNick: nickName, forcedTargetPrice: price };
+    if(adState.id) body.id = Number(adState.id);
+    else if(adState.adId) body.adId = String(adState.adId);
+    fetch('/api/p2p/bot/ads', {
+      method: 'PUT', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function(r){ return r.json(); }).then(function(d){
+      if(!d.ok){ console.warn('[P2P Bot] forceTarget error:', d); return; }
+      return fetch('/api/p2p/bot/cycle', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: label, force: true })
+      });
+    }).then(function(){
+      setTimeout(function(){ window.botRefreshAdPrices && window.botRefreshAdPrices(); }, 1500);
+    }).catch(function(e){ console.warn('[P2P Bot] forceTarget error', e); });
+  };
+
   // Guarda el % estipulado del "Apagado por margen estipulado" junto con el
   // límite de Compra ya elegido en esta pantalla (pedido explícito del
   // usuario, dic 2026: "se va a elegir el límite... de ahí nacen los
@@ -3738,7 +3776,7 @@ function addP2PBotStyles(){
   // Compra: este precio sería mi precio de Compra, comparado contra el
   // precio de Venta actual (refPrice). Verde si es positivo, rojo si es
   // negativo -- mismo criterio que el resto de la pantalla (margin>=0).
-  function botDjTop5Rows(candidates, dec, color, marginCheck, fiat, side, refPrice){
+  function botDjTop5Rows(candidates, dec, color, marginCheck, fiat, side, refPrice, realId){
     if(!candidates || candidates.length === 0){
       return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
     }
@@ -3779,14 +3817,22 @@ function addP2PBotStyles(){
       if(c.minAmount) limitBits.push('mín ' + Number(c.minAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
       if(c.maxAmount) limitBits.push('máx ' + Number(c.maxAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
       if(limitBits.length) capText += (capText ? ' ' : '') + '(' + limitBits.join(' / ') + ')';
-      // dic 2026, pedido explícito del usuario: "mueve el precio de los
-      // comerciantes a la izquierda" -- el precio ahora va justo después
-      // del puesto (#1, #2...), no al final de la fila.
-      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + '">' +
+      // dic 2026, pedido explícito del usuario: "el orden seria nombre
+      // cantidad usdt minimo-maximo precio y margen" -- precio va pegado a
+      // la izquierda de Margen (ya no después del puesto).
+      // dic 2026, pedido explícito del usuario: "según cada competidor yo
+      // elija en cuál quiero competir y desde ahí aplica la estrategia" --
+      // solo en Venta, tocar una fila posiciona el precio real del anuncio
+      // contra ESE competidor en el próximo ciclo (ver botSetLiveMonitorForceTarget).
+      var clickable = side === 'venta' && realId;
+      var rowClick = clickable
+        ? ' onclick="window.botSetLiveMonitorForceTarget(\'' + realId + '\', \'' + String(c.nickName || '').replace(/'/g, '') + '\', ' + Number(c.price) + ')" title="Posicionar el precio ahora mismo contra este competidor"'
+        : '';
+      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + (clickable ? ' dj-top5-clickable' : '') + '"' + rowClick + '>' +
         '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
-        '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
         '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
         '<span class="dj-top5-cap">' + capText + '</span>' +
+        '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
         marginHtml +
       '</div>';
     }).join('');
@@ -4096,7 +4142,7 @@ function addP2PBotStyles(){
         botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
         botDjBankBlock(realId, selectedBank, bankOptions) +
         '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
-        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', compraCompetitorPrice) + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', compraCompetitorPrice, realId) + '</div>' +
       '</div>';
 
     // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
