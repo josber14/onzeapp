@@ -1370,7 +1370,7 @@ function addP2PBotStyles(){
         <div class="modal-dialog">
           <div class="modal-card" style="max-width:360px;">
             <div class="modal-head">
-              <h3 class="modal-title"><span id="releaseAuthTitlePrefix">Liberar orden</span> #<span id="releaseAuthOrderLabel"></span></h3>
+              <h3 class="modal-title"><span id="releaseAuthTitlePrefix">Liberar orden</span><span id="releaseAuthOrderLabelWrap"> #<span id="releaseAuthOrderLabel"></span></span></h3>
               <button class="close-btn" type="button" onclick="window.botCloseReleaseAuthModal()">&times;</button>
             </div>
             <div class="modal-content">
@@ -7042,6 +7042,8 @@ function addP2PBotStyles(){
     window._releaseAction = "release";
     const label = document.getElementById("releaseAuthOrderLabel");
     if(label) label.textContent = orderNumber;
+    const labelWrap = document.getElementById("releaseAuthOrderLabelWrap");
+    if(labelWrap) labelWrap.style.display = "";
     const titlePrefix = document.getElementById("releaseAuthTitlePrefix");
     if(titlePrefix) titlePrefix.textContent = "Liberar orden";
     const actionText = document.getElementById("releaseAuthActionText");
@@ -7062,6 +7064,8 @@ function addP2PBotStyles(){
     window._releaseAction = "markPaid";
     const label = document.getElementById("releaseAuthOrderLabel");
     if(label) label.textContent = orderNumber;
+    const labelWrap = document.getElementById("releaseAuthOrderLabelWrap");
+    if(labelWrap) labelWrap.style.display = "";
     const titlePrefix = document.getElementById("releaseAuthTitlePrefix");
     if(titlePrefix) titlePrefix.textContent = "Marcar pagado";
     const actionText = document.getElementById("releaseAuthActionText");
@@ -7077,10 +7081,43 @@ function addP2PBotStyles(){
   window.botCloseReleaseAuthModal = function(){
     const modal = document.getElementById("releaseAuthModal");
     if(modal) modal.style.display = "none";
+    // dic 2026, pedido explícito del usuario: si este modal se abrió para
+    // confirmar un cambio de Seguridad (ver botGetSettingsAuthToken más
+    // abajo) y se cierra sin completar (Cancelar/X), hay que avisarle a
+    // quien está esperando (await) que no hubo autorización -- si no, el
+    // caller quedaría colgado para siempre esperando una respuesta.
+    if(typeof window._settingsAuthResolve === 'function'){
+      const resolve = window._settingsAuthResolve;
+      window._settingsAuthResolve = null;
+      resolve({ ok:false });
+    }
   };
 
   window.botFinishRelease = async function(orderNumber, token){
     const action = window._releaseAction || "release";
+    // dic 2026, pedido explícito del usuario: el mismo modal de PIN/huella
+    // que ya usan "Liberar" y "Marcar pagado" ahora también sirve para
+    // confirmar cambios de Seguridad (guardar contraseña de fondos,
+    // cambiar el PIN, registrar una huella nueva) -- antes esas 3 pantallas
+    // SOLO aceptaban huella, sin alternativa de PIN, lo que dejaba sin
+    // salida a cualquiera que entrara desde un dispositivo sin la huella ya
+    // registrada (ej. el celular, cuando la huella se registró en la
+    // compu). Acá no se llama a /api/p2p/bot/orders -- solo se le devuelve
+    // el token ya verificado a quien esté esperando (botGetSettingsAuthToken).
+    if(action === "settingsAuth"){
+      // Importante: resolver (y limpiar _settingsAuthResolve) ANTES de
+      // llamar a botCloseReleaseAuthModal -- esa función también resuelve
+      // la promesa (con ok:false) si todavía queda un resolver pendiente,
+      // para el caso de "se cerró sin completar". Si se llamara primero acá,
+      // se pisaría el resultado real (ok:true) con un falso "cancelado".
+      if(typeof window._settingsAuthResolve === 'function'){
+        const resolve = window._settingsAuthResolve;
+        window._settingsAuthResolve = null;
+        resolve({ ok:true, token });
+      }
+      window.botCloseReleaseAuthModal();
+      return;
+    }
     const msg = document.getElementById("releaseAuthMsg");
     if(msg){ msg.textContent = action === "markPaid" ? "Marcando como pagado..." : "Liberando..."; msg.style.color = "#94a3b8"; }
     try{
@@ -7208,40 +7245,36 @@ function addP2PBotStyles(){
     }
   };
 
-  // Si ya hay al menos una huella registrada, cambiar el PIN o agregar OTRA
-  // huella exige confirmar primero con una huella existente — pide el
-  // sensor directamente y devuelve el token de un solo uso que el backend
-  // exige (ver requireSettingsAuthIfConfigured en lib/security-pin.ts).
-  // Si todavía no hay ninguna huella (primera configuración), no hay nada
-  // que verificar y devuelve null sin pedir nada.
+  // Si ya hay al menos una huella registrada, cambiar el PIN, guardar la
+  // contraseña de fondos o agregar OTRA huella exige confirmar primero --
+  // antes SOLO se podía confirmar con una huella ya existente, lo que
+  // dejaba trabado a cualquiera que entrara desde un dispositivo sin esa
+  // huella (ej. el celular, cuando la huella se registró en la compu: el
+  // navegador no encuentra ninguna "llave de acceso" propia de ese
+  // dispositivo y Binance... digo, el propio teléfono, corta ahí). Dic
+  // 2026, pedido explícito del usuario: reusa el MISMO modal de PIN/huella
+  // que ya usan "Liberar" y "Marcar pagado" (ver botPanelReleaseOrder más
+  // arriba) -- así la clave de 4 dígitos (que ya existía y funcionaba para
+  // esos 2 botones) queda disponible acá también, como alternativa real a
+  // la huella. Si todavía no hay ninguna huella (primera configuración), no
+  // hay nada que verificar y devuelve null sin pedir nada.
   window.botGetSettingsAuthToken = async function(msg){
     if(!window._botSecHasCredential) return { ok:true, token: null };
-    if(!window.SimpleWebAuthnBrowser){
-      if(msg){ msg.textContent = "Este navegador no soporta huella/Face ID"; msg.style.color = "#fb7185"; }
-      return { ok:false };
-    }
-    if(msg){ msg.textContent = "Confirma con tu huella para continuar..."; msg.style.color = "#94a3b8"; }
-    try{
-      const optRes = await fetch("/api/security/webauthn/auth-options", {
-        method:"POST", credentials:"include",
-        headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ orderNumber: "__security_settings__" })
-      });
-      const optData = await optRes.json();
-      if(!optData.ok){ if(msg){ msg.textContent = optData.error || "No se pudo iniciar la verificación"; msg.style.color = "#fb7185"; } return { ok:false }; }
-      const authResp = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: optData.options });
-      const verifyRes = await fetch("/api/security/webauthn/auth-verify", {
-        method:"POST", credentials:"include",
-        headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ orderNumber: "__security_settings__", response: authResp })
-      });
-      const verifyData = await verifyRes.json();
-      if(!verifyData.ok){ if(msg){ msg.textContent = verifyData.error || "Huella no verificada"; msg.style.color = "#fb7185"; } return { ok:false }; }
-      return { ok:true, token: verifyData.token };
-    }catch(e){
-      if(msg){ msg.textContent = (e && e.name === "NotAllowedError") ? "Cancelado" : "Error al verificar huella"; msg.style.color = "#fb7185"; }
-      return { ok:false };
-    }
+    window._releaseOrderNumber = "__security_settings__";
+    window._releaseAction = "settingsAuth";
+    const titlePrefix = document.getElementById("releaseAuthTitlePrefix");
+    if(titlePrefix) titlePrefix.textContent = "Confirmar cambio de seguridad";
+    const labelWrap = document.getElementById("releaseAuthOrderLabelWrap");
+    if(labelWrap) labelWrap.style.display = "none";
+    const actionText = document.getElementById("releaseAuthActionText");
+    if(actionText) actionText.textContent = "Confirma con tu clave o tu huella para continuar.";
+    const pinInput = document.getElementById("releaseAuthPin");
+    if(pinInput) pinInput.value = "";
+    const modalMsg = document.getElementById("releaseAuthMsg");
+    if(modalMsg) modalMsg.textContent = "";
+    const modal = document.getElementById("releaseAuthModal");
+    if(modal) modal.style.display = "flex";
+    return new Promise((resolve) => { window._settingsAuthResolve = resolve; });
   };
 
   window.botPanelSaveFundPassword = async function(){
