@@ -745,7 +745,8 @@ function addP2PBotStyles(){
       .dj-live-dot{animation:none;}
     }
     .dj-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;position:relative;}
-    @media (max-width:420px){ .dj-grid{grid-template-columns:1fr;} }
+    @media (max-width:420px){ .dj-grid, .dj-grid-3{grid-template-columns:1fr;} }
+    .dj-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative;}
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-cell-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-cell-value{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
@@ -754,6 +755,26 @@ function addP2PBotStyles(){
     .dj-cell-competitor .dj-cell-value{color:#ffb627;text-shadow:0 0 10px rgba(255,182,39,.4);}
     .dj-cell-margin.dj-pos .dj-cell-value{color:#39ff8f;text-shadow:0 0 12px rgba(57,255,143,.5);}
     .dj-cell-margin.dj-neg .dj-cell-value{color:#ff4d6a;text-shadow:0 0 12px rgba(255,77,106,.45);}
+    /* dic 2026, pedido explícito del usuario: pantalla de margen + botón de
+       límites arriba (junto a "EN VIVO"), y los dos "cuadros" (Venta/Compra)
+       agrupando cada lado desde su precio hasta su Top 5. */
+    .dj-screen-sub{display:flex;align-items:center;gap:8px;margin:-2px 0 10px;flex-wrap:wrap;}
+    .dj-margin-badge{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.02);border:1px solid rgba(148,163,184,.1);border-radius:6px;padding:3px 9px;}
+    .dj-margin-badge-label{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;}
+    .dj-margin-badge-value{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-size:12px;color:#cbd5e1;}
+    .dj-margin-badge.dj-pos .dj-margin-badge-value{color:#39ff8f;text-shadow:0 0 8px rgba(57,255,143,.4);}
+    .dj-margin-badge.dj-neg .dj-margin-badge-value{color:#ff4d6a;text-shadow:0 0 8px rgba(255,77,106,.35);}
+    .dj-limits-btn{margin-left:auto;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.25);color:#2dd4ff;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 9px;border-radius:6px;cursor:pointer;font-family:inherit;}
+    .dj-limits-btn:hover{background:rgba(45,212,255,.14);}
+    .dj-limits-panel{margin-bottom:10px;padding:8px;background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;}
+    .dj-limits-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;}
+    .dj-limit-chip{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);color:#8c9bb5;font-size:11px;font-weight:700;padding:4px 10px;border-radius:14px;cursor:pointer;font-family:inherit;}
+    .dj-limit-chip:hover{border-color:rgba(45,212,255,.4);color:#cbd5e1;}
+    .dj-limit-chip.active{background:rgba(45,212,255,.12);border-color:#2dd4ff;color:#2dd4ff;}
+    .dj-limits-input{width:100%;background:rgba(0,0,0,.3);border:1px solid rgba(148,163,184,.18);border-radius:6px;color:#f1f5f9;font-size:11px;padding:5px 8px;font-family:inherit;box-sizing:border-box;}
+    .dj-limits-input::placeholder{color:#475569;}
+    .dj-box{margin-top:10px;}
+    .dj-box-label{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
     .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
     .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
     /* Lista "con quién podría estar compitiendo" -- top 5 Venta y top 5
@@ -762,7 +783,8 @@ function addP2PBotStyles(){
     .dj-top5-row{display:flex;align-items:center;gap:7px;padding:4px 0;}
     .dj-top5-row + .dj-top5-row{border-top:1px solid rgba(148,163,184,.06);}
     .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
-    .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#8c9bb5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-nick{flex:1;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-cap{font-size:9px;color:#64748b;flex:0 0 auto;white-space:nowrap;}
     .dj-top5-price{font-family:'Orbitron',ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
   `;
   document.head.appendChild(style);
@@ -3292,26 +3314,34 @@ function addP2PBotStyles(){
 
   // dic 2026, pedido explícito del usuario: "agregame la lista de los
   // primeros 5 comerciantes tanto de compra y venta con lo que posiblemente
-  // voy a estar compitiendo". Reusa el mismo endpoint de solo lectura que ya
-  // usa el Explorador (/api/p2p/bot/market-explore, modo Avanzado/matrix),
-  // pidiendo exactamente los MISMOS montos de Venta y Compra que se usaron
-  // al aplicar la estrategia (guardados en lastApplied -- ver
-  // botPreviewApplyMarketExploreRow) para que el Top 5 sea consistente con
-  // el margen que ya se está mostrando, no un monto distinto inventado acá.
-  // Se refresca cada 60s (no cada 12s como el resto del monitor) porque cada
-  // consulta son hasta 10 llamadas al endpoint público de Binance (5
-  // páginas x 2 lados) -- es lectura pública, no un update de anuncio, pero
-  // igual no tiene sentido pedirlo tan seguido para una lista informativa.
+  // voy a estar compitiendo... cada límite tiene su top 5 diferente... en
+  // base a lo que uno coloque [el límite] es lo que esa pantalla tiene que
+  // mostrar tanto en la compra como en la venta". Reusa el mismo endpoint de
+  // solo lectura que ya usa el Explorador (/api/p2p/bot/market-explore,
+  // modo Avanzado/matrix), pidiendo el MISMO monto (el "límite" elegido en
+  // el selector de la pantalla) para ambos lados, para que Top 5 Venta,
+  // Top 5 Compra, "Compitiendo (venta)" y "Compra (tu piso)" sean todos
+  // consistentes entre sí. Se refresca cada 60s (no cada 12s como el resto
+  // del monitor) porque cada consulta son hasta 10 llamadas al endpoint
+  // público de Binance (5 páginas x 2 lados) -- es lectura pública, no un
+  // update de anuncio, pero igual no tiene sentido pedirlo tan seguido para
+  // una lista informativa.
   window.__liveMonitorTop5 = window.__liveMonitorTop5 || {};
   window.__liveMonitorTop5Timer = window.__liveMonitorTop5Timer || {};
+  window.__liveMonitorLimitsOpen = window.__liveMonitorLimitsOpen || {};
+
+  function botLiveMonitorLimit(applied){
+    return Number(applied.selectedLimit || applied.ventaAmount || applied.compraAmount || 0) || null;
+  }
 
   async function botFetchLiveMonitorTop5(realId){
     var applied = botLiveMonitorGetApplied(realId);
-    if(!applied || !applied.ventaAmount || !applied.compraAmount) return;
+    var limit = applied ? botLiveMonitorLimit(applied) : null;
+    if(!limit) return;
     var label = window.botActiveLabel || "ONZE";
     try{
       var url = "/api/p2p/bot/market-explore?id=" + encodeURIComponent(realId) + "&label=" + encodeURIComponent(label)
-        + "&ventaAmounts=" + encodeURIComponent(applied.ventaAmount) + "&compraAmounts=" + encodeURIComponent(applied.compraAmount);
+        + "&ventaAmounts=" + encodeURIComponent(limit) + "&compraAmounts=" + encodeURIComponent(limit);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;
@@ -3334,7 +3364,29 @@ function addP2PBotStyles(){
       delete window.__liveMonitorTop5Timer[realId];
     }
     delete window.__liveMonitorTop5[realId];
+    delete window.__liveMonitorLimitsOpen[realId];
   }
+
+  // Cambia el límite (monto) que se usa para pedir el Top 5 de ambos lados
+  // -- pedido explícito del usuario: chips 50.000/100.000/200.000 + un
+  // monto libre a elección. Dispara un refetch inmediato (no espera los 60s
+  // del timer) para que se sienta instantáneo al tocar un chip.
+  window.botSetLiveMonitorLimit = function(realId, amount){
+    var applied = botLiveMonitorGetApplied(realId);
+    if(!applied) return;
+    amount = Number(String(amount).replace(/[^0-9.]/g, ''));
+    if(!amount || amount <= 0) return;
+    applied.selectedLimit = amount;
+    botLiveMonitorSetApplied(realId, applied);
+    delete window.__liveMonitorTop5[realId];
+    window.botRenderExploreLiveMonitor(realId);
+    botFetchLiveMonitorTop5(realId);
+  };
+
+  window.botToggleLiveMonitorLimits = function(realId){
+    window.__liveMonitorLimitsOpen[realId] = !window.__liveMonitorLimitsOpen[realId];
+    window.botRenderExploreLiveMonitor(realId);
+  };
 
   function botDjTop5Rows(candidates, dec, color){
     if(!candidates || candidates.length === 0){
@@ -3344,6 +3396,7 @@ function addP2PBotStyles(){
       return '<div class="dj-top5-row">' +
         '<span class="dj-top5-rank">#' + (i + 1) + '</span>' +
         '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
+        '<span class="dj-top5-cap">' + (c.capital ? Number(c.capital).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' USDT' : '') + '</span>' +
         '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
       '</div>';
     }).join('');
@@ -3353,16 +3406,16 @@ function addP2PBotStyles(){
   // parte FIJA de la tarjeta del anuncio (ver el div adLiveMonitor_${realId}
   // en botRenderAdPill), no un div adentro del resultado del Explorador --
   // así sobrevive a que la tarjeta se vuelva a dibujar (ej. al prender/
-  // apagar el anuncio, que antes lo borraba por completo). Muestra 4 datos:
-  // (1) precio de venta actual (en vivo, cada ~12s); (2) el competidor de
-  // VENTA que el motor está siguiendo ahora mismo para competir (nombre +
-  // precio, escrito por engine.ts cada ciclo en lastTargetNick/
-  // lastTargetPrice -- antes solo quedaba en el log); (3) el precio de
-  // compra de referencia elegido al aplicar la estrategia (el piso: hasta
-  // ahí se puede bajar sin perder el margen buscado -- este SÍ queda fijo,
-  // es el nivel de mercado que se eligió, no se vuelve a consultar solo);
-  // (4) el margen resultante, recalculado en vivo con la MISMA fórmula que
-  // ya usa el Explorador (marginVsCompra, más arriba).
+  // apagar el anuncio, que antes lo borraba por completo).
+  //
+  // Dos "cuadros": VENTA (venta actual, con quién está compitiendo, hasta
+  // dónde se puede bajar el anuncio -- lastSafeFloor, el piso real que ya
+  // calcula engine.ts cada ciclo -- y su Top 5) y COMPRA (el piso de compra
+  // de referencia y su Top 5). "Compitiendo (venta)" y "Compra (tu piso)"
+  // se recalculan según el LÍMITE elegido arriba (el #1 del Top 5 de cada
+  // lado para ese límite); hasta que ese dato llegue, se muestra el
+  // competidor que el motor real está siguiendo ahora mismo
+  // (lastTargetNick/lastTargetPrice) como dato inicial rápido.
   //
   // Acepta realId (string) o el objeto `a` del anuncio con datos frescos ya
   // incluidos -- botRefreshAdPrices (más abajo) llama con el objeto
@@ -3379,17 +3432,30 @@ function addP2PBotStyles(){
     var liveSpan = document.getElementById("botAdPrice_" + realId);
     var ventaLiveParsed = liveAd && liveAd.price != null ? Number(liveAd.price) : (liveSpan ? parseFloat(liveSpan.textContent) : NaN);
     var ventaLive = !isNaN(ventaLiveParsed) ? ventaLiveParsed : (applied.ventaPrice != null ? Number(applied.ventaPrice) : null);
-    var compraRef = Number(applied.compraPrice);
+    var safeFloor = liveAd && liveAd.lastSafeFloor != null ? Number(liveAd.lastSafeFloor) : null;
+
+    var hasLimit = !!botLiveMonitorLimit(applied);
+    var top5Data = hasLimit ? window.__liveMonitorTop5[realId] : null;
+    if(hasLimit) botEnsureLiveMonitorTop5Timer(realId);
+
+    var targetNick, targetPrice;
+    if(top5Data && top5Data.venta && top5Data.venta[0]){
+      targetNick = top5Data.venta[0].nickName || null;
+      targetPrice = Number(top5Data.venta[0].price);
+    } else {
+      targetNick = liveAd && liveAd.lastTargetNick ? String(liveAd.lastTargetNick) : null;
+      targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
+    }
+
+    var compraRef = (top5Data && top5Data.compra && top5Data.compra[0])
+      ? Number(top5Data.compra[0].price)
+      : Number(applied.compraPrice);
+
     var margin = (ventaLive != null && !isNaN(ventaLive) && compraRef) ? (ventaLive - compraRef) / compraRef * 100 : null;
-    var targetNick = liveAd && liveAd.lastTargetNick ? String(liveAd.lastTargetNick) : null;
-    var targetPrice = liveAd && liveAd.lastTargetPrice != null ? Number(liveAd.lastTargetPrice) : null;
 
     // dic 2026, pedido explícito del usuario: "quiero que esa pantalla sea
-    // tipo una pantalla de display de DJ... con la información que tiene
-    // ahorita pero con el diseño así" -- misma info de siempre (venta en
-    // vivo, competidor de venta que se sigue, piso de compra, margen), solo
-    // cambia cómo se ve (clases .dj-* definidas en addP2PBotStyles). Piloto
-    // de diseño: si queda bien, se extiende al resto del panel después.
+    // tipo una pantalla de display de DJ" -- misma info de siempre, solo
+    // cambia cómo se ve (clases .dj-* definidas en addP2PBotStyles).
     var ventaCell = '<div class="dj-cell dj-cell-venta"><div class="dj-cell-label">Venta actual</div><div class="dj-cell-value">' +
       (ventaLive != null && !isNaN(ventaLive) ? ventaLive.toFixed(dec) : '—') + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
 
@@ -3399,26 +3465,52 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
       '</div>';
 
+    var safeFloorCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde bajar</div>' +
+      (safeFloor != null
+        ? ('<div class="dj-cell-value">' + safeFloor.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + ' · piso real</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
+      '</div>';
+
     var floorCell = '<div class="dj-cell dj-cell-floor"><div class="dj-cell-label">Compra (tu piso)</div><div class="dj-cell-value">' +
       compraRef.toFixed(dec) + '</div><div class="dj-cell-sub">' + applied.fiat + '</div></div>';
 
-    var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
-    var marginCell = '<div class="dj-cell dj-cell-margin ' + marginClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
-      (margin != null ? margin.toFixed(3) + '%' : '—') + '</div><div class="dj-cell-sub">vs. piso de compra</div></div>';
+    var ventaBox =
+      '<div class="dj-box dj-box-venta">' +
+        '<div class="dj-box-label">🟢 Venta</div>' +
+        '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' +
+        (hasLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' : '') +
+      '</div>';
 
-    // Top 5 Venta/Compra (dic 2026, pedido explícito del usuario) -- solo si
-    // la estrategia aplicada guardó con qué montos buscar (ver
-    // botPreviewApplyMarketExploreRow); una estrategia aplicada ANTES de
-    // este cambio no los tiene, y el bloque simplemente no se muestra.
-    var top5Html = '';
-    if(applied.ventaAmount && applied.compraAmount){
-      botEnsureLiveMonitorTop5Timer(realId);
-      var top5Data = window.__liveMonitorTop5[realId];
-      top5Html =
-        '<div class="dj-grid" style="margin-top:8px;">' +
-          '<div class="dj-top5"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff') + '</div>' +
-          '<div class="dj-top5"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' +
+    var compraBox =
+      '<div class="dj-box dj-box-compra">' +
+        '<div class="dj-box-label">🔴 Compra</div>' +
+        floorCell +
+        (hasLimit ? '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627') + '</div>' : '') +
+      '</div>';
+
+    var marginClass = margin == null ? '' : (margin >= 0 ? 'dj-pos' : 'dj-neg');
+    var marginBadge = '<div class="dj-margin-badge ' + marginClass + '"><span class="dj-margin-badge-label">Margen</span><span class="dj-margin-badge-value">' +
+      (margin != null ? margin.toFixed(3) + '%' : '—') + '</span></div>';
+
+    var limitsHtml;
+    if(hasLimit){
+      var selectedLimit = botLiveMonitorLimit(applied);
+      var presetLimits = [50000, 100000, 200000];
+      var chipsHtml = presetLimits.map(function(v){
+        var active = selectedLimit === v;
+        return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorLimit(\'' + realId + '\', ' + v + ')">' + v.toLocaleString('es-CL') + '</button>';
+      }).join('');
+      var panelOpen = !!window.__liveMonitorLimitsOpen[realId];
+      limitsHtml =
+        '<div class="dj-screen-sub">' + marginBadge +
+          '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorLimits(\'' + realId + '\')">Límites ▾</button>' +
+        '</div>' +
+        '<div class="dj-limits-panel" style="' + (panelOpen ? '' : 'display:none;') + '">' +
+          '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
+          '<input type="text" inputmode="numeric" class="dj-limits-input" placeholder="Otro monto…" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorLimit(\'' + realId + '\', this.value); this.value=\'\';}">' +
         '</div>';
+    } else {
+      limitsHtml = '<div class="dj-screen-sub">' + marginBadge + '</div>';
     }
 
     el.style.display = '';
@@ -3427,8 +3519,9 @@ function addP2PBotStyles(){
         '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
           '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
         '</div>' +
-        '<div class="dj-grid">' + ventaCell + competitorCell + floorCell + marginCell + '</div>' +
-        top5Html +
+        limitsHtml +
+        ventaBox +
+        compraBox +
       '</div></div>' +
       '<button type="button" class="dj-btn" onclick="window.botStopExploreLiveMonitor(\'' + realId + '\', ' + (!!applied.isBuy) + ')">🔁 Buscar otra estrategia</button>';
   };
