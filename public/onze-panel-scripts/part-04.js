@@ -780,8 +780,16 @@ function addP2PBotStyles(){
     .dj-limits-input::placeholder{color:#475569;}
     .dj-box{margin-top:10px;}
     .dj-box-label{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
-    .dj-box-limits{margin-bottom:8px;}
+    /* dic 2026, pedido explícito del usuario: "Límite"/"Capital
+       competidor"/"Margen deseado" deben quedar UNO AL LADO DEL OTRO, no
+       apilados -- inline-block hace que se acomoden en fila (y recién
+       bajen de línea si no entran) como texto normal. El panel de cada uno
+       se vuelve "flotante" (position:absolute) para que, al abrirlo, se
+       despliegue hacia abajo SOLO debajo de su propio botón, sin empujar
+       a los botones de al lado ni cambiar el ancho de la fila. */
+    .dj-box-limits{position:relative;display:inline-block;vertical-align:top;margin:0 8px 8px 0;}
     .dj-box-limits .dj-limits-btn{margin-left:0;}
+    .dj-box-limits .dj-limits-panel{position:absolute;top:100%;left:0;z-index:20;min-width:220px;margin-top:4px;margin-bottom:0;}
     .dj-btn{display:block;width:100%;margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(45,212,255,.06);border:1px solid rgba(45,212,255,.3);color:#2dd4ff;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:inherit;}
     .dj-btn:hover{background:rgba(45,212,255,.14);border-color:rgba(45,212,255,.55);}
     /* Lista "con quién podría estar compitiendo" -- top 5 Venta y top 5
