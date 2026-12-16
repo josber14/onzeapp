@@ -97,6 +97,19 @@ export class OkxP2PClient {
     }).toString();
     return this.request("GET", `/api/v5/p2p/order/list?${qs}`);
   }
+
+  // GET /api/v5/p2p/chat/history -- dic 2026, chat automático OKX. Mensajes
+  // del SISTEMA no vienen en esta respuesta (confirmado en la doc oficial),
+  // a diferencia de Binance/Bybit donde sí llegan mezclados.
+  async getChatHistory(orderId: string, pageSize = 100) {
+    const qs = new URLSearchParams({ orderId, pageSize: String(pageSize) }).toString();
+    return this.request("GET", `/api/v5/p2p/chat/history?${qs}`);
+  }
+
+  // POST /api/v5/p2p/chat/send-message -- contentType 101 = texto.
+  async sendChatMessage(orderId: string, content: string) {
+    return this.request("POST", "/api/v5/p2p/chat/send-message", { orderId, content, contentType: 101 });
+  }
 }
 
 // orderStatus real de OKX (confirmado en vivo, dic 2026): "completed",

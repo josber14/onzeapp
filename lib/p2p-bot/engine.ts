@@ -794,28 +794,47 @@ export async function executeBotCycle(tenantId: number, label = "ONZE", force = 
           await l("warn", "okx", "Sin credenciales OKX configuradas (falta Passphrase)");
           continue;
         }
+        // TS no deja que el narrowing de creds.passphrase (ya validado
+        // arriba) sobreviva dentro de los closures async de abajo -- se
+        // saca a una constante aparte, ya segura como string.
+        const okxPassphrase: string = creds.passphrase;
 
-        // Motor de precio real (dic 2026) -- ver runOkxCycle. Chat
-        // automático para OKX queda PENDIENTE a propósito en esta primera
-        // versión: el agente de chat (chat-agent.ts) es un motor de
-        // conversación de 3000+ líneas muy afinado para Binance/Bybit
-        // (bancos, pagos partidos, plantillas KYC) -- conectarlo a OKX sin
-        // auditar cada rama a fondo podría mandar un mensaje raro a un
-        // comprador real. Se arma en una sesión aparte, con calma.
+        const okxPromises: Promise<void>[] = [];
+
+        // Motor de precio real (dic 2026) -- ver runOkxCycle.
         if (!isDisabled) {
-          try {
-            const result = await runOkxCycle(tenantId, activeConfig, creds.apiKey, creds.secretKey, creds.passphrase, okxLabel);
-            if (result.actions.length > 0) {
-              actions.push(...result.actions);
-              await l( "info", "okx", `${result.actions.length} acción(es) ejecutada(s)`, { actions: result.actions });
+          okxPromises.push((async () => {
+            try {
+              const result = await runOkxCycle(tenantId, activeConfig, creds.apiKey, creds.secretKey, okxPassphrase, okxLabel);
+              if (result.actions.length > 0) {
+                actions.push(...result.actions);
+                await l( "info", "okx", `${result.actions.length} acción(es) ejecutada(s)`, { actions: result.actions });
+              }
+            } catch (e: any) {
+              await l( "error", "okx", e.message || "Error en ciclo OKX");
             }
-          } catch (e: any) {
-            await l( "error", "okx", e.message || "Error en ciclo OKX");
-          }
+          })());
         }
+
+        // Chat automático OKX (dic 2026) -- mismo mecanismo que Bybit
+        // (processChats en chat-agent.ts), OKX comparte la misma rama de
+        // exchange (ver normalizeOrder/fetchMessages/sendAndTrack ahí,
+        // extendidos con "okx" junto con "binance"/"bybit"). No hace falta
+        // pasar activeAds (igual que Bybit) -- el bot de precios de OKX
+        // actualiza el advNo directo en las órdenes, no por adId/paymentPeriod
+        // como Binance.
         if (chatEnabled) {
-          await l( "info", "okx", "Chat OKX: todavía no está conectado (próxima sesión)");
+          okxPromises.push((async () => {
+            try {
+              const client = new OkxP2PClient(creds.apiKey, creds.secretKey, okxPassphrase);
+              await processChats(tenantId, "okx", async () => ({ client }), [], okxLabel);
+            } catch (e: any) {
+              await l( "warn", "okx", `Chat process: ${e.message}`);
+            }
+          })());
         }
+
+        if (okxPromises.length > 0) await Promise.all(okxPromises);
       }
     } catch (e: any) {
       await l( "error", exchange, e.message || "Error en ciclo");

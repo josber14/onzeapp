@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { acquireChatLock, releaseChatLock } from "./chat-lock";
 import { classifyIntent, resolveFirstName, classifyImage } from "./chat-brain";
 import { bybitOrderStatusLabel } from "./bybit-adapter";
+import { okxOrderStatusLabel } from "./okx-adapter";
 import type { ChatState, ChatMessage } from "./types";
 
 const MAX_RETRIES = 3;
@@ -58,7 +59,7 @@ async function holderNameConfirmedMessage(tenantId: number): Promise<string> {
 
 export async function processChats(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   getClient: () => Promise<{ client: any }>,
   activeAds: any[],
   label = "ONZE"
@@ -79,6 +80,12 @@ export async function processChats(
         client.getOrders({ page: 1, rows: 100, tradeType: "BUY" }),
       ]);
       liveOrders = [...(sellRes?.data ?? []), ...(buyRes?.data ?? [])];
+    } else if (exchange === "okx") {
+      // Mismo endpoint y forma que ya usa syncOkxOrdersToDb (engine.ts) --
+      // side:"all" trae compra y venta, se filtra por tradeType más abajo
+      // en el loop (igual que ya hace este archivo para Binance/Bybit).
+      const res = await client.getOrders({ page: 1, limit: 100, side: "all" });
+      liveOrders = res?.data ?? [];
     } else {
       const res = await client.getOrders({ page: 1, size: 30 });
       liveOrders = res?.result?.items ?? [];
@@ -235,7 +242,7 @@ export async function processChats(
 // No cambia nada del comportamiento real del bot.
 export async function processOrder(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   client: any,
   order: any,
   activeAds: any[],
@@ -308,15 +315,22 @@ export async function processOrder(
 // que se completa de un salto. Ahora se llama desde los DOS puntos posibles
 // (ver processOrderLocked): el `return` temprano de isCompleted, y el flujo
 // normal cuando isPaid sin isCompleted todavía.
-async function captureBybitBuyerIdentity(tenantId: number, exchange: "binance" | "bybit", label: string, client: any, cs: any, order: any) {
-  if (cs.realName || exchange !== "bybit" || !order.counterparty) return;
+async function captureBybitBuyerIdentity(tenantId: number, exchange: "binance" | "bybit" | "okx", label: string, client: any, cs: any, order: any) {
+  if (cs.realName || (exchange !== "bybit" && exchange !== "okx") || !order.counterparty) return;
   let realNameRaw: string | null = null;
-  try {
-    const detail = await client.getOrderDetail(order.orderNumber);
-    realNameRaw = detail?.result?.buyerRealName || null;
-  } catch (e: any) {
-    await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerRealName real (${e.message})`);
-    return;
+  if (exchange === "okx") {
+    // OKX ya trae el nickname sin tapar directo en la orden (ver
+    // normalizeOrder/okxNick) -- a diferencia de Bybit, no hace falta una
+    // llamada aparte a detalle de orden para conseguirlo.
+    realNameRaw = order.buyerRealName || order.counterparty || null;
+  } else {
+    try {
+      const detail = await client.getOrderDetail(order.orderNumber);
+      realNameRaw = detail?.result?.buyerRealName || null;
+    } catch (e: any) {
+      await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerRealName real (${e.message})`);
+      return;
+    }
   }
   const realName = realNameRaw ? String(realNameRaw).trim() : "";
   const nickNameKey = String(order.counterparty).trim();
@@ -345,7 +359,7 @@ async function captureBybitBuyerIdentity(tenantId: number, exchange: "binance" |
 
 async function processOrderLocked(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   client: any,
   order: any,
   activeAds: any[],
@@ -770,7 +784,7 @@ async function processOrderLocked(
 
 export async function handleVerified(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   client: any,
   cs: any,
   order: any,
@@ -822,12 +836,13 @@ export async function handleVerified(
     } catch (e: any) {
       await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerNickname real (${e.message}) — usando apodo tapado`);
     }
-  } else if (exchange === "bybit") {
-    // Bybit NO enmascara el nickname del comprador como Binance (que lo tapa
-    // a 3 letras hasta que paga) -- confirmado contra la documentación
-    // oficial (targetNickName = "Counterparty nickname", sin máscara desde
-    // la primera orden). Se puede usar directo como identificador EXACTO,
-    // sin necesitar una llamada aparte como getUserOrderDetail.
+  } else if (exchange === "bybit" || exchange === "okx") {
+    // Bybit y OKX NO enmascaran el nickname del comprador como Binance (que
+    // lo tapa a 3 letras hasta que paga) -- Bybit confirmado contra la
+    // documentación oficial (targetNickName = "Counterparty nickname"), OKX
+    // confirmado en producción (counterpartyDetail.nickName, ver
+    // syncOkxOrdersToDb en engine.ts). Se puede usar directo como
+    // identificador EXACTO, sin necesitar una llamada aparte.
     realNick = String(order.counterparty || "").trim() || null;
   }
   const known = realNick
@@ -856,7 +871,7 @@ export async function handleVerified(
   // orden fijo -- ver comentario completo en chat-brain.ts. firstNameFrom
   // (heurística por posición) queda solo como respaldo si la IA no está
   // disponible o falla, nunca como el camino principal.
-  const bybitFirstTimeName = exchange === "bybit" && !isReturning && order.buyerRealName
+  const bybitFirstTimeName = (exchange === "bybit" || exchange === "okx") && !isReturning && order.buyerRealName
     ? (await resolveFirstName(order.buyerRealName)) || firstNameFrom(order.buyerRealName)
     : null;
   const name = known?.firstName || (known?.realName ? firstNameFrom(known.realName) : null) || bybitFirstTimeName;
@@ -966,7 +981,7 @@ export async function handleVerified(
 
 async function handleClientResponse(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   client: any,
   cs: any,
   order: any,
@@ -2160,7 +2175,7 @@ async function handleTransferFails(
 
 export async function completeOrderChat(
   tenantId: number,
-  exchange: "binance" | "bybit",
+  exchange: "binance" | "bybit" | "okx",
   orderNumber: string,
   client: any
 ) {
@@ -2253,6 +2268,18 @@ export function normalizeOrder(raw: any, exchange: string) {
     // equivalente al "paid"/"BUYER_PAYED" de Binance.
     else if (label === "paying") status = "paid";
     // pending/waiting_chain quedan como "pending" (valor inicial).
+  } else if (exchange === "okx") {
+    // OKX solo confirma 2 estados reales en producción: "completed" y
+    // "cancelled" (ver okxOrderStatusLabel/OKX_FINAL_STATUSES en
+    // okx-adapter.ts, con la misma regla de "lo no reconocido es pendiente,
+    // nunca al revés" que ya se aplicó para Binance). No hay un estado
+    // "paid" confirmado por la documentación -- el flujo de chat no lo
+    // necesita: las preguntas (empresa/personal, cuenta bancaria) corren
+    // igual mientras la orden esté "pending", sin esperar una señal de pago
+    // que OKX no expone de forma confirmada.
+    const label = okxOrderStatusLabel(rawStatus);
+    if (label === "completed") status = "completed";
+    else if (label === "cancelled") status = "cancelled";
   } else if (["COMPLETED", "50", "completed"].includes(rawStatus)) status = "completed";
   else if (["CANCELLED", "CANCELLED_BY_SYSTEM", "60", "cancelled"].includes(rawStatus)) status = "cancelled";
   else if (["PAID", "BUYER_PAYED", "30"].includes(rawStatus)) status = "paid";
@@ -2269,31 +2296,36 @@ export function normalizeOrder(raw: any, exchange: string) {
     ? (rawVerified === 2 || rawVerified === true || rawVerified === "2" || rawVerified === "true")
     : true;
 
+  // OKX manda el apodo de la contraparte en counterpartyDetail.nickName
+  // (confirmado en producción, ver syncOkxOrdersToDb en engine.ts) -- nunca
+  // tapado, igual que Bybit. Se usa como respaldo de counterparty/buyerRealName
+  // a continuación, nunca para Binance/Bybit (donde ya tienen su propio campo).
+  const okxNick = exchange === "okx" ? (raw.counterpartyDetail?.nickName ?? "") : "";
+
   return {
     orderNumber: raw.orderNumber ?? raw.orderNo ?? raw.id ?? raw.orderId ?? "",
     advNo: raw.advNo ?? raw.advOrderNo ?? "",
-    tradeType: raw.tradeType === "BUY" || raw.side === 0 ? "BUY" : "SELL",
-    asset: raw.asset ?? raw.tokenId ?? "USDT",
-    fiat: raw.fiat ?? raw.currencyId ?? "CLP",
-    amount: Number(raw.amount ?? raw.totalQuantity ?? 0),
+    tradeType: raw.tradeType === "BUY" || raw.side === 0 || raw.side === "buy" ? "BUY" : "SELL",
+    asset: raw.asset ?? raw.tokenId ?? raw.cryptoCurrency ?? "USDT",
+    fiat: raw.fiat ?? raw.currencyId ?? raw.fiatCurrency ?? "CLP",
+    amount: Number(raw.amount ?? raw.totalQuantity ?? raw.cryptoAmount ?? 0),
     unitPrice: Number(raw.price ?? raw.unitPrice ?? 0),
-    totalPrice: Number(raw.totalPrice ?? 0),
+    totalPrice: Number(raw.totalPrice ?? raw.fiatAmount ?? 0),
     status,
     group,
-    counterparty: raw.advertiser?.nickName ?? raw.nickName ?? raw.counterPartNickName ?? raw.counterpartyNickName ?? raw.targetNickName ?? "",
-    createdAt: raw.createTime ?? raw.createdAt ?? raw.executedAt ?? new Date().toISOString(),
-    executedAt: raw.executedAt ?? raw.createTime ?? new Date().toISOString(),
+    counterparty: raw.advertiser?.nickName ?? raw.nickName ?? raw.counterPartNickName ?? raw.counterpartyNickName ?? raw.targetNickName ?? okxNick,
+    createdAt: raw.createTime ?? raw.createdAt ?? raw.executedAt ?? raw.createdTimestamp ?? new Date().toISOString(),
+    executedAt: raw.executedAt ?? raw.createTime ?? raw.createdTimestamp ?? new Date().toISOString(),
     // Binance no devuelve el tiempo de pago en la orden (confirmado en vivo,
     // jul 2026) — este default de 15 solo aplica si no logramos calzar la
     // orden con uno de nuestros anuncios reales (ver findMatchingAd, que usa
     // advNo para encontrar el anuncio y tomar su paymentPeriod real).
     payTime: Number(raw.payTime ?? raw.paymentTime ?? raw.payWindow ?? 15),
     verified,
-    // Solo Bybit lo trae -- nombre real del comprador directo en los datos
-    // de la orden, sin esperar el pago (ver "Get All Orders" en la
-    // documentación oficial de Bybit: buyerRealName). Binance no tiene este
+    // Bybit y OKX lo traen -- nombre/apodo real de la contraparte directo en
+    // los datos de la orden, sin esperar el pago. Binance no tiene este
     // campo, queda undefined y no afecta nada de lo existente.
-    buyerRealName: raw.buyerRealName ?? null,
+    buyerRealName: raw.buyerRealName ?? (exchange === "okx" ? okxNick || null : null),
   };
 }
 
@@ -2336,6 +2368,10 @@ async function fetchMessages(exchange: string, client: any, orderNo: string, _or
         .sort((a: any, b: any) => a.createTime - b.createTime);
     }
 
+    if (exchange === "okx") {
+      return await fetchOkxMessages(client, orderNo, orderStartMs);
+    }
+
     // Bybit: forma real de la respuesta confirmada contra la documentación
     // oficial (bybit-exchange.github.io/docs/p2p/order/chat-msg, jul 2026):
     // POST /v5/p2p/order/message/listpage -> result.result[] (no result.items
@@ -2356,6 +2392,34 @@ async function fetchMessages(exchange: string, client: any, orderNo: string, _or
         self: String(m.userId ?? "") === ownUserId,
         createTime: Number(m.createDate ?? 0),
         imageUrl: isImage ? (m.message ?? null) : null,
+      };
+    }).filter((m: any) => !orderStartMs || m.createTime >= orderStartMs)
+      .sort((a: any, b: any) => a.createTime - b.createTime);
+  } catch {
+    return [];
+  }
+}
+
+// GET /api/v5/p2p/chat/history (confirmado en vivo, dic 2026, contra una
+// orden real) -- forma real de la respuesta: data[] con content/contentUrl
+// (texto vacío si es imagen, y viceversa), lastMessageSequence (string,
+// sirve como id), sentBySelf (booleano real, a diferencia de Bybit que no
+// lo manda), sentTimestamp (string, epoch en MILISEGUNDOS). OKX NO devuelve
+// mensajes de sistema en este endpoint (confirmado en la doc oficial) --
+// por eso nunca hay type:"system" acá, a diferencia de Binance/Bybit.
+async function fetchOkxMessages(client: any, orderNo: string, orderStartMs: number): Promise<ChatMessage[]> {
+  try {
+    const res = await client.getChatHistory(orderNo);
+    const raw = res?.data ?? [];
+    return raw.map((m: any) => {
+      const isImage = !!m.contentUrl;
+      return {
+        id: String(m.lastMessageSequence ?? ""),
+        type: "text" as const,
+        content: isImage ? "" : String(m.content ?? ""),
+        self: !!m.sentBySelf,
+        createTime: Number(m.sentTimestamp ?? 0),
+        imageUrl: isImage ? m.contentUrl : null,
       };
     }).filter((m: any) => !orderStartMs || m.createTime >= orderStartMs)
       .sort((a: any, b: any) => a.createTime - b.createTime);
@@ -2678,6 +2742,10 @@ async function sendAndTrack(client: any, exchange: string, orderNo: string, cs: 
         }
       }
     } else {
+      // Bybit y OKX comparten este camino -- ambos clientes exponen
+      // sendChatMessage(orderNo, msg) con la misma firma (ver
+      // okx-adapter.ts, método nuevo dic 2026).
+      //
       // Bug real confirmado en vivo (dic 2026, reportado por el usuario: "el
       // chat de bybit cuando le piden cuenta santander no la manda, se
       // queda callado"): a diferencia de Binance (arriba, ya con reintento),
@@ -2694,7 +2762,7 @@ async function sendAndTrack(client: any, exchange: string, orderNo: string, cs: 
           await client.sendChatMessage(orderNo, msg);
           sent = true;
         } catch (byErr: any) {
-          await logMsg(cs.tenantId, exchange, `Bybit chat falló ${orderNo} (intento ${attempt + 1}): ${byErr.message}`);
+          await logMsg(cs.tenantId, exchange, `Chat falló ${orderNo} (intento ${attempt + 1}): ${byErr.message}`);
           if (attempt === 0) {
             await new Promise((r) => setTimeout(r, 3000));
           }
