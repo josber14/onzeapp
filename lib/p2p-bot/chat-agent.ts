@@ -290,6 +290,59 @@ export async function processOrder(
   }
 }
 
+// Extraído (dic 2026) del flujo normal de processOrderLocked -- bug real
+// confirmado en vivo: esto SOLO se llamaba más abajo, después del `if
+// (isCompleted) { ...; return; }` de la orden ya completada. En Bybit, varias
+// órdenes pasan de "pending" directo a "completed" entre dos ciclos del bot
+// (el comprador paga y se libera tan rápido que ningún ciclo alcanza a leer
+// el estado intermedio "paid") -- confirmado contra P2PBotLog real (orden
+// RAMIREZ, dic 2026): nunca hubo un log "paid=true" para esa orden, saltó
+// directo de pending a completed. En ese caso la función SIEMPRE retornaba
+// en el `if (isCompleted)` de arriba antes de llegar a este código, así que
+// la identidad del comprador nunca se guardaba -- P2PBuyerIdentity seguía en
+// 0 filas para bybit en producción aun con órdenes repetidas confirmadas del
+// mismo comprador (RAMIREZ comprando 3 veces en 2 días). Por eso la
+// pregunta "¿empresa o personal?" seguía apareciendo en la 2da compra pese al
+// fix anterior (8688d58) -- ese fix arregló CÓMO se obtiene el nombre real,
+// pero no el hecho de que el código nunca llegaba a ejecutarse para una orden
+// que se completa de un salto. Ahora se llama desde los DOS puntos posibles
+// (ver processOrderLocked): el `return` temprano de isCompleted, y el flujo
+// normal cuando isPaid sin isCompleted todavía.
+async function captureBybitBuyerIdentity(tenantId: number, exchange: "binance" | "bybit", label: string, client: any, cs: any, order: any) {
+  if (cs.realName || exchange !== "bybit" || !order.counterparty) return;
+  let realNameRaw: string | null = null;
+  try {
+    const detail = await client.getOrderDetail(order.orderNumber);
+    realNameRaw = detail?.result?.buyerRealName || null;
+  } catch (e: any) {
+    await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerRealName real (${e.message})`);
+    return;
+  }
+  const realName = realNameRaw ? String(realNameRaw).trim() : "";
+  const nickNameKey = String(order.counterparty).trim();
+  if (!realName || !nickNameKey) return;
+  const firstName = (await resolveFirstName(realName)) || firstNameFrom(realName);
+  await prisma.p2PChatState.update({ where: { id: cs.id }, data: { realName, firstName } });
+  cs.realName = realName;
+  (cs as any).firstName = firstName;
+  const lastAccountId = Array.isArray(cs.chosenAccountIds) && cs.chosenAccountIds.length === 1 ? Number(cs.chosenAccountIds[0]) : null;
+  await prisma.p2PBuyerIdentity.upsert({
+    where: { tenantId_exchange_label_nickName: { tenantId, exchange, label, nickName: nickNameKey } },
+    update: {
+      realName,
+      firstName,
+      orderCount: { increment: 1 },
+      ...(lastAccountId ? { lastBank: cs.chosenBank || null, lastAccountId, lastIsCompany: !!cs.isCompany } : {}),
+    },
+    create: {
+      tenantId, exchange, label, nickName: nickNameKey, realName, firstName,
+      lastBank: lastAccountId ? (cs.chosenBank || null) : null,
+      lastAccountId,
+      lastIsCompany: !!cs.isCompany,
+    },
+  }).catch(() => {});
+}
+
 async function processOrderLocked(
   tenantId: number,
   exchange: "binance" | "bybit",
@@ -356,6 +409,12 @@ async function processOrderLocked(
     // Double-check in DB to avoid duplicates from race conditions
     const current = await prisma.p2PChatState.findUnique({ where: { id: cs.id }, select: { state: true } });
     if (current?.state === "completed" || current?.state === "closed") return;
+    // Ver comentario completo en captureBybitBuyerIdentity -- sin esto, una
+    // orden de Bybit que salta directo de pending a completed (sin pasar por
+    // "paid" en ningún ciclo del bot) nunca guardaba la identidad del
+    // comprador, porque el `return` de acá abajo pasaba por encima del único
+    // lugar que antes la capturaba.
+    await captureBybitBuyerIdentity(tenantId, exchange, label, client, cs, order);
     const msg = await buildCompletionMessage(cs, tenantId, exchange);
     await sendThenTransition(client, exchange, order.orderNumber, cs, msg, "completed", { completedAt: new Date() }, order.createdAt ? new Date(order.createdAt).getTime() : undefined);
     return;
@@ -445,52 +504,11 @@ async function processOrderLocked(
         }).catch(() => {});
       }
     }
-  } else if (!cs.realName && exchange === "bybit" && (isPaid || isCompleted) && order.counterparty) {
-    // Bug real confirmado en vivo (dic 2026, vía consulta directa a Neon: 0
-    // registros de P2PBuyerIdentity para bybit en producción contra 7.863 de
-    // binance): esto antes confiaba en order.buyerRealName, que viene del
-    // LISTADO de órdenes que usa el sondeo automático
-    // (/v5/p2p/order/simplifyList, ver getOrders en bybit-adapter.ts) -- ese
-    // endpoint nunca trae ese campo poblado, así que esta condición jamás se
-    // cumplía y Bybit jamás guardaba la identidad de ningún comprador (por
-    // lo que tampoco podía reconocer a nadie en una 2da compra). El nombre
-    // real SÍ existe, pero solo en el endpoint de DETALLE
-    // (/v5/p2p/order/info, getOrderDetail) -- el mismo que ya usa con éxito
-    // confirmado app/api/p2p/bot/chat/buyer-name/route.ts. Se pide ese
-    // detalle acá, una sola vez por orden (el gate !cs.realName de arriba
-    // evita repetirlo), recién que el pago está confirmado
-    // (isPaid/isCompleted), mismo criterio que ya usaba esta rama.
-    let realNameRaw: string | null = null;
-    try {
-      const detail = await client.getOrderDetail(order.orderNumber);
-      realNameRaw = detail?.result?.buyerRealName || null;
-    } catch (e: any) {
-      await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerRealName real (${e.message})`);
-    }
-    const realName = realNameRaw ? String(realNameRaw).trim() : "";
-    const nickNameKey = String(order.counterparty).trim();
-    if (realName && nickNameKey) {
-      const firstName = (await resolveFirstName(realName)) || firstNameFrom(realName);
-      await prisma.p2PChatState.update({ where: { id: cs.id }, data: { realName, firstName } });
-      cs.realName = realName;
-      (cs as any).firstName = firstName;
-      const lastAccountId = Array.isArray(cs.chosenAccountIds) && cs.chosenAccountIds.length === 1 ? Number(cs.chosenAccountIds[0]) : null;
-      await prisma.p2PBuyerIdentity.upsert({
-        where: { tenantId_exchange_label_nickName: { tenantId, exchange, label, nickName: nickNameKey } },
-        update: {
-          realName,
-          firstName,
-          orderCount: { increment: 1 },
-          ...(lastAccountId ? { lastBank: cs.chosenBank || null, lastAccountId, lastIsCompany: !!cs.isCompany } : {}),
-        },
-        create: {
-          tenantId, exchange, label, nickName: nickNameKey, realName, firstName,
-          lastBank: lastAccountId ? (cs.chosenBank || null) : null,
-          lastAccountId,
-          lastIsCompany: !!cs.isCompany,
-        },
-      }).catch(() => {});
-    }
+  } else if (exchange === "bybit" && isPaid) {
+    // isCompleted ya se cubrió arriba (el `if (isCompleted)` de más arriba
+    // siempre retorna antes de llegar acá) -- este camino es para cuando el
+    // ciclo SÍ alcanza a ver el estado intermedio "paid" antes de completarse.
+    await captureBybitBuyerIdentity(tenantId, exchange, label, client, cs, order);
   }
 
   await logMsg(tenantId, exchange, `[Chat] processOrder ${orderNo} state=${cs.state} pending=${isPending} paid=${isPaid} msgs=${msgs.length} lastClientMsg=${lastClientMsg?.content?.slice(0, 30)?.replace(/\n/g,'|') || 'null'}`);

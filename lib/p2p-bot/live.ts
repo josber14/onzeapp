@@ -1,5 +1,6 @@
 import { BinanceP2PClient } from "./binance-adapter";
 import { BybitP2PClient } from "./bybit-adapter";
+import { OkxP2PClient } from "./okx-adapter";
 import { prisma } from "@/lib/prisma";
 
 type BotExchange = "binance" | "bybit" | "okx";
@@ -37,6 +38,16 @@ async function getClient(exchange: BotExchange, tenantId: number, label = "ONZE"
     if (!creds) throw new Error("Sin credenciales Bybit configuradas");
     return { client: new BybitP2PClient(creds.apiKey, creds.secretKey) as any, exchange };
   }
+  if (exchange === "okx") {
+    // Credenciales de OKX en texto plano, igual que en runOkxCycle (engine.ts)
+    // -- OkxCredentials no tiene campos cifrados, ver prisma/schema.prisma.
+    const creds = await prisma.okxCredentials.findFirst({
+      where: { tenantId, isActive: true, label },
+      orderBy: { id: "asc" },
+    });
+    if (!creds) throw new Error("Sin credenciales OKX configuradas");
+    return { client: new OkxP2PClient(creds.apiKey, creds.secretKey, creds.passphrase || "") as any, exchange };
+  }
   throw new Error("Exchange no soportado: " + exchange);
 }
 
@@ -67,6 +78,18 @@ export async function fetchLiveMarket(exchange: BotExchange, tenantId: number, s
       if (pageData.length === 0) break;
     }
     rawCompetitors = rawCompetitors.map(normalizeBinanceAd);
+  } else if (exchange === "okx") {
+    // side="1" acá siempre significa "competidores que venden" (mismo
+    // significado que tradeType:"BUY" en Binance -- ver AGENTS.md sobre esa
+    // confusión histórica), o sea sellAds de OKX -- igual que getCompetitors
+    // en engine.ts (runOkxCycle), 2 páginas en paralelo, CLP fijo (OKX es
+    // CLP-only, ver AGENTS.md).
+    const [p1, p2] = await Promise.all([
+      client.getMarketplaceList(side === "1" ? "sell" : "buy", "USDT", "CLP", 1),
+      client.getMarketplaceList(side === "1" ? "sell" : "buy", "USDT", "CLP", 2),
+    ]);
+    rawCompetitors = [...(p1?.data?.[0]?.sellAds || p1?.data?.[0]?.buyAds || []), ...(p2?.data?.[0]?.sellAds || p2?.data?.[0]?.buyAds || [])];
+    rawCompetitors = rawCompetitors.map(normalizeOkxAd);
   } else {
     const res = await client.getOnlineAds({
       tokenId: "USDT", currencyId: "CLP", side,
@@ -129,6 +152,30 @@ function normalizeBinanceAd(ad: any): any {
     completionRate: Number(advertiser.monthFinishRate ?? adv.completionRate ?? 0),
     nickName: advertiser.nickName ?? adv.nickName ?? "",
     userType: advertiser.userType ?? "",
+  };
+}
+
+function normalizeOkxAd(ad: any): any {
+  const creator = ad.creator ?? {};
+  return {
+    id: ad.adId ?? ad.id ?? "",
+    tokenId: ad.cryptoCurrency ?? "USDT",
+    currencyId: ad.fiatCurrency ?? "CLP",
+    side: 1,
+    price: Number(ad.unitPrice ?? ad.price) || 0,
+    lastQuantity: Number(ad.availableAmount ?? 0),
+    quantity: Number(ad.availableAmount ?? 0),
+    minAmount: Number(ad.minOrderSize ?? ad.minAmountPerOrder ?? 0),
+    maxAmount: Number(ad.maxOrderSize ?? ad.maxAmountPerOrder ?? 0),
+    paymentMethods: (ad.paymentMethods ?? []).map((pm: any) => ({
+      name: pm.name ?? String(pm),
+      identifier: pm.paymentMethodId ?? pm.identifier ?? String(pm),
+    })),
+    payments: (ad.paymentMethods ?? []).map((pm: any) => pm.paymentMethodId ?? pm.identifier ?? String(pm)),
+    orderCount: Number(creator.completedOrders ?? 0),
+    completionRate: Number(creator.completionRate ?? creator.completionRate30Day ?? 0),
+    nickName: creator.nickName ?? "",
+    userType: creator.type ?? "",
   };
 }
 
