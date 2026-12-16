@@ -2340,8 +2340,16 @@ export function normalizeOrder(raw: any, exchange: string) {
     status,
     group,
     counterparty: raw.advertiser?.nickName ?? raw.nickName ?? raw.counterPartNickName ?? raw.counterpartyNickName ?? raw.targetNickName ?? okxNick,
-    createdAt: raw.createTime ?? raw.createdAt ?? raw.executedAt ?? raw.createdTimestamp ?? new Date().toISOString(),
-    executedAt: raw.executedAt ?? raw.createTime ?? raw.createdTimestamp ?? new Date().toISOString(),
+    // Bug real confirmado en vivo (dic 2026, orden nueva de OKX nunca recibió
+    // saludo): OKX manda createdTimestamp como STRING de dígitos (epoch en
+    // milisegundos, ej. "1797430844000"). new Date("1797430844000") NO lo
+    // interpreta como epoch -- da "Invalid Date" (confirmado). Con una fecha
+    // inválida, el chequeo "orden de otro día" de processOrderLocked siempre
+    // daba isToday=false, así que CUALQUIER orden nueva de OKX se ignoraba
+    // para siempre, sin llegar nunca a crear su chat state. Se envuelve en
+    // Number(...) antes de armar la fecha para que se interprete bien.
+    createdAt: raw.createTime ?? raw.createdAt ?? raw.executedAt ?? (raw.createdTimestamp ? new Date(Number(raw.createdTimestamp)).toISOString() : new Date().toISOString()),
+    executedAt: raw.executedAt ?? raw.createTime ?? (raw.createdTimestamp ? new Date(Number(raw.createdTimestamp)).toISOString() : new Date().toISOString()),
     // Binance no devuelve el tiempo de pago en la orden (confirmado en vivo,
     // jul 2026) — este default de 15 solo aplica si no logramos calzar la
     // orden con uno de nuestros anuncios reales (ver findMatchingAd, que usa
