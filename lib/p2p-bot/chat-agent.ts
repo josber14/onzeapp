@@ -106,7 +106,15 @@ export async function processChats(
   // el procesamiento secuencial + el delay humano de cada respuesta, un
   // comprador esperó ~2 min con solo 5 conversaciones activas).
   await Promise.all(liveOrders.map(async (rawOrder: any) => {
-    const orderNo = rawOrder.orderNumber ?? rawOrder.orderNo ?? rawOrder.id ?? "";
+    // Bug real confirmado en vivo (dic 2026, segunda orden real de OKX que
+    // pasó por el chat): OKX manda el número de orden en "orderId", no en
+    // ninguno de los otros 3 nombres de campo de abajo -- sin este fallback,
+    // orderNo quedaba vacío para TODAS las órdenes de OKX (viejas y nuevas
+    // por igual) y la función retornaba acá mismo antes de llegar siquiera
+    // a normalizeOrder, dejando el chat de OKX completamente mudo pese a
+    // que el fetch de órdenes y los filtros de moneda/tradeType ya estaban
+    // bien (arreglo anterior).
+    const orderNo = rawOrder.orderNumber ?? rawOrder.orderNo ?? rawOrder.id ?? rawOrder.orderId ?? "";
     if (!orderNo) return;
     if (seenOrders.has(orderNo)) return;
     seenOrders.add(orderNo);
