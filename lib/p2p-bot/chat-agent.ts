@@ -319,10 +319,14 @@ async function captureBybitBuyerIdentity(tenantId: number, exchange: "binance" |
   if (cs.realName || (exchange !== "bybit" && exchange !== "okx") || !order.counterparty) return;
   let realNameRaw: string | null = null;
   if (exchange === "okx") {
-    // OKX ya trae el nickname sin tapar directo en la orden (ver
-    // normalizeOrder/okxNick) -- a diferencia de Bybit, no hace falta una
-    // llamada aparte a detalle de orden para conseguirlo.
-    realNameRaw = order.buyerRealName || order.counterparty || null;
+    // OKX ya trae el nombre real directo en la orden (counterpartyDetail.
+    // realName, ver normalizeOrder/okxRealName -- confirmado en vivo, dic
+    // 2026) -- a diferencia de Bybit, no hace falta una llamada aparte a
+    // detalle de orden para conseguirlo. order.counterparty (el nickname)
+    // NO sirve como respaldo del nombre real -- puede venir tapado tipo
+    // email (confirmado en vivo con una orden real), así que si realName
+    // no vino, mejor no capturar nada que capturar un apodo feo.
+    realNameRaw = order.buyerRealName || null;
   } else {
     try {
       const detail = await client.getOrderDetail(order.orderNumber);
@@ -837,12 +841,16 @@ export async function handleVerified(
       await logMsg(tenantId, exchange, `[Chat] ${order.orderNumber}: no se pudo obtener buyerNickname real (${e.message}) — usando apodo tapado`);
     }
   } else if (exchange === "bybit" || exchange === "okx") {
-    // Bybit y OKX NO enmascaran el nickname del comprador como Binance (que
-    // lo tapa a 3 letras hasta que paga) -- Bybit confirmado contra la
-    // documentación oficial (targetNickName = "Counterparty nickname"), OKX
-    // confirmado en producción (counterpartyDetail.nickName, ver
-    // syncOkxOrdersToDb en engine.ts). Se puede usar directo como
-    // identificador EXACTO, sin necesitar una llamada aparte.
+    // Bybit NO enmascara el nickname del comprador como Binance (que lo tapa
+    // a 3 letras hasta que paga) -- confirmado contra la documentación
+    // oficial (targetNickName = "Counterparty nickname"). OKX es distinto:
+    // su nickname puede venir tapado tipo email (confirmado en vivo dic
+    // 2026 con una orden real) o puede ser el nombre completo sin tapar,
+    // según lo que el comprador haya configurado -- pero de cualquier forma
+    // es un valor ESTABLE por comprador (no rota entre órdenes como el de
+    // Binance), así que igual sirve como identificador exacto para saber si
+    // es un comprador recurrente, aunque no sea apto para saludar (para eso
+    // se usa buyerRealName/okxRealName más abajo, nunca este nickname).
     realNick = String(order.counterparty || "").trim() || null;
   }
   const known = realNick
@@ -2296,18 +2304,28 @@ export function normalizeOrder(raw: any, exchange: string) {
     ? (rawVerified === 2 || rawVerified === true || rawVerified === "2" || rawVerified === "true")
     : true;
 
-  // OKX manda el apodo de la contraparte en counterpartyDetail.nickName
-  // (confirmado en producción, ver syncOkxOrdersToDb en engine.ts) -- nunca
-  // tapado, igual que Bybit. Se usa como respaldo de counterparty/buyerRealName
-  // a continuación, nunca para Binance/Bybit (donde ya tienen su propio campo).
+  // Bug real confirmado en vivo (dic 2026, primera orden real de OKX que
+  // pasó por el chat): counterpartyDetail.nickName NO es confiable como
+  // "nombre real sin tapar" -- a veces viene tapado tipo email, confirmado
+  // contra una orden real. counterpartyDetail SÍ trae un campo separado
+  // "realName" con el nombre legal completo sin tapar -- ese es el que hay
+  // que usar como nombre real, nickName queda solo como clave de identidad
+  // (puede repetirse entre órdenes del mismo comprador, tapado o no).
   const okxNick = exchange === "okx" ? (raw.counterpartyDetail?.nickName ?? "") : "";
+  const okxRealName = exchange === "okx" ? (raw.counterpartyDetail?.realName ?? "") : "";
 
   return {
     orderNumber: raw.orderNumber ?? raw.orderNo ?? raw.id ?? raw.orderId ?? "",
     advNo: raw.advNo ?? raw.advOrderNo ?? "",
     tradeType: raw.tradeType === "BUY" || raw.side === 0 || raw.side === "buy" ? "BUY" : "SELL",
-    asset: raw.asset ?? raw.tokenId ?? raw.cryptoCurrency ?? "USDT",
-    fiat: raw.fiat ?? raw.currencyId ?? raw.fiatCurrency ?? "CLP",
+    // Bug real confirmado en vivo (dic 2026): OKX manda fiatCurrency/
+    // cryptoCurrency en MINÚSCULAS ("clp", "usdt") -- sin el toUpperCase acá,
+    // el filtro de processChats ("order.fiat !== 'CLP'") descartaba en
+    // silencio CUALQUIER orden real de OKX (nunca calzaba con "CLP" en
+    // mayúsculas), así que el chat nunca llegaba ni a procesarla. Binance/
+    // Bybit ya mandan todo en mayúsculas, así que esto no les cambia nada.
+    asset: String(raw.asset ?? raw.tokenId ?? raw.cryptoCurrency ?? "USDT").toUpperCase(),
+    fiat: String(raw.fiat ?? raw.currencyId ?? raw.fiatCurrency ?? "CLP").toUpperCase(),
     amount: Number(raw.amount ?? raw.totalQuantity ?? raw.cryptoAmount ?? 0),
     unitPrice: Number(raw.price ?? raw.unitPrice ?? 0),
     totalPrice: Number(raw.totalPrice ?? raw.fiatAmount ?? 0),
@@ -2322,10 +2340,10 @@ export function normalizeOrder(raw: any, exchange: string) {
     // advNo para encontrar el anuncio y tomar su paymentPeriod real).
     payTime: Number(raw.payTime ?? raw.paymentTime ?? raw.payWindow ?? 15),
     verified,
-    // Bybit y OKX lo traen -- nombre/apodo real de la contraparte directo en
-    // los datos de la orden, sin esperar el pago. Binance no tiene este
-    // campo, queda undefined y no afecta nada de lo existente.
-    buyerRealName: raw.buyerRealName ?? (exchange === "okx" ? okxNick || null : null),
+    // Bybit lo trae en buyerRealName; OKX lo trae en counterpartyDetail.realName
+    // (confirmado en vivo, dic 2026, ver comentario de okxRealName arriba).
+    // Binance no tiene este campo, queda undefined y no afecta nada existente.
+    buyerRealName: raw.buyerRealName ?? (exchange === "okx" ? okxRealName || null : null),
   };
 }
 
