@@ -4188,7 +4188,7 @@ async function runOkxCycle(
     // para el clamp.
 
     for (const managedAd of managedAds) {
-      const adId = managedAd.adId as string;
+      let adId = managedAd.adId as string;
       const fiat = (managedAd.fiat || "CLP").toUpperCase();
 
       // Cooldown persistido en Neon (managedAd.okxCooldownUntil), no en
@@ -4208,8 +4208,33 @@ async function runOkxCycle(
           ourAd = cached;
           await log( "info", "okx", `Ad ${adId}: usando datos cacheados (recreación reciente)`);
         } else {
-          await log( "warn", "okx", `Ad ${adId}: no encontrado en active-list`);
-          continue;
+          // Autocorrección (dic 2026, bug real confirmado en vivo: el
+          // anuncio cambió de id en OKX sin que el motor se enterara --
+          // ver AGENTS.md). Antes esto dejaba el anuncio sin gestionar
+          // para siempre, hasta que el usuario lo notaba "roto" en el
+          // panel y, al intentar arreglarlo, el panel terminaba BORRANDO
+          // la fila real (con su configuración) y creando un anuncio
+          // nuevo con valores por defecto -- la pérdida de configuración
+          // que reportó el usuario en vivo. Ahora: si hay EXACTAMENTE un
+          // anuncio vivo de este mismo fiat que ningún OTRO anuncio
+          // gestionado ya está reclamando, se asume que es el mismo
+          // anuncio reencarnado y se adopta -- la configuración (margen,
+          // capital mínimo, bancos excluidos, etc.) vive en esta fila de
+          // la base, nunca en el id, así que queda intacta.
+          const claimedIds = new Set(
+            managedAds.filter((ma) => ma.id !== managedAd.id).map((ma) => String(ma.adId))
+          );
+          const candidates = myAdsForFiat.filter((a: any) => !claimedIds.has(String(a.adId)));
+          if (candidates.length === 1) {
+            const newAdId = String(candidates[0].adId);
+            await prisma.p2PBotAd.update({ where: { id: managedAd.id }, data: { adId: newAdId } });
+            await log( "warn", "okx", `Ad ${adId}: no encontrado -- autocorregido a ${newAdId} (mismo anuncio, id nuevo de OKX)`);
+            ourAd = candidates[0];
+            adId = newAdId;
+          } else {
+            await log( "warn", "okx", `Ad ${adId}: no encontrado en active-list${candidates.length > 1 ? ` (${candidates.length} candidatos ambiguos, no se autocorrige)` : ""}`);
+            continue;
+          }
         }
       } else {
         okxAdCache.delete(adId);
