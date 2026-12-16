@@ -257,6 +257,52 @@ async function checkCycleErrors() {
   }
 }
 
+// 7) Anuncio de OKX desaparecido de active-list -- confirmado en vivo (dic
+// 2026) que esto pasa de verdad: tras un update de precio, OKX a veces
+// tarda varios minutos en volver a listar el anuncio recién recreado. El
+// bot, mientras tanto, se queda en silencio sin tocarlo (correcto, no
+// corrompe nada) pero tampoco avisa -- el usuario solo se entera si mira el
+// panel por casualidad y ve el anuncio "apagado"/sin configuración. Este
+// chequeo junta los warnings "no encontrado en active-list" (ver engine.ts,
+// runOkxCycle) de los últimos minutos y avisa si se repiten varias veces
+// seguidas (para no avisar por un solo parpadeo de 10-20s).
+const OKX_AD_MISSING_THRESHOLD = 3;
+const OKX_AD_MISSING_WINDOW_MINUTES = 5;
+
+async function checkOkxAdMissing() {
+  const cutoff = new Date(Date.now() - OKX_AD_MISSING_WINDOW_MINUTES * 60 * 1000);
+  const logs = await prisma.p2PBotLog.findMany({
+    where: {
+      exchange: "okx",
+      level: "warn",
+      createdAt: { gte: cutoff },
+      message: { contains: "no encontrado en active-list" },
+    },
+    select: { tenantId: true, label: true, message: true },
+  });
+
+  const byAccount = new Map<string, { tenantId: number; label: string | null; count: number; sample: string }>();
+  for (const l of logs) {
+    const k = `${l.tenantId}:${l.label}`;
+    const entry = byAccount.get(k) || { tenantId: l.tenantId, label: l.label, count: 0, sample: l.message };
+    entry.count++;
+    entry.sample = l.message;
+    byAccount.set(k, entry);
+  }
+
+  for (const [k, entry] of byAccount) {
+    const key = `okx-ad-missing:${k}`;
+    if (entry.count < OKX_AD_MISSING_THRESHOLD) {
+      await clearCooldown(key);
+      continue;
+    }
+    await alertOnce(
+      key,
+      `🟠 Anuncio OKX desaparecido\n\nCuenta: ${entry.label} (tenant ${entry.tenantId})\nEl anuncio gestionado no aparece en la lista de OKX desde hace varios minutos (${entry.count} intentos fallidos en los últimos ${OKX_AD_MISSING_WINDOW_MINUTES} min). El bot no está actualizando precio/cantidad mientras tanto.\n${entry.sample}`
+    );
+  }
+}
+
 // Disparado cada 5 min por el cron de Vercel (ver vercel.json).
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
@@ -264,7 +310,7 @@ export async function GET(req: NextRequest) {
   }
 
   const errors: string[] = [];
-  for (const check of [checkStalledBots, checkBinanceErrorSpikes, checkSkipoFailures, checkCapacityClusters, checkNoActiveCapacity, checkStuckCycles, checkCycleErrors]) {
+  for (const check of [checkStalledBots, checkBinanceErrorSpikes, checkSkipoFailures, checkCapacityClusters, checkNoActiveCapacity, checkStuckCycles, checkCycleErrors, checkOkxAdMissing]) {
     try {
       await check();
     } catch (e: any) {
