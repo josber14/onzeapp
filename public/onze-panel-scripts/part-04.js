@@ -805,6 +805,9 @@ function addP2PBotStyles(){
     .dj-top5{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-top5-row{display:flex;align-items:center;gap:7px;padding:4px 0;}
     .dj-top5-row + .dj-top5-row{border-top:1px solid rgba(148,163,184,.06);}
+    .dj-top5-row.dj-top5-header{padding-bottom:5px;border-bottom:1px solid rgba(148,163,184,.14);}
+    .dj-top5-row.dj-top5-header + .dj-top5-row{border-top:none;}
+    .dj-top5-row.dj-top5-header span{font-size:8.5px;text-transform:uppercase;letter-spacing:.3px;color:#64748b;font-weight:700;}
     /* "Margen deseado" (dic 2026) -- resalta la fila que YA cumple el %
        pedido, sin tocar nada real, solo para que salte a la vista. */
     .dj-top5-row.dj-top5-qualify{background:rgba(57,255,143,.08);border-radius:6px;margin:0 -6px;padding:4px 6px;}
@@ -817,10 +820,21 @@ function addP2PBotStyles(){
     .dj-top5-rank{font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
     .dj-top5-nick{flex:0 1 62px;min-width:0;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-top5-cap{font-size:9px;color:#fff;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-top5-price{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;}
+    .dj-top5-price{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;min-width:62px;}
     .dj-top5-margin{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:11px;flex:0 0 auto;min-width:48px;text-align:right;}
+    /* El encabezado "Margen ganancia" es más largo que cualquier valor real
+       de esa columna (ej. "+0.356%") -- si no se envuelve, empuja hacia la
+       izquierda y queda escrito arriba de Precio en vez de arriba de su
+       propia columna. Se parte en 2 líneas (ver botDjTop5Header) y se deja
+       envolver, sin tocar el ancho real de las filas de datos. */
+    .dj-top5-row.dj-top5-header .dj-top5-margin{white-space:normal;line-height:1.25;}
     .dj-top5-margin.dj-pos{color:#39ff8f;text-shadow:0 0 8px rgba(57,255,143,.35);}
     .dj-top5-margin.dj-neg{color:#ff4d6a;text-shadow:0 0 8px rgba(255,77,106,.3);}
+    /* dic 2026, pedido explícito del usuario: botón visible "Aplicar" por
+       fila de Top 5 Venta (antes solo la fila entera era clickeable, sin
+       ningún indicio visual de que hiciera algo) -- ver botApplyTop5Target. */
+    .dj-top5-apply-btn{flex:0 0 auto;background:rgba(57,255,143,.1);border:1px solid rgba(57,255,143,.4);color:#39ff8f;font-size:9px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;padding:3px 8px;border-radius:5px;cursor:pointer;font-family:inherit;}
+    .dj-top5-apply-btn:hover{background:rgba(57,255,143,.2);}
     .dj-ctrl-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
     .dj-ctrl-btn{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);color:#8c9bb5;font-size:11px;font-weight:700;padding:5px 10px;border-radius:14px;cursor:pointer;font-family:inherit;}
     .dj-ctrl-btn.dj-ctrl-on{background:rgba(57,255,143,.08);border-color:rgba(57,255,143,.4);color:#39ff8f;}
@@ -860,6 +874,8 @@ function addP2PBotStyles(){
     .dj-guard-alert-text b{color:#ff4d6a;}
     .dj-guard-reactivate-btn{align-self:flex-start;background:rgba(255,77,106,.12);border:1px solid #ff4d6a;color:#ff8fa3;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:6px 12px;border-radius:6px;cursor:pointer;font-family:inherit;}
     .dj-guard-reactivate-btn:hover{background:rgba(255,77,106,.22);}
+    .dj-guard-newstrategy-btn{background:rgba(45,212,255,.12);border-color:#2dd4ff;color:#aee9ff;}
+    .dj-guard-newstrategy-btn:hover{background:rgba(45,212,255,.22);}
   `;
   document.head.appendChild(style);
 }
@@ -3655,12 +3671,19 @@ function addP2PBotStyles(){
   // 10-30s normales). El motor (runBinanceCycle en engine.ts) consume y
   // borra ese campo solo, una vez -- el piso de seguridad sigue aplicando
   // igual que siempre, esto solo elige A QUIÉN seguir ese ciclo.
-  window.botSetLiveMonitorForceTarget = function(realId, nickName, price){
+  window.botSetLiveMonitorForceTarget = function(realId, nickName, price, btnEl){
     var adState = (window.__liveMonitorAdState || {})[realId] || {};
     if(!adState.id && !adState.adId){
       console.warn('[P2P Bot] forceTarget: todavía no se conoce el anuncio real para', realId);
       return;
     }
+    // dic 2026, pedido explícito del usuario: "eso tiene que ser inmediato
+    // apenas yo le doy aplicar" -- el pedido real a Binance (leer detalle +
+    // 100 competidores + escribir el precio) tarda unos segundos de verdad,
+    // no se puede acortar sin saltarse pasos reales. Lo que SÍ se puede
+    // arreglar es que no de la sensación de estar colgado: el botón cambia
+    // a "Aplicando…" en el instante del click, no cuando termine la llamada.
+    if(btnEl){ btnEl.disabled = true; btnEl.textContent = 'Aplicando…'; }
     var label = window.botActiveLabel || 'ONZE';
     var body = { exchange: window.botSelectedExchange || 'binance', label: label, forcedTargetNick: nickName, forcedTargetPrice: price };
     if(adState.id) body.id = Number(adState.id);
@@ -3677,8 +3700,32 @@ function addP2PBotStyles(){
         body: JSON.stringify({ label: label, force: true })
       });
     }).then(function(){
-      setTimeout(function(){ window.botRefreshAdPrices && window.botRefreshAdPrices(); }, 1500);
-    }).catch(function(e){ console.warn('[P2P Bot] forceTarget error', e); });
+      // El ciclo forzado de arriba ya esperó a que Binance terminara de
+      // escribir el precio real (no hace falta un margen de 1500ms extra
+      // "por las dudas") -- refrescar apenas vuelve.
+      window.botRefreshAdPrices && window.botRefreshAdPrices();
+    }).catch(function(e){
+      console.warn('[P2P Bot] forceTarget error', e);
+      if(btnEl){ btnEl.disabled = false; btnEl.textContent = 'Aplicar'; }
+    });
+  };
+
+  // "Aplicar" por fila de Top 5 Venta (dic 2026, pedido explícito del
+  // usuario, ejemplo que dio: "el primero... está en 1094 con margen 1%
+  // contra la compra, el segundo... 1097 con margen 1,2%... yo elijo con
+  // cuál quiero competir") -- reusa botSetLiveMonitorForceTarget (posiciona
+  // el precio real contra ESE competidor), pero antes chequea el estado del
+  // Bot: si está apagado, pregunta ("una vez que se activa debe preguntar
+  // si activa el bot") antes de prenderlo Y aplicar; si ya está prendido,
+  // aplica directo sin preguntar nada.
+  window.botApplyTop5Target = function(realId, nickName, price, btnEl){
+    var adState = (window.__liveMonitorAdState || {})[realId] || {};
+    if(!adState.botEnabled){
+      var ok = confirm('El bot está apagado. ¿Activarlo para aplicar esta estrategia (competir contra ' + (nickName || 'este competidor') + ')?');
+      if(!ok) return;
+      window.botToggleAdMain(String(adState.id || ''), adState.adId || '', true, adState.tradeType || 'SELL');
+    }
+    window.botSetLiveMonitorForceTarget(realId, nickName, price, btnEl);
   };
 
   // Guarda el % estipulado del "Apagado por margen estipulado" junto con el
@@ -3734,6 +3781,22 @@ function addP2PBotStyles(){
     }
   };
 
+  // "Nueva estrategia" (dic 2026, pedido explícito del usuario: "esto debe
+  // tener un botón de nueva estrategia para que ese aviso pueda quitarse")
+  // -- al lado de "Reactivar anuncio" en el aviso de margen estipulado.
+  // Reusa el mismo reset real (marginGuardReset, vía botReactivateMarginGuardAd)
+  // para que el aviso se quite, y además baja la vista al Top 5 Venta de
+  // esta misma tarjeta -- ahí el operador elige con cuál competidor
+  // competir y toca "Aplicar" (botApplyTop5Target), en vez de reactivar a
+  // ciegas con la misma config que recién disparó el apagado.
+  window.botNewStrategyFromGuard = async function(realId, btnEl){
+    if(btnEl){ btnEl.disabled = true; btnEl.textContent = 'Preparando…'; }
+    await window.botReactivateMarginGuardAd(realId);
+    var freshContainer = document.querySelector('[data-ad-real-id="' + realId + '"]');
+    var top5Venta = freshContainer ? freshContainer.querySelector('.dj-top5') : null;
+    if(top5Venta && top5Venta.scrollIntoView) top5Venta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   // Copia exacta de la versión vieja de botDjTop5Rows (antes de mover el
   // precio a la izquierda y agregar la columna de margen por fila, dic
   // 2026) -- usada SOLO por la pantalla legacy de Compra
@@ -3776,11 +3839,25 @@ function addP2PBotStyles(){
   // Compra: este precio sería mi precio de Compra, comparado contra el
   // precio de Venta actual (refPrice). Verde si es positivo, rojo si es
   // negativo -- mismo criterio que el resto de la pantalla (margin>=0).
+  // dic 2026, pedido explícito del usuario: encabezado de columnas fijo
+  // arriba de cada fila ("cantidad usdt min-max precio margen ganancia") --
+  // antes los números salían sin ninguna etiqueta que dijera qué es cada uno.
+  function botDjTop5Header(side){
+    return '<div class="dj-top5-row dj-top5-header">' +
+      '<span class="dj-top5-rank"></span>' +
+      '<span class="dj-top5-nick">Nombre</span>' +
+      '<span class="dj-top5-cap">Cantidad USDT (mín-máx)</span>' +
+      '<span class="dj-top5-price">Precio</span>' +
+      '<span class="dj-top5-margin">Margen<br>ganancia</span>' +
+      (side === 'venta' ? '<span class="dj-top5-apply-btn" style="visibility:hidden;">Aplicar</span>' : '') +
+    '</div>';
+  }
+
   function botDjTop5Rows(candidates, dec, color, marginCheck, fiat, side, refPrice, realId){
     if(!candidates || candidates.length === 0){
-      return '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
+      return botDjTop5Header(side) + '<div style="font-size:10px;color:#475569;padding:4px 0;">Buscando competidores…</div>';
     }
-    return candidates.map(function(c, i){
+    return botDjTop5Header(side) + candidates.map(function(c, i){
       // Solo la fila #1 puede "cumplir" -- es la única que de verdad hace
       // falta igualarle para ganar la operación (mismo criterio que ya usa
       // el resto de la pantalla: marginRef/compraCompetitorPrice siempre es
@@ -3820,20 +3897,23 @@ function addP2PBotStyles(){
       // dic 2026, pedido explícito del usuario: "el orden seria nombre
       // cantidad usdt minimo-maximo precio y margen" -- precio va pegado a
       // la izquierda de Margen (ya no después del puesto).
-      // dic 2026, pedido explícito del usuario: "según cada competidor yo
-      // elija en cuál quiero competir y desde ahí aplica la estrategia" --
-      // solo en Venta, tocar una fila posiciona el precio real del anuncio
-      // contra ESE competidor en el próximo ciclo (ver botSetLiveMonitorForceTarget).
-      var clickable = side === 'venta' && realId;
-      var rowClick = clickable
-        ? ' onclick="window.botSetLiveMonitorForceTarget(\'' + realId + '\', \'' + String(c.nickName || '').replace(/'/g, '') + '\', ' + Number(c.price) + ')" title="Posicionar el precio ahora mismo contra este competidor"'
+      // dic 2026, pedido explícito del usuario: "que yo pueda tener un botón
+      // en cada nombre para aplicar la entrada según el % que me quiera
+      // ganar... y ahí aplico y activo el bot" -- antes la fila ENTERA de
+      // Venta era clickeable (sin ningún botón visible), ahora es un botón
+      // explícito "Aplicar" (ver botApplyTop5Target: posiciona el precio
+      // real contra este competidor Y, si el bot está apagado, pregunta
+      // antes de prenderlo -- si ya está prendido, aplica directo).
+      var applyBtn = (side === 'venta' && realId)
+        ? ' <button type="button" class="dj-top5-apply-btn" onclick="event.stopPropagation();window.botApplyTop5Target(\'' + realId + '\', \'' + String(c.nickName || '').replace(/'/g, '') + '\', ' + Number(c.price) + ', this)" title="Posicionar el precio contra este competidor y activar el bot">Aplicar</button>'
         : '';
-      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + (clickable ? ' dj-top5-clickable' : '') + '"' + rowClick + '>' +
+      return '<div class="dj-top5-row' + (qualifies ? ' dj-top5-qualify' : '') + '">' +
         '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
         '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
         '<span class="dj-top5-cap">' + capText + '</span>' +
         '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
         marginHtml +
+        applyBtn +
       '</div>';
     }).join('');
   }
@@ -4195,7 +4275,10 @@ function addP2PBotStyles(){
         '<div class="dj-guard-alert-text">⚠️ <b>Anuncio apagado</b>: un comprador' + (guardTriggeredNick ? ' (' + escHtml(guardTriggeredNick) + ')' : '') +
           ' superó tu margen de ganancia estipulado' + (guardPct != null ? ' (' + guardPct + '%)' : '') +
           (guardTriggeredPrice != null ? (' -- precio de compra ' + guardTriggeredPrice.toFixed(dec)) : '') + '.</div>' +
-        '<button type="button" class="dj-guard-reactivate-btn" onclick="window.botReactivateMarginGuardAd(\'' + realId + '\', this)">✅ Reactivar anuncio</button>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="dj-guard-reactivate-btn" onclick="window.botReactivateMarginGuardAd(\'' + realId + '\', this)">✅ Reactivar anuncio</button>' +
+          '<button type="button" class="dj-guard-reactivate-btn dj-guard-newstrategy-btn" onclick="window.botNewStrategyFromGuard(\'' + realId + '\', this)">🔄 Nueva estrategia</button>' +
+        '</div>' +
       '</div>'
     ) : '';
 

@@ -1855,11 +1855,21 @@ async function runBinanceCycle(
         const forcedMatch = forcedTargetNick
           ? sortedCompetitors.find((c: any) => String(c.nickName || "").trim().toLowerCase() === forcedTargetNick)
           : null;
+        // dic 2026, pedido explícito del usuario: "si aún no estoy
+        // compitiendo [anuncio apagado/oculto en Binance] debería permitir
+        // poner el precio... en el momento donde ya el bot esté compitiendo
+        // [anuncio prendido] debe respetar ese parámetro [el piso]". Con el
+        // anuncio OFF nadie puede operar contra él todavía, así que el piso
+        // no protege nada real -- se le permite a "Aplicar" (el forceTarget
+        // del Top 5 Venta) reposicionar el piso libremente, incluso hacia
+        // abajo. Con el anuncio ON, cero cambio de comportamiento: el piso
+        // sigue protegiendo como siempre.
+        const forcedWhileOffline = !!forcedMatch && ourSellAd?.status === "offline";
         if (forcedMatch) {
           targetCompetitor = forcedMatch;
           targetIndex = sortedCompetitors.indexOf(forcedMatch);
           targetDiff = matchDiff(forcedMatch);
-          await log("info", "binance", `Ad ${adId} (fuente=competidor): competidor forzado manualmente desde el panel -> ${forcedMatch.nickName || forcedMatch.id}@${forcedMatch.price}`);
+          await log("info", "binance", `Ad ${adId} (fuente=competidor): competidor forzado manualmente desde el panel -> ${forcedMatch.nickName || forcedMatch.id}@${forcedMatch.price}${forcedWhileOffline ? " (anuncio apagado -- piso se reposiciona libremente)" : ""}`);
         } else {
         const startIdx = Math.min(adRankOffset, sortedCompetitors.length - 1);
         for (let i = startIdx; i < sortedCompetitors.length; i++) {
@@ -1875,7 +1885,7 @@ async function runBinanceCycle(
           targetPrice = safeFloor;
         } else {
           targetPrice = Number(targetCompetitor.price) - targetDiff;
-          if (targetPrice < safeFloor) targetPrice = safeFloor;
+          if (targetPrice < safeFloor && !forcedWhileOffline) targetPrice = safeFloor;
           await log("debug", "binance", `Ad ${adId} (fuente=competidor): inicial=${anchorPrice} diferencia=${diferenciaPuntos} piso=${safeFloor.toFixed(4)} competidor=${targetCompetitor.nickName || targetCompetitor.id}@${targetCompetitor.price} targetPrice=${targetPrice.toFixed(4)}`);
         }
 
@@ -1884,12 +1894,15 @@ async function runBinanceCycle(
         // ese valor y se persiste en Neon -- si no se guarda acá, el
         // próximo ciclo "olvida" la subida y vuelve a comparar contra la
         // ancla vieja. El piso (safeFloor) sube con ella en el mismo
-        // instante, ya que siempre es (ancla - diferencia).
-        if (targetPrice > anchorPrice) {
+        // instante, ya que siempre es (ancla - diferencia). Con
+        // forcedWhileOffline también se permite BAJAR la ancla (único caso
+        // -- fuera de esto la ancla nunca baja sola).
+        if (targetPrice > anchorPrice || (forcedWhileOffline && targetPrice !== anchorPrice)) {
+          const movingDown = targetPrice < anchorPrice;
           anchorPrice = targetPrice;
           safeFloor = anchorPrice - diferenciaPuntos;
           await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { botPriceFloorPct: anchorPrice } }).catch(() => {});
-          await log("debug", "binance", `Ad ${adId} (fuente=competidor): precio inicial subió a ${anchorPrice.toFixed(4)} -- piso ahora en ${safeFloor.toFixed(4)}`);
+          await log("debug", "binance", `Ad ${adId} (fuente=competidor): precio inicial ${movingDown ? "se reposicionó manualmente (anuncio apagado) a" : "subió a"} ${anchorPrice.toFixed(4)} -- piso ahora en ${safeFloor.toFixed(4)}`);
         }
       } else {
       const viable = competitors.filter((c: any) => {
