@@ -1111,14 +1111,19 @@ function addP2PBotStyles(){
     .dj-topmeta-margin-cell .dj-cell-label{margin-bottom:1px;}
     .dj-topmeta-margin-cell .dj-cell-value{font-size:13px;}
     /* "ordena esta parte por favor para q se vea mejor" (dic 2026, pedido
-       explícito del usuario): los 4 cuadros de esta fila (Límite mín con
-       Balance abajo / Límite máx / Cantidad / Margen) quedan todos del
-       mismo ancho y de la misma altura -- antes Límite mín salía más alto
-       que el resto y Margen era un cuadro ancho con espacio vacío. Solo
-       afecta esta fila (Compra no lleva la clase "dj-topmeta-row-venta").*/
+       explícito del usuario, Venta) / "organiza esto por favor compra ves
+       onze" (dic 2026, mismo pedido para Compra): los cuadros de esta fila
+       (Límite mín con Balance abajo / Límite máx / Cantidad / Margen en
+       Venta) quedan todos del mismo ancho y de la misma altura -- antes
+       Límite mín salía más alto que el resto. Esta clase vive en las dos
+       filas (Venta Y Compra) a pesar del nombre histórico. */
     .dj-topmeta-row-venta{align-items:stretch;}
     .dj-topmeta-row-venta .dj-topmeta-item{flex:1 1 0;min-width:0;justify-content:center;}
     .dj-topmeta-row-venta .dj-topmeta-margin-cell{flex:1 1 0;}
+    /* "organiza esto" (dic 2026): el placeholder "Max: 293,94" del campo
+       Cantidad se cortaba con el ancho fijo de 66px de siempre -- en esta
+       fila pareja (más ancho disponible por cuadro) se ensancha un poco. */
+    .dj-topmeta-row-venta input.dj-topmeta-edit-input{width:92px !important;}
     .dj-bank-select option{background:#0b0f18;color:#f1f5f9;}
     /* "pads" físicos tipo MIDI/controlador (dic 2026, pedido explícito del
        usuario: una foto de un Pioneer DJ XDJ-RX3 como referencia de FORMA,
@@ -5638,7 +5643,13 @@ function addP2PBotStyles(){
       var topMetaLimitsFieldsBuy =
         '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite mín</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MinAmountDj" type="text" inputmode="numeric" value="' + topMetaMinValBuy + '" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMinAmount(\'' + realId + '\', this.value)">' + topMetaBalanceInlineBuy + '</div>' +
         '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite máx</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MaxAmountDj" type="text" inputmode="numeric" value="' + topMetaMaxValBuy + '" placeholder="Ej: 900.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMaxAmount(\'' + realId + '\', this.value)"></div>';
-      var topMetaRowBuy = '<div class="dj-topmeta-row">' +
+      // "organiza esto por favor compra ves onze" (dic 2026, pedido
+      // explícito del usuario): mismo arreglo que ya se hizo para Venta
+      // ("ordena esta parte por favor para q se vea mejor") -- Límite mín
+      // (con Balance apilado abajo) salía más alto que Límite máx/Cantidad.
+      // Se reusa la misma clase "dj-topmeta-row-venta" (nombre histórico,
+      // ya no exclusivo de Venta) para parejar ancho y alto acá también.
+      var topMetaRowBuy = '<div class="dj-topmeta-row dj-topmeta-row-venta">' +
         topMetaLimitsFieldsBuy +
         '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Cantidad</span><span style="display:flex;align-items:center;gap:4px;"><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_QtyManualTargetDj" type="text" inputmode="numeric" value="' + topMetaQtyValBuy + '" placeholder="Max: ' + topMetaAmountBuy + '" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetQtyManualTarget(\'' + realId + '\', this.value)"><button type="button" class="dj-topmeta-max-btn" onclick="event.stopPropagation();window.botDjSetQtyManualMax(\'' + realId + '\')">Max</button></span></div>' +
       '</div>';
