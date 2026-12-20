@@ -109,14 +109,27 @@ function addP2PBotStyles(){
     .bot-section-title{font-size:13px;font-weight:700;color:#e2e8f0;margin:0 0 10px;display:flex;align-items:center;gap:8px;letter-spacing:.2px;}
     .bot-section-title .badge{font-size:9px;background:rgba(99,102,241,.15);color:#818cf8;padding:2px 8px;border-radius:8px;font-weight:500;}
 
-    /* KPI Cards */
-    .bot-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;}
-    .bot-kpi{display:flex;flex-direction:column;padding:12px 14px;background:rgba(15,23,42,.35);border:1px solid rgba(148,163,184,.08);border-radius:12px;backdrop-filter:blur(8px);transition:border-color .15s;}
+    /* KPI Cards -- "todo esto nuevo con el mismo diseño que ya venimos
+       haciendo" (dic 2026, pedido explícito del usuario): mismo fondo casi
+       negro y tipografía (Oswald/Share Tech Mono) que las celdas DJ
+       (.dj-cell más abajo), sin cambiar los ids/clases que usa el JS. */
+    .bot-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%);border:1px solid #2b2b35;border-radius:13px;padding:12px;}
+    .bot-kpi{display:flex;flex-direction:column;padding:8px 10px;background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;transition:border-color .15s;min-width:0;}
     .bot-kpi:hover{border-color:rgba(148,163,184,.18);}
-    .bot-kpi .kpi-label{font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.6px;font-weight:600;}
-    .bot-kpi .kpi-value{font-size:20px;font-weight:800;color:#f1f5f9;margin-top:2px;font-variant-numeric:tabular-nums;}
-    .bot-kpi .kpi-sub{font-size:10px;color:#64748b;margin-top:1px;}
+    .bot-kpi .kpi-label{font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .bot-kpi .kpi-value{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;color:#cbd5e1;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .bot-kpi .kpi-sub{font-family:'Oswald',sans-serif;font-size:10px;color:#5b6b85;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .bot-kpi .kpi-trend{font-size:10px;font-weight:600;margin-top:2px;}
+    /* Collage de control (Exchange/Control/Cuenta), dic 2026 -- misma
+       pantalla DJ (.dj-display) que el resto del panel, con un cuadro por
+       función en vez de controles sueltos al lado del título. */
+    .dj-header-display{position:relative;background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%);border-radius:16px;padding:14px;border:1px solid #2b2b35;box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 14px 26px -14px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.03);}
+    .dj-header-grid{display:grid;grid-template-columns:1.3fr 1.1fr 1fr;gap:10px;align-items:stretch;}
+    @media (max-width:860px){ .dj-header-grid{grid-template-columns:1fr;} }
+    .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
+    .dj-header-box .bot-control-row{padding:0;background:none;border:none;backdrop-filter:none;}
+    .dj-header-box .bot-control-row .btn{padding:7px 12px;font-size:11px;}
+    .dj-header-box .bot-buyprice-card{margin-left:0;}
 
     /* Status Indicator */
     .bot-status-indicator{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.2px;}
@@ -1169,52 +1182,67 @@ function addP2PBotStyles(){
       <div class="section-top">
         <div>
           <h2 class="section-title" style="font-size:18px;">P2P Bot</h2>
-          <p class="section-text" style="margin-top:2px;font-size:12px;color:#64748b;">Bot autom\u00E1tico de P2P Market Making</p>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <div id="botAcctSwitcher" style="display:flex;gap:4px;margin-right:8px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
-            <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
-            <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
-          </div>
-          <div id="botPairSwitcher" style="display:flex;gap:4px;margin-right:8px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
-            <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
-            <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
-          </div>
-          <span id="botStatusIndicator" class="bot-status-indicator stopped">
-            <span class="bot-status-dot stopped" id="botStatusDot"></span>
-            <span id="botStatusText">Detenido</span>
-          </span>
+          <p class="section-text" style="margin-top:2px;font-size:12px;color:#64748b;">Bot automático de P2P Market Making</p>
         </div>
       </div>
 
       <div class="bot-view-inner">
-        <!-- Exchange Tabs -->
-        <div class="bot-exchange-tabs" id="botExchangeTabs">
-          <button class="bot-exchange-btn active" data-exchange="binance" onclick="window.botSelectExchange('binance')">
-            <svg viewBox="0 0 127 127" width="20" height="20"><polygon fill="#F3BA2F" points="38.2,53.2 62.8,28.6 87.4,53.2 101.7,38.9 62.8,0 23.9,38.9"/><rect x="3.6" y="53.2" transform="matrix(0.7071 0.7071 -0.7071 0.7071 48.8 8.8)" fill="#F3BA2F" width="20.2" height="20.2"/><polygon fill="#F3BA2F" points="38.2,73.4 62.8,98 87.4,73.4 101.7,87.7 101.7,87.7 62.8,126.6 23.9,87.7 23.8,87.7"/><rect x="101.6" y="53.2" transform="matrix(-0.7071 0.7071 -0.7071 -0.7071 235.5 29.1)" fill="#F3BA2F" width="20.2" height="20.2"/><polygon fill="#F3BA2F" points="77.3,63.3 77.3,63.3 62.8,48.8 52,59.5 52,59.5 50.8,60.7 48.3,63.3 48.3,63.3 48.2,63.3 48.3,63.3 62.8,77.8 77.3,63.3 77.3,63.3"/></svg>
-            <span class="exchange-label">Binance</span>
-          </button>
-          <button class="bot-exchange-btn" data-exchange="bybit" onclick="window.botSelectExchange('bybit')">
-            <svg viewBox="0 0 2500 2500" width="20" height="20"><rect y="0" fill="#1B1B2F" width="2500" height="2500"/><polygon fill="#F7A600" points="1622,1408 1622,958 1713,958 1713,1408"/><path fill="#fff" d="M569,1542H375v-450h186c90,0,143,49,143,126c0,50-34,82-57,93c28,13,64,41,64,101c0,84-59,129-142,129V1542z M554,1171h-89v104h89c38,0,60-21,60-52S592,1171,554,1171z M560,1354h-94v111h94c41,0,61-25,61-56c0-30-20-55-60-55H560z"/><polygon fill="#fff" points="986,1357 986,1542 896,1542 896,1357 757,1092 856,1092 942,1273 1027,1092 1125,1092"/><path fill="#fff" d="M1382,1542h-194v-450h186c90,0,143,49,143,126c0,50-34,82-57,93c28,13,64,41,64,101c0,84-59,129-142,129V1542z M1367,1171h-88v104h88c38,0,60-21,60-52S1405,1171,1367,1171z M1373,1354h-94v111h94c41,0,61-25,61-56C1434,1379,1414,1354,1373,1354z"/><polygon fill="#fff" points="2004,1170 2004,1542 1914,1542 1914,1170 1793,1170 1793,1092 2125,1092 2125,1170"/></svg>
-            <span class="exchange-label">Bybit</span>
-          </button>
-          <button class="bot-exchange-btn" data-exchange="okx" onclick="window.botSelectExchange('okx')">
-            <svg viewBox="0 0 1024 1024" width="20" height="20"><rect width="1024" height="1024" rx="140" fill="#000"/><g transform="translate(512,512)" fill="#fff"><rect x="-320" y="-320" width="160" height="160" rx="28"/><rect x="160" y="-320" width="160" height="160" rx="28"/><rect x="-320" y="160" width="160" height="160" rx="28"/><rect x="160" y="160" width="160" height="160" rx="28"/><rect x="-130" y="-130" width="260" height="260" rx="40"/></g></svg>
-            <span class="exchange-label">OKX</span>
-          </button>
-        </div>
-
-        <!-- Control Bar -->
-        <div class="bot-control-row">
-          <button class="btn" type="button" id="botStartBtn" onclick="window.botStartExchange()" style="background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">▶ Iniciar</button>
-          <button class="btn secondary" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
-          <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()" style="background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.25);color:#93c5fd;">📊 Panel P2P</button>
-          <div class="bot-buyprice-card" id="botBuyPriceCard" style="display:none;">
-            <div>
-              <div class="label" id="botBuyPriceLabel">PRECIO MINIMO VENTA</div>
-              <div><span class="value" id="botBuyPriceValue">—</span><span class="unit">CLP</span></div>
+        <!-- "quiero que sea al mismo estilo de display de dj pero imaginate
+             algo tipo collage que cada cuadro tiene lo que le corresponde"
+             (dic 2026, pedido explícito del usuario): Exchange / Control
+             (Iniciar-Detener-Panel P2P) / Cuenta (ONZE-ZINPLE, CLP-VES) en
+             3 cuadros separados dentro de la misma pantalla DJ oscura. El
+             indicador "Ejecutando (...)" que vivía al lado del título se
+             sacó por completo ("esto yo considero que no cumple ninguna
+             funcion") -- el estado de cada exchange sigue visible en la
+             tarjeta "Exchange" del tablero de abajo (En ejecución/Detenido). -->
+        <div class="dj-header-display">
+          <div class="dj-header-grid">
+            <div class="dj-header-box">
+              <div class="dj-box-label">Exchange</div>
+              <div class="bot-exchange-tabs" id="botExchangeTabs">
+                <button class="bot-exchange-btn active" data-exchange="binance" onclick="window.botSelectExchange('binance')">
+                  <svg viewBox="0 0 127 127" width="20" height="20"><polygon fill="#F3BA2F" points="38.2,53.2 62.8,28.6 87.4,53.2 101.7,38.9 62.8,0 23.9,38.9"/><rect x="3.6" y="53.2" transform="matrix(0.7071 0.7071 -0.7071 0.7071 48.8 8.8)" fill="#F3BA2F" width="20.2" height="20.2"/><polygon fill="#F3BA2F" points="38.2,73.4 62.8,98 87.4,73.4 101.7,87.7 101.7,87.7 62.8,126.6 23.9,87.7 23.8,87.7"/><rect x="101.6" y="53.2" transform="matrix(-0.7071 0.7071 -0.7071 -0.7071 235.5 29.1)" fill="#F3BA2F" width="20.2" height="20.2"/><polygon fill="#F3BA2F" points="77.3,63.3 77.3,63.3 62.8,48.8 52,59.5 52,59.5 50.8,60.7 48.3,63.3 48.3,63.3 48.2,63.3 48.3,63.3 62.8,77.8 77.3,63.3 77.3,63.3"/></svg>
+                  <span class="exchange-label">Binance</span>
+                </button>
+                <button class="bot-exchange-btn" data-exchange="bybit" onclick="window.botSelectExchange('bybit')">
+                  <svg viewBox="0 0 2500 2500" width="20" height="20"><rect y="0" fill="#1B1B2F" width="2500" height="2500"/><polygon fill="#F7A600" points="1622,1408 1622,958 1713,958 1713,1408"/><path fill="#fff" d="M569,1542H375v-450h186c90,0,143,49,143,126c0,50-34,82-57,93c28,13,64,41,64,101c0,84-59,129-142,129V1542z M554,1171h-89v104h89c38,0,60-21,60-52S592,1171,554,1171z M560,1354h-94v111h94c41,0,61-25,61-56c0-30-20-55-60-55H560z"/><polygon fill="#fff" points="986,1357 986,1542 896,1542 896,1357 757,1092 856,1092 942,1273 1027,1092 1125,1092"/><path fill="#fff" d="M1382,1542h-194v-450h186c90,0,143,49,143,126c0,50-34,82-57,93c28,13,64,41,64,101c0,84-59,129-142,129V1542z M1367,1171h-88v104h88c38,0,60-21,60-52S1405,1171,1367,1171z M1373,1354h-94v111h94c41,0,61-25,61-56C1434,1379,1414,1354,1373,1354z"/><polygon fill="#fff" points="2004,1170 2004,1542 1914,1542 1914,1170 1793,1170 1793,1092 2125,1092 2125,1170"/></svg>
+                  <span class="exchange-label">Bybit</span>
+                </button>
+                <button class="bot-exchange-btn" data-exchange="okx" onclick="window.botSelectExchange('okx')">
+                  <svg viewBox="0 0 1024 1024" width="20" height="20"><rect width="1024" height="1024" rx="140" fill="#000"/><g transform="translate(512,512)" fill="#fff"><rect x="-320" y="-320" width="160" height="160" rx="28"/><rect x="160" y="-320" width="160" height="160" rx="28"/><rect x="-320" y="160" width="160" height="160" rx="28"/><rect x="160" y="160" width="160" height="160" rx="28"/><rect x="-130" y="-130" width="260" height="260" rx="40"/></g></svg>
+                  <span class="exchange-label">OKX</span>
+                </button>
+              </div>
             </div>
-            <div id="botBuyPriceProvider" style="font-size:10px;color:#64748b;text-align:right;"></div>
+            <div class="dj-header-box">
+              <div class="dj-box-label">Control</div>
+              <div class="bot-control-row">
+                <button class="btn" type="button" id="botStartBtn" onclick="window.botStartExchange()" style="background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">▶ Iniciar</button>
+                <button class="btn secondary" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
+                <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()" style="background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.25);color:#93c5fd;">📊 Panel P2P</button>
+                <div class="bot-buyprice-card" id="botBuyPriceCard" style="display:none;">
+                  <div>
+                    <div class="label" id="botBuyPriceLabel">PRECIO MINIMO VENTA</div>
+                    <div><span class="value" id="botBuyPriceValue">—</span><span class="unit">CLP</span></div>
+                  </div>
+                  <div id="botBuyPriceProvider" style="font-size:10px;color:#64748b;text-align:right;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="dj-header-box">
+              <div class="dj-box-label">Cuenta</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div id="botAcctSwitcher" style="display:flex;gap:4px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
+                  <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
+                  <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
+                </div>
+                <div id="botPairSwitcher" style="display:flex;gap:4px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
+                  <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+                  <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -7164,27 +7192,34 @@ function addP2PBotStyles(){
   }
 
   function updateBotUI(status){
-    var indicator = document.getElementById("botStatusIndicator");
-    var dot = document.getElementById("botStatusDot");
-    var text = document.getElementById("botStatusText");
-    if(!indicator || !dot || !text) return;
-
     // If we have all exchange statuses, use the aggregate
     var anyRunning = status._allExchanges ? Object.values(status._allExchanges).some(function(v){ return v; }) : status.running;
     var runningLabel = status._runningLabel || (status.running ? botSelectedExchange : "");
 
-    if(anyRunning){
-      indicator.className = "bot-status-indicator running";
-      dot.className = "bot-status-dot running";
-      text.textContent = runningLabel ? "Ejecutando (" + runningLabel + ")" : "Ejecutando";
-    }else if(status.config?.pauseUntil && new Date(status.config.pauseUntil) > new Date()){
-      indicator.className = "bot-status-indicator paused";
-      dot.className = "bot-status-dot paused";
-      text.textContent = "Pausado";
-    }else{
-      indicator.className = "bot-status-indicator stopped";
-      dot.className = "bot-status-dot stopped";
-      text.textContent = "Detenido";
+    // "esto yo considero que no cumple ninguna funcion asi que podemos
+    // quitarla" (dic 2026, pedido explícito del usuario): el indicador
+    // "Ejecutando (...)" (botStatusIndicator/Dot/Text) se sacó del markup.
+    // El estado real sigue visible en la tarjeta "Exchange" de abajo
+    // (botKpiExchangeStatus) -- por eso ya NO se corta la función acá si
+    // esos elementos no existen, antes esto también saltaba la actualización
+    // del KPI de abajo.
+    var indicator = document.getElementById("botStatusIndicator");
+    if(indicator){
+      var dot = document.getElementById("botStatusDot");
+      var text = document.getElementById("botStatusText");
+      if(anyRunning){
+        indicator.className = "bot-status-indicator running";
+        dot.className = "bot-status-dot running";
+        text.textContent = runningLabel ? "Ejecutando (" + runningLabel + ")" : "Ejecutando";
+      }else if(status.config?.pauseUntil && new Date(status.config.pauseUntil) > new Date()){
+        indicator.className = "bot-status-indicator paused";
+        dot.className = "bot-status-dot paused";
+        text.textContent = "Pausado";
+      }else{
+        indicator.className = "bot-status-indicator stopped";
+        dot.className = "bot-status-dot stopped";
+        text.textContent = "Detenido";
+      }
     }
     // Update exchange KPI
     var kpiEx = document.getElementById("botKpiExchange");
