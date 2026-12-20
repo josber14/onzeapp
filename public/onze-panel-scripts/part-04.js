@@ -4768,6 +4768,31 @@ function addP2PBotStyles(){
     '</div>';
   }
 
+  // "margen de seguridad tiene que ser de los q yo pueda sumar o resta + y -
+  // y que tambien pueda escribir... similar a la comision de ves pero este
+  // si tiene q tener + y -" (dic 2026, pedido explícito del usuario): mezcla
+  // de botDjStepperCard (+/- de arriba) con botDjTextCard (campo editable)
+  // -- a diferencia de Comisión (solo texto) y de Margen/Techo de Compra
+  // (solo +/-), este pad necesita las dos formas de cambiarlo a la vez.
+  function botDjStepperTextCard(realId, padClass, label, value, unit, decimals, step, setterFnName, minZero){
+    var dec = decimals != null ? decimals : 2;
+    var mult = Math.pow(10, dec);
+    var v = (value != null && !isNaN(Number(value))) ? Number(value) : 0;
+    var down = Math.round((v - step) * mult) / mult;
+    if(minZero && down < 0) down = 0;
+    var up = Math.round((v + step) * mult) / mult;
+    var dispVal = value != null ? v.toFixed(dec) : '';
+    return '<div class="dj-stepper-card ' + padClass + '">' +
+      '<div class="dj-pad-label">' + label + '</div>' +
+      '<div class="dj-stepper-controls">' +
+        '<button type="button" class="dj-stepper-btn" onclick="window.' + setterFnName + '(\'' + realId + '\', ' + down.toFixed(dec) + ')">−</button>' +
+        '<input type="text" inputmode="decimal" class="dj-stepper-text-input" value="' + escHtml(dispVal) + '" onkeydown="if(event.key===\'Enter\'){this.blur();}" onchange="window.' + setterFnName + '(\'' + realId + '\', this.value)">' +
+        (unit ? '<span class="dj-pad-unit">' + unit + '</span>' : '') +
+        '<button type="button" class="dj-stepper-btn" onclick="window.' + setterFnName + '(\'' + realId + '\', ' + up.toFixed(dec) + ')">+</button>' +
+      '</div>' +
+    '</div>';
+  }
+
   // "Margen seguridad (%): 1.46 ▾" (dic 2026, Compra) -- campo real
   // botPriceFloorPct (NO botSafeMarginPct, ese es el Techo máximo de abajo).
   function botDjBuyMarginPctBlock(realId, currentValue){
@@ -5354,7 +5379,7 @@ function addP2PBotStyles(){
           botDjBankBlock(realId, selectedBank, bankOptions) +
           botDjLimitsBlock(realId, 'venta', ventaLimit) +
           botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
-          botDjDiffPuntosBlock(realId, currentDiffPuntos, diffPuntosLabel) +
+          botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
           // dic 2026, bug real reportado por el usuario: "falta la opcion
           // que compite con el mismo banco o todos los bancos" -- este pad
           // (botCompetePayTypes de verdad, CON QUIÉN compite el bot) ya
