@@ -3717,7 +3717,7 @@ function addP2PBotStyles(){
       // "Banco" (dic 2026, pedido explícito del usuario): un selector único
       // para los dos lados -- filtra el Top 5 por ese método de pago
       // puntual en vez de "mismos métodos del anuncio".
-      if(applied.bankFilter) url += "&payType=" + encodeURIComponent(applied.bankFilter);
+      if(applied.bankFilter && applied.bankFilter !== 'Todos') url += "&payType=" + encodeURIComponent(applied.bankFilter);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;
@@ -4979,7 +4979,12 @@ function addP2PBotStyles(){
       // trae configurados ESTE anuncio puntual (ej. el de Banco Estado solo
       // trae "BancoEstado" en paymentMethods -- con eso nunca se podría ver
       // el Top 5 de los otros 3 bancos desde ahí).
-      bankOptions = ['BancoEstado', 'BCIChile', 'BancodeChile', 'BancoSantanderChile'];
+      // "pon la opcion de todos para cuando quiera ver la lista principal"
+      // (dic 2026, pedido explícito del usuario) -- "Todos" va primero
+      // para que sea el default (bankOptions[0]) y vuelve a mostrar el
+      // Top 5 general, sin filtrar por un banco puntual (ver el chequeo
+      // de 'Todos' en botFetchLiveMonitorTop5, más abajo).
+      bankOptions = ['Todos', 'BancoEstado', 'BCIChile', 'BancodeChile', 'BancoSantanderChile'];
     }
     var selectedBank = applied.bankFilter;
     // Si el filtro guardado (localStorage, por anuncio) no es ninguno de los
