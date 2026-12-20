@@ -2299,12 +2299,12 @@ function addP2PBotStyles(){
     var pmBadges = (pms && Array.isArray(pms)) ? pms.slice(0,3) : [];
     var pmExtra = (pms && Array.isArray(pms) && pms.length > 3) ? '+' + (pms.length - 3) : '';
     const isOnline = botEnabled && (a.status === 'online' || a.isActive === true);
-    // dic 2026, pedido explícito del usuario: "ya no se va a configurar desde
-    // ese modal sino de lo nuevo que construimos" -- para Venta, el bloque
-    // #adCfg_${realId} (que contiene el cuadro "En vivo" nuevo) ya NO se
-    // togglea, queda siempre visible. Para Compra no se tocó nada (sigue
-    // el flujo viejo con su propio toggle de Configuración).
-    const cfgDisplay = isBuy ? ((window['_adCfgOpen'] && window['_adCfgOpen'][realId]) ? '' : 'none') : '';
+    // dic 2026, pedido explícito del usuario: "en la compra que ya no sea
+    // necesario darle a configuracion y que salga la pantalla de una vez" --
+    // el bloque #adCfg_${realId} (que contiene el cuadro "En vivo" nuevo) ya
+    // NO se togglea para NINGÚN lado, queda siempre visible, igual que ya
+    // pasaba en Venta.
+    const cfgDisplay = '';
     // Config grid template
     var strategy = a.botStrategy || 'top1';
     var top1Diff = a.botTop1Diff != null ? a.botTop1Diff : '';
@@ -2383,13 +2383,13 @@ function addP2PBotStyles(){
       <div class="bot-ad-card-header">
         <!-- dic 2026, pedido explícito del usuario: "esa función ya la
              tenemos" (toda esta fila: Vender/par, En línea, Bot/Anuncio,
-             Balance/Límite) -- ya está en la tarjeta nueva "En vivo". Se
-             oculta visualmente para Venta con "display:contents" (el
+             Balance/Límite) -- ya está en la tarjeta nueva "En vivo", para
+             Venta Y Compra. Se oculta siempre con "display:none" (el
              wrapper desaparece del layout sin afectar nada) en vez de
              borrar el contenido, porque #botAdMenu_${realId} (el dropdown
              real de ⋯, reusado por el botón nuevo) vive DENTRO de este
              mismo header y tiene que seguir funcionando igual. -->
-        <div style="display:${isBuy ? 'contents' : 'none'};">
+        <div style="display:none;">
         <span class="sell-label${isBuy ? ' buy-label' : ''}">${isBuy ? 'Comprar' : 'Vender'}</span>
         <span style="flex:1;min-width:0;font-size:12px;font-weight:500;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${a.asset||'USDT'} / ${a.fiat||'CLP'}">${a.nickname ? '<span style=\"color:#f8fafc;font-weight:700;\">'+escHtml(a.nickname)+'</span> · ' : ''}${a.asset||'USDT'} / ${a.fiat||'CLP'}</span>
         <span class="status-badge${isOnline?'':' offline'}"><span class="dot"></span>${isOnline ? 'En línea' : 'Desconectado'}</span>
@@ -2427,7 +2427,7 @@ function addP2PBotStyles(){
           <button class="menu-item danger" onclick="event.stopPropagation();window.botPanelDeleteAd('${realId}','${escHtml(a.adId||'')}')">Borrar anuncio</button>
         </div>
       </div>
-      <div class="bot-ad-card-body" style="cursor:pointer;${isBuy ? '' : 'display:none;'}" onclick="botToggleAdCfg('${realId}')">
+      <div class="bot-ad-card-body" style="cursor:pointer;display:none;" onclick="botToggleAdCfg('${realId}')">
         <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price, priceDecimalsFor(a.fiat))}</span><span class="currency">${a.fiat||'CLP'}</span></div>
         <div class="bot-ad-card-pair">${isBuy ? (a.fiat||'CLP') + ' → USDT' : 'USDT → ' + (a.fiat||'CLP')}</div>
         <div class="bot-ad-card-rows">
@@ -2435,15 +2435,13 @@ function addP2PBotStyles(){
           <div class="row"><span class="label">Límite</span><span class="value" id="botAdLimits_${realId}">$${fmtInt(a.minAmount||0)} – $${fmtInt(a.maxAmount||0)}</span></div>
         </div>
       </div>
-      <div class="bot-ad-card-methods" style="${isBuy ? '' : 'display:none;'}">
+      <div class="bot-ad-card-methods" style="display:none;">
         ${pmBadges.map(function(pm){ return '<span class="pm-badge">'+fmtPayName(pm)+'</span>'; }).join('')}
         ${pmExtra ? '<span class="pm-badge" style="background:rgba(148,163,184,.06);color:#64748b;border-color:rgba(148,163,184,.08);">'+escHtml(pmExtra)+'</span>' : ''}
       </div>
-      ${isBuy ? `<button class="bot-config-toggle" type="button" onclick="botToggleAdCfg('${realId}')">
-        <span class="arrow" id="adCfgArrow_${realId}">▼</span>
-        <span class="cfg-label">Configuración</span>
-        <span class="cfg-count">${cfgCount} campos</span>
-      </button>` : ''}
+      <!-- "que ya no sea necesario darle a configuracion" (dic 2026, pedido
+           explícito del usuario): se quita el botón de Compra, igual que ya
+           no existía en Venta -- el cuadro de abajo queda siempre abierto. -->
       ${isBuy ? '' : `<div class="bot-ad-pill-cfg" id="adCalc_${realId}" style="display:none;padding:8px 14px 12px;">
         <div class="bot-config-grid">
           <label>Monto a recibir (${a.fiat||'CLP'})
@@ -2497,7 +2495,7 @@ function addP2PBotStyles(){
         </div>
       </div>`}
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
-        <div class="dj-display dj-config-display" style="${isBuy ? '' : 'display:none;'}"><div class="dj-screen dj-config-screen">
+        <div class="dj-display dj-config-display" style="display:none;"><div class="dj-screen dj-config-screen">
         <div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">Configuración</span><span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span></div>
         <div class="bot-config-grid dj-config-grid">
           <label>Estrategia
@@ -5042,14 +5040,19 @@ function addP2PBotStyles(){
       var topMetaMaxValBuy = (adState.maxAmount != null && adState.maxAmount > 0) ? fmtInt(adState.maxAmount) : '';
       var topMetaQtyValBuy = (adState.botQtyManualTarget != null && adState.botQtyManualTarget > 0) ? fmtInt(adState.botQtyManualTarget) : '';
       var topMetaBalanceInlineBuy = '<span class="dj-topmeta-balance-inline"><span class="dj-topmeta-label">Balance</span><span class="dj-topmeta-value" id="botAdAmountDj_' + realId + '">' + topMetaAmountBuy + '</span><span class="dj-topmeta-sync" onclick="event.stopPropagation();botSyncQuantity(\'' + realId + '\')" title="Sincronizar saldo">⟳</span></span>';
-      var topMetaLimitsFieldsBuy = (fiat === 'VES')
-        ? ('<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite mín</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MinAmountDj" type="text" inputmode="numeric" value="' + topMetaMinValBuy + '" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMinAmount(\'' + realId + '\', this.value)">' + topMetaBalanceInlineBuy + '</div>' +
-           '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite máx</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MaxAmountDj" type="text" inputmode="numeric" value="' + topMetaMaxValBuy + '" placeholder="Ej: 900.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMaxAmount(\'' + realId + '\', this.value)"></div>')
-        : '';
+      // "esto ya podemos quitarlo... toda la configuracion se supone que
+      // funciona en el panel nuevo" (dic 2026, pedido explícito del
+      // usuario): antes esto solo se mostraba para VES -- un anuncio en CLP
+      // se quedaba sin forma de editar el límite real una vez que se oculta
+      // el formulario viejo (más abajo). Se saca el candado de VES para que
+      // Límite mín/máx viva acá para CUALQUIER moneda, igual que ya pasa con
+      // el resto de los campos.
+      var topMetaLimitsFieldsBuy =
+        '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite mín</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MinAmountDj" type="text" inputmode="numeric" value="' + topMetaMinValBuy + '" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMinAmount(\'' + realId + '\', this.value)">' + topMetaBalanceInlineBuy + '</div>' +
+        '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite máx</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MaxAmountDj" type="text" inputmode="numeric" value="' + topMetaMaxValBuy + '" placeholder="Ej: 900.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMaxAmount(\'' + realId + '\', this.value)"></div>';
       var topMetaRowBuy = '<div class="dj-topmeta-row">' +
         topMetaLimitsFieldsBuy +
         '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Cantidad</span><span style="display:flex;align-items:center;gap:4px;"><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_QtyManualTargetDj" type="text" inputmode="numeric" value="' + topMetaQtyValBuy + '" placeholder="Max: ' + topMetaAmountBuy + '" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetQtyManualTarget(\'' + realId + '\', this.value)"><button type="button" class="dj-topmeta-max-btn" onclick="event.stopPropagation();window.botDjSetQtyManualMax(\'' + realId + '\')">Max</button></span></div>' +
-        (fiat === 'VES' ? '' : ('<div class="dj-topmeta-item">' + topMetaBalanceInlineBuy + '</div>')) +
       '</div>';
 
       // "no veo la pantalla de competidores en vivo" (dic 2026, pedido
@@ -5439,10 +5442,14 @@ function addP2PBotStyles(){
     // que sigue actualizando window.botRefreshAdPrices) ahora vive apilado
     // DENTRO del cuadro de Límite mín, no como su propio cuadro aparte.
     var topMetaBalanceInline = '<span class="dj-topmeta-balance-inline"><span class="dj-topmeta-label">Balance</span><span class="dj-topmeta-value" id="botAdAmountDj_' + realId + '">' + topMetaAmount + '</span><span class="dj-topmeta-sync" onclick="event.stopPropagation();botSyncQuantity(\'' + realId + '\')" title="Sincronizar saldo">⟳</span></span>';
-    var topMetaLimitsFields = (fiat === 'VES')
-      ? ('<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite mín</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MinAmountDj" type="text" inputmode="numeric" value="' + topMetaMinVal + '" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMinAmount(\'' + realId + '\', this.value)">' + topMetaBalanceInline + '</div>' +
-         '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite máx</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MaxAmountDj" type="text" inputmode="numeric" value="' + topMetaMaxVal + '" placeholder="Ej: 900.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMaxAmount(\'' + realId + '\', this.value)"></div>')
-      : '';
+    // "esto ya podemos quitarlo... toda la configuracion se supone que
+    // funciona en el panel nuevo" (dic 2026, pedido explícito del usuario):
+    // igual que en Compra, se saca el candado de VES -- Límite mín/máx vive
+    // acá para CUALQUIER moneda, para que un anuncio en CLP no se quede sin
+    // forma de editarlo al ocultar el formulario viejo.
+    var topMetaLimitsFields =
+      '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite mín</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MinAmountDj" type="text" inputmode="numeric" value="' + topMetaMinVal + '" placeholder="Ej: 50.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMinAmount(\'' + realId + '\', this.value)">' + topMetaBalanceInline + '</div>' +
+      '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Límite máx</span><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_MaxAmountDj" type="text" inputmode="numeric" value="' + topMetaMaxVal + '" placeholder="Ej: 900.000" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetMaxAmount(\'' + realId + '\', this.value)"></div>';
     // "Aqui en este espacio era que queria q quedara margen" (dic 2026,
     // pedido explícito del usuario, 3er ajuste: un 4to cupo en el grid de
     // arriba achicaba los platos y estiraba la pantalla -- el espacio que
@@ -5456,7 +5463,6 @@ function addP2PBotStyles(){
     var topMetaRow = '<div class="dj-topmeta-row">' +
       topMetaLimitsFields +
       '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Cantidad</span><span style="display:flex;align-items:center;gap:4px;"><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_QtyManualTargetDj" type="text" inputmode="numeric" value="' + topMetaQtyVal + '" placeholder="Max: ' + topMetaAmount + '" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetQtyManualTarget(\'' + realId + '\', this.value)"><button type="button" class="dj-topmeta-max-btn" onclick="event.stopPropagation();window.botDjSetQtyManualMax(\'' + realId + '\')">Max</button></span></div>' +
-      (fiat === 'VES' ? '' : ('<div class="dj-topmeta-item">' + topMetaBalanceInline + '</div>')) +
       marginCellVenta +
     '</div>';
 
