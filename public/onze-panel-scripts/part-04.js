@@ -5376,6 +5376,12 @@ function addP2PBotStyles(){
         '<div class="dj-pads-grid">' +
           botDjStrategyBlock(realId, currentStrategy, isBuyAd) +
           botDjTop1DiffBlock(realId, currentTop1Diff, fiat) +
+          // dic 2026, bug real reportado por el usuario: "no veo la opcion
+          // de precio capacity o precio manual" -- este pad (botPriceSource
+          // de verdad, de dónde sale el costo real) ya existe y se usa en
+          // Compra (ver padsGridBuy, más arriba) pero nunca se agregó acá
+          // en Venta, mismo patrón que "Filtrar pago" de más abajo.
+          botDjPriceSourceBlock(realId, adState.botPriceSource, adState.botManualRefPrice, fiat) +
           botDjBankBlock(realId, selectedBank, bankOptions) +
           botDjLimitsBlock(realId, 'venta', ventaLimit) +
           botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
