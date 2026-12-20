@@ -5959,7 +5959,14 @@ function addP2PBotStyles(){
           // de verdad, de dónde sale el costo real) ya existe y se usa en
           // Compra (ver padsGridBuy, más arriba) pero nunca se agregó acá
           // en Venta, mismo patrón que "Filtrar pago" de más abajo.
-          botDjPriceSourceBlock(realId, adState.botPriceSource, adState.botManualRefPrice, fiat) +
+          // "en onze ves venta no tiene que ir la opcion precio fuente"
+          // (dic 2026, pedido explícito del usuario, confirmado con
+          // AskUserQuestion: SOLO Venta -- Compra VES sigue necesitando
+          // elegir Capacity, que se crea con la propia venta): Capacity no
+          // aplica a Venta en VES (el motor de Capacity es exclusivo de
+          // CLP, ver AGENTS.md) -- se oculta el pad solo cuando el anuncio
+          // es VES, nunca para CLP.
+          (fiat !== 'VES' ? botDjPriceSourceBlock(realId, adState.botPriceSource, adState.botManualRefPrice, fiat) : '') +
           botDjBankBlock(realId, selectedBank, bankOptions) +
           botDjLimitsBlock(realId, 'venta', ventaLimit) +
           botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
@@ -5983,7 +5990,14 @@ function addP2PBotStyles(){
           // Compra (ver padsGridBuy, más arriba), mismo patrón de siempre:
           // nunca se había agregado acá en Venta. "comosion q salga asi
           // 0,14" (pedido explícito): 2 decimales acá, no 3 como en Compra.
-          botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 2, 'botSetLiveMonitorCommission') +
+          // "corrigele q se puedan escribir 3 numeros depues de la coma es
+          // decir q pueda escribir 0,175" (dic 2026, pedido explícito del
+          // usuario, con una comisión VES real guardada en 0.175 que se
+          // veía como "0.17"): el guardado (botSetLiveMonitorCommission)
+          // siempre soportó el valor completo -- lo que redondeaba a 2
+          // decimales era solo esta pantalla. VES necesita 3; CLP se deja
+          // en 2, como pidió el usuario la vez anterior.
+          botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', fiat === 'VES' ? 3 : 2, 'botSetLiveMonitorCommission') +
           botDjCycleIntervalBlock(realId, currentCycleInterval) +
           botDjMinAdDiffBlock(realId, currentMinAdDiff) +
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
