@@ -697,10 +697,17 @@ function addP2PBotStyles(){
        rotateX), con un botón propio (.bot-monitor-toggle) para levantarla
        (0°, de frente) o volver a acostarla (40°). Solo afecta a estas 2
        tarjetas puntuales -- .bot-card sigue igual para el resto del panel. */
-    .bot-monitor-wrap{position:relative;perspective:1500px;padding-bottom:18px;}
-    .bot-monitor-screen{transform-origin:bottom center;transform:rotateX(40deg);transition:transform .55s cubic-bezier(.4,0,.2,1), box-shadow .55s ease;box-shadow:0 36px 36px -22px rgba(0,0,0,.65), inset 0 0 0 3px #1a1c22, inset 0 0 0 5px rgba(0,0,0,.35);position:relative;will-change:transform;}
-    .bot-monitor-screen.flat{transform:rotateX(0deg);box-shadow:0 10px 24px -14px rgba(0,0,0,.5), inset 0 0 0 3px #1a1c22, inset 0 0 0 5px rgba(0,0,0,.35);}
-    .bot-monitor-screen::before{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;background:linear-gradient(135deg, rgba(255,255,255,.05) 0%, transparent 32%, transparent 68%, rgba(255,255,255,.025) 100%);}
+    /* "mi idea es q la visaul sea algo asi como estas 2 fotos" (dic 2026,
+       pedido explícito del usuario, fotos de pantallas reales montadas en
+       un brazo/soporte sobre un controlador DJ) -- se le suma a la
+       inclinación 3D un bisel grueso (como la carcasa física de una
+       pantalla real) y un "cuello"/soporte debajo (trapecio oscuro) que
+       conecta la pantalla con la base, igual que en las fotos. */
+    .bot-monitor-wrap{position:relative;perspective:1500px;padding-bottom:34px;}
+    .bot-monitor-wrap::after{content:"";position:absolute;bottom:0;left:50%;width:54px;height:20px;background:linear-gradient(180deg,#2c2e36,#0e0f12);clip-path:polygon(22% 0%, 78% 0%, 100% 100%, 0% 100%);transform:translateX(-50%);box-shadow:0 3px 5px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);z-index:0;}
+    .bot-monitor-screen{transform-origin:bottom center;transform:rotateX(40deg);transition:transform .55s cubic-bezier(.4,0,.2,1), box-shadow .55s ease;border:9px solid #16171b;border-radius:14px;box-shadow:0 36px 36px -22px rgba(0,0,0,.65), inset 0 0 0 2px #060709, 0 0 0 1px rgba(255,255,255,.05);position:relative;will-change:transform;}
+    .bot-monitor-screen.flat{transform:rotateX(0deg);box-shadow:0 10px 24px -14px rgba(0,0,0,.5), inset 0 0 0 2px #060709, 0 0 0 1px rgba(255,255,255,.05);}
+    .bot-monitor-screen::before{content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none;background:linear-gradient(135deg, rgba(255,255,255,.05) 0%, transparent 32%, transparent 68%, rgba(255,255,255,.025) 100%);}
     .bot-monitor-toggle{position:absolute;top:10px;right:10px;z-index:5;width:26px;height:26px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.65);color:#94a3b8;cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;}
     .bot-monitor-toggle:hover{color:#e2e8f0;border-color:rgba(148,163,184,.4);}
     .bot-monitor-screen.flat ~ .bot-monitor-toggle, .bot-monitor-wrap:has(.bot-monitor-screen.flat) .bot-monitor-toggle{transform:rotate(180deg);}
