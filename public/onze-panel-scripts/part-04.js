@@ -2299,18 +2299,16 @@ function addP2PBotStyles(){
     var pmBadges = (pms && Array.isArray(pms)) ? pms.slice(0,3) : [];
     var pmExtra = (pms && Array.isArray(pms) && pms.length > 3) ? '+' + (pms.length - 3) : '';
     const isOnline = botEnabled && (a.status === 'online' || a.isActive === true);
-    // dic 2026, pedido explícito del usuario: "en zinple clp me tiene que
-    // salir la configuracion vieja, este nuevo diseño por ahora solo para
-    // ves... la configuracion de clp tenemos que crearla paso a paso igual"
-    // -- el rediseño de Compra de esta sesión se probó y se armó entero
-    // sobre un anuncio VES; para CLP todavía hay que armarlo paso a paso
-    // como se hizo con VES, así que por ahora Compra en CLP vuelve a
-    // mostrar la Configuración vieja (con su propio botón para
-    // abrir/cerrar), y la tarjeta "En vivo" nueva queda visible ABAJO para
-    // seguir construyéndola de a poco, sin reemplazar nada todavía. Venta no
-    // se toca -- su rediseño es anterior a esta sesión y no fue parte de
-    // este pedido.
-    var showOldCompraUi = isBuy && a.fiat !== 'VES';
+    // dic 2026, pedido explícito del usuario: pidió primero que Compra en
+    // CLP volviera a la Configuración vieja, pero al verlo en la web dijo
+    // "vamos a dejarlo con lo nuevo pero con la configuracion de clp" --
+    // es decir, mantener SIEMPRE el diseño nuevo (Venta y Compra, cualquier
+    // moneda) y en vez de eso arreglar los parámetros que salían
+    // hardcodeados para VES (ver el pad Banco más abajo) para que cada
+    // anuncio muestre sus propios datos reales. showOldCompraUi queda en
+    // false a propósito -- si hace falta volver a mostrar la Configuración
+    // vieja para algún caso puntual, reusar esta misma variable.
+    var showOldCompraUi = false;
     const cfgDisplay = showOldCompraUi ? ((window['_adCfgOpen'] && window['_adCfgOpen'][realId]) ? '' : 'none') : '';
     // Config grid template
     var strategy = a.botStrategy || 'top1';
@@ -5514,9 +5512,15 @@ function addP2PBotStyles(){
         '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
         '</div>' +
         deckRow +
-        guardAlert +
+        (fiat === 'VES' ? guardAlert : '') +
         ventaBox +
-        compraBox +
+        // "por clp no tiene que llevar esta parte" (dic 2026, pedido
+        // explícito del usuario): el cuadro "🔴 Compra" (calculadora de
+        // recompra con Límite/Capital/Margen deseado + guard) se armó para
+        // el flujo de arbitraje de VES -- en CLP no aplica, así que se
+        // omite sin tocar ninguno de los cálculos de arriba (margen/celdas
+        // normales de la pantalla siguen iguales para las dos monedas).
+        (fiat === 'VES' ? compraBox : '') +
       '</div></div>';
   };
 
@@ -8837,8 +8841,19 @@ function addP2PBotStyles(){
         body: JSON.stringify({ exchange, adId, adOnline: online, label: botActiveLabel || "ONZE" })
       });
       const d = await r.json().catch(() => null);
-      if(!r.ok || !d?.ok) console.warn("[P2P Bot] toggleAdOnline error:", d?.error || r.status);
-    }catch(e){ console.warn("[P2P Bot] toggleAdOnline error:", e); }
+      // dic 2026, bug real confirmado en vivo: cuando Binance rechaza el
+      // cambio (ej. límite de velocidad de cuenta, anuncio sin saldo para
+      // salir online) esto solo quedaba en console.warn -- el usuario veía
+      // el botón sin hacer nada, parecía "de adorno", sin ninguna pista de
+      // qué pasó de verdad. Ahora se lo decimos directo.
+      if(!r.ok || !d?.ok){
+        console.warn("[P2P Bot] toggleAdOnline error:", d?.error || r.status);
+        if(typeof showToast === 'function') showToast('No se pudo cambiar el anuncio: ' + (d?.error || ('error ' + r.status)));
+      }
+    }catch(e){
+      console.warn("[P2P Bot] toggleAdOnline error:", e);
+      if(typeof showToast === 'function') showToast('No se pudo cambiar el anuncio: ' + (e?.message || e));
+    }
     // Este switch aparece en dos pantallas distintas (la principal con la
     // configuración, y la lista dentro del modal de anuncios) -- refresca
     // las dos, la que no aplique simplemente no hace nada (container null).

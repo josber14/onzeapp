@@ -557,7 +557,14 @@ export async function GET(req: NextRequest) {
       marginGuardTriggeredPrice: a.marginGuardTriggeredPrice != null ? Number(a.marginGuardTriggeredPrice) : null,
       marginGuardTriggeredNick: a.marginGuardTriggeredNick || null,
       createdAt: a.createdAt.toISOString(),
-      fromBybit: false,
+      // dic 2026, bug real confirmado en vivo: este respaldo (ads guardados
+      // en nuestra base, sin datos en vivo del exchange) nunca marcaba
+      // fromBinance -- el panel usa ese campo para decidir si dibuja el
+      // botón "Anuncio ON/OFF", así que un anuncio real de Binance que cae
+      // acá (la consulta en vivo no lo trajo esta vez) se veía con "Bot: ON"
+      // pero sin ningún botón para prender/apagar el anuncio en sí.
+      fromBinance: a.exchange === 'binance',
+      fromBybit: a.exchange === 'bybit',
     }))];
 
     const seen = new Set<string>();
