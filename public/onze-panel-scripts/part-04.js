@@ -138,9 +138,15 @@ function addP2PBotStyles(){
        (no está atada a ningún valor real), para llenar el espacio vacío
        que dejaron las tarjetas Cuenta/País al separarse. Color vía
        --knob-accent/--knob-accent-solid, uno por tarjeta. */
-    .dj-deco-knob{position:relative;width:42px;height:42px;flex:0 0 auto;border-radius:50%;margin-top:auto;margin-bottom:6px;align-self:center;background:radial-gradient(circle at 35% 28%, #3c3f4a, #121318 72%);box-shadow:0 3px 6px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.08), inset 0 -3px 5px rgba(0,0,0,.55);}
-    .dj-deco-knob::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--knob-accent);box-shadow:0 0 9px var(--knob-accent);}
-    .dj-deco-knob::after{content:"";position:absolute;top:6px;left:50%;width:2px;height:12px;border-radius:1px;background:var(--knob-accent-solid);box-shadow:0 0 5px var(--knob-accent-solid);transform:translateX(-50%) rotate(-30deg);transform-origin:50% 15px;}
+    /* "esta tambien hazle lo mismo mejorala algo mas real" (dic 2026,
+       pedido explícito del usuario -- mismo pulido que se le dio al fader):
+       más tonos de degradé para simular curvatura real, un aro bisel
+       (sombra inset extra) simulando el borde físico del knob, y el
+       indicador con punta más brillante (como metal/plástico que agarra
+       luz), en vez del plano de antes. */
+    .dj-deco-knob{position:relative;width:44px;height:44px;flex:0 0 auto;border-radius:50%;margin-top:auto;margin-bottom:6px;align-self:center;background:radial-gradient(circle at 32% 26%, #6b6f7b 0%, #3a3d48 32%, #17181c 72%, #0b0c0e 100%);box-shadow:0 4px 8px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.1), inset 0 -6px 8px rgba(0,0,0,.6), inset 0 0 0 3px rgba(0,0,0,.45);}
+    .dj-deco-knob::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--knob-accent);box-shadow:0 0 10px var(--knob-accent), inset 0 0 6px rgba(0,0,0,.4);}
+    .dj-deco-knob::after{content:"";position:absolute;top:7px;left:50%;width:3px;height:13px;border-radius:1.5px 1.5px 50% 50%;background:linear-gradient(180deg, var(--knob-accent-solid), rgba(255,255,255,.85));box-shadow:0 0 6px var(--knob-accent-solid);transform:translateX(-50%) rotate(-30deg);transform-origin:50% 16px;}
     /* "en ese espacio de la derecha vas a poner el dieño q es la perilla
        que sube y baja" (dic 2026, pedido explícito del usuario, foto de
        referencia de un fader real de mixer) -- fader vertical puramente
