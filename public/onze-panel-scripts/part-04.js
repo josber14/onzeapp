@@ -428,7 +428,19 @@ function addP2PBotStyles(){
        ("casi no se ven... pero mas grande") ya que eran lo único que el
        usuario pidió mantener. Ver los <span class="onze-usdt-glyph"> en
        el markup de #botAdsSection (más abajo en este mismo archivo). */
-    .onze-ads-bg{ position:relative; isolation:isolate; overflow:hidden; }
+    /* "el fondo azul debe cambiar tiene que ser un diseño acorde a lo nuevo
+       q hicimos" (dic 2026, pedido explícito del usuario): el navy que se
+       veía acá era el de .bot-card (hereda el degradé azul del body, ver
+       onze-panel.html) -- se reemplaza por el mismo fondo casi negro de la
+       pantalla DJ (.dj-display, más abajo en este archivo) para que
+       "Anuncios" combine con las tarjetas nuevas en vez de chocar con
+       ellas. Las manchas de luz (:before/:after) se recolorean a cian
+       (acento del diseño DJ) en vez de azul+verde genérico. */
+    .onze-ads-bg{
+      position:relative; isolation:isolate; overflow:hidden;
+      background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%) !important;
+      border:1px solid #2b2b35 !important;
+    }
     .onze-ads-content{ position:relative; z-index:1; }
     .onze-ads-bg:before,
     .onze-ads-bg:after{
@@ -443,12 +455,12 @@ function addP2PBotStyles(){
     .onze-ads-bg:before{
       width:360px; height:360px;
       top:-100px; left:-80px;
-      background:rgba(56,189,248,.22);
+      background:rgba(45,212,255,.10);
     }
     .onze-ads-bg:after{
       width:300px; height:300px;
       bottom:-90px; right:-60px;
-      background:rgba(52,211,153,.18);
+      background:rgba(45,212,255,.07);
       animation-delay:5s;
       animation-direction:reverse;
     }
@@ -804,6 +816,24 @@ function addP2PBotStyles(){
     .dj-grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;position:relative;}
     @media (max-width:640px){ .dj-grid-5{grid-template-columns:repeat(2,1fr);} }
     @media (max-width:420px){ .dj-grid-5{grid-template-columns:1fr;} }
+    /* "el diseño nuevo vamos ancharlo a ponerlo del tamaño de la web no
+       quiero q se vea recortado" (dic 2026, pedido explícito del usuario):
+       #view-p2p-bot vive dentro de <main class="content"> (padding:24px) y
+       de su propio <section class="section-card"> (padding:18px) -- ambos
+       achicaban el ancho disponible para la tarjeta DJ bastante antes de
+       llegar a ella. El margen negativo cancela el padding de main.content
+       SOLO para esta vista (no afecta otras pantallas del admin, que no son
+       descendientes de #view-p2p-bot), y se reduce el padding de su propio
+       section-card para recuperar más ancho real para la tarjeta.
+       @media: en pantallas angostas (celular) el padding negativo se
+       desactiva -- ahí no sobra ancho que recuperar y solo generaría
+       scroll horizontal. */
+    #view-p2p-bot{ margin:0 -24px; }
+    #view-p2p-bot .section-card{ padding-left:10px; padding-right:10px; }
+    @media (max-width:860px){
+      #view-p2p-bot{ margin:0; }
+      #view-p2p-bot .section-card{ padding-left:18px; padding-right:18px; }
+    }
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-cell-label{font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-cell-value{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
@@ -1280,15 +1310,6 @@ function addP2PBotStyles(){
 
           <!-- Anuncios (second) -->
           <div id="botAdsSection" class="bot-card onze-ads-bg" style="grid-column:1/-1;">
-            <!-- Centrados en el medio de la sección (pedido explícito del
-                 usuario, sep 2026: "que todos los simbolos entren como en
-                 el medio") -- necesitan un span exterior aparte para el
-                 transform:translateX(-50%) de centrado, porque el float
-                 (@keyframes onzeGlyphFloat) también anima "transform" y
-                 lo hubiera pisado si fuera el mismo elemento. -->
-            <span class="onze-usdt-glyph" aria-hidden="true" style="top:6%; left:48%; transform:translateX(-50%); font-size:110px; color:rgba(0,212,255,.16); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:0s;">₮</span></span>
-            <span class="onze-usdt-glyph" aria-hidden="true" style="bottom:6%; left:57%; transform:translateX(-50%); font-size:70px; color:rgba(94,208,255,.15); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:2.6s;">$</span></span>
-            <span class="onze-usdt-glyph" aria-hidden="true" style="top:42%; left:42%; transform:translateX(-50%); font-size:60px; color:rgba(247,147,26,.17); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:4.4s;">₿</span></span>
             <div class="onze-ads-content">
               <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
                 <span style="font-size:14px;font-weight:800;color:#f1f5f9;letter-spacing:.2px;">Anuncios</span>
@@ -1303,17 +1324,14 @@ function addP2PBotStyles(){
                      botRenderExploreLiveMonitor/botRenderBuyExploreLiveMonitor
                      más abajo) -- mismas 3 funciones globales de siempre. -->
               </div>
-              <!-- Selector Venta/Compra -- pedido explícito del usuario (sep 2026):
-                   hoy el panel principal solo mostraba anuncios de Venta (el motor
-                   de precios y el chat todavía solo operan ese lado -- ver
-                   window.botAdsSideFilter más abajo). Esto agrega la vista de
-                   Compra sin tocar en nada el camino de Venta: si nadie toca este
-                   selector, el filtro por defecto sigue siendo "SELL", igual que
-                   siempre. -->
-              <div style="display:flex;gap:6px;margin-bottom:10px;">
-                <button class="btn small ghost bot-ads-side-btn active" type="button" data-side="SELL" onclick="window.botSetAdsSideFilter('SELL')" style="font-size:11px;padding:5px 12px;border-radius:6px;background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.4);color:#34d399;">Venta</button>
-                <button class="btn small ghost bot-ads-side-btn" type="button" data-side="BUY" onclick="window.botSetAdsSideFilter('BUY')" style="font-size:11px;padding:5px 12px;border-radius:6px;color:#fb7185;border-color:rgba(251,113,133,.25);">Compra</button>
-              </div>
+              <!-- Selector Venta/Compra (botSetAdsSideFilter/bot-ads-side-btn)
+                   y los símbolos flotantes (₮/$/₿, onze-usdt-glyph) que vivían
+                   acá se sacaron por completo (dic 2026, pedido explícito del
+                   usuario: "estos iconos que se mueven hay que quitarlos" +
+                   "ya estos botones no cumplen ninguna funcion porque ya todo
+                   se maneja por el diseño nuevo") -- cada tarjeta DJ dentro de
+                   #botAdsList ya muestra Venta y Compra juntas, así que el
+                   filtro de lado quedó sin uso real. -->
               <div id="botAdsList" class="bot-ads-row">
                 <div style="color:#64748b;font-size:12px;text-align:center;padding:16px 0;">Cargando anuncios...</div>
               </div>
@@ -1340,9 +1358,6 @@ function addP2PBotStyles(){
             </div>
           </div>
           <div id="botBybitAdSection" class="bot-card onze-ads-bg" style="grid-column:1/-1;display:none;">
-            <span class="onze-usdt-glyph" aria-hidden="true" style="top:6%; left:48%; transform:translateX(-50%); font-size:110px; color:rgba(0,212,255,.16); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:0s;">₮</span></span>
-            <span class="onze-usdt-glyph" aria-hidden="true" style="bottom:6%; left:57%; transform:translateX(-50%); font-size:70px; color:rgba(94,208,255,.15); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:2.6s;">$</span></span>
-            <span class="onze-usdt-glyph" aria-hidden="true" style="top:42%; left:42%; transform:translateX(-50%); font-size:60px; color:rgba(247,147,26,.17); animation:none;"><span class="onze-usdt-glyph-inner" style="animation-delay:4.4s;">₿</span></span>
             <div class="onze-ads-content">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
                 <span style="font-size:13px;font-weight:700;color:#e2e8f0;">Anuncio Bybit</span>
