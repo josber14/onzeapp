@@ -1295,9 +1295,13 @@ function addP2PBotStyles(){
                 <span class="bot-section-title" style="margin:0;font-size:12px;font-weight:500;color:#64748b;"><span id="botAdsExchangeLabel">Binance</span></span>
                 <span style="font-size:11px;font-weight:600;color:#fbbf24;" id="botCambiosCounter"></span>
                 <span style="flex:1;"></span>
-                <button class="btn small ghost" type="button" onclick="window.botToggleMarketStrength()" style="font-size:10px;padding:5px 10px;border-radius:6px;">📊 Fuerza del mercado</button>
-                <button class="btn small ghost" type="button" onclick="window.botSyncNow()" style="font-size:10px;padding:5px 10px;border-radius:6px;">↻ Sincronizar</button>
-                <button class="btn small" type="button" onclick="window.botPanelNewAd()" style="font-size:10px;padding:5px 12px;border-radius:6px;">+ Nuevo anuncio</button>
+                <!-- "estos 3 botones vamos a meterlos al diseño nuevo" (dic
+                     2026, pedido explícito del usuario): Fuerza del
+                     mercado/Sincronizar/Nuevo anuncio se mudaron de acá
+                     (header viejo, estilo claro) a cada tarjeta DJ, como
+                     iconos sin texto junto a "⋯" (ver dj-ctrl-end-group en
+                     botRenderExploreLiveMonitor/botRenderBuyExploreLiveMonitor
+                     más abajo) -- mismas 3 funciones globales de siempre. -->
               </div>
               <!-- Selector Venta/Compra -- pedido explícito del usuario (sep 2026):
                    hoy el panel principal solo mostraba anuncios de Venta (el motor
@@ -5148,7 +5152,16 @@ function addP2PBotStyles(){
       // envuelve a los DOS juntos, para que viajen pegados al final.
       var adMenuBtnBuy = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdMenu(\'' + realId + '\', event);">⋯</button>';
       var adCalcBtnBuy = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdCalc(\'' + realId + '\');">🧮</button>';
-      var controlsRowBuy = '<div class="dj-ctrl-row">' + botCtrlHtmlBuy + adCtrlHtmlBuy + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + adMenuBtnBuy + adCalcBtnBuy + '</div></div>';
+      // "estos 3 botones vamos a meterlos al diseño nuevo... pudieran ir al
+      // lado de los 3 puntos hacia la izquierda pero sin palabras" (dic
+      // 2026, pedido explícito del usuario): mismas 3 funciones globales de
+      // siempre (window.botToggleMarketStrength/botSyncNow/botPanelNewAd,
+      // antes en el header viejo de "Anuncios"), ahora solo ícono, al lado
+      // de "⋯"/"🧮".
+      var djGlobalToolsBtnsBuy = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleMarketStrength()" title="Fuerza del mercado">📊</button>' +
+        '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botSyncNow()" title="Sincronizar">↻</button>' +
+        '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botPanelNewAd()" title="Nuevo anuncio">+</button>';
+      var controlsRowBuy = '<div class="dj-ctrl-row">' + botCtrlHtmlBuy + adCtrlHtmlBuy + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + djGlobalToolsBtnsBuy + adMenuBtnBuy + adCalcBtnBuy + '</div></div>';
 
       var topMetaAmountBuy = adState.amount != null ? (fmtFlex(adState.amount) + ' ' + (adState.asset || 'USDT')) : '—';
       var topMetaMinValBuy = (adState.minAmount != null && adState.minAmount > 0) ? fmtInt(adState.minAmount) : '';
@@ -5616,7 +5629,15 @@ function addP2PBotStyles(){
     // absorbía ANTES de él y la calculadora quedaba todavía más lejos a la
     // derecha, con un hueco enorme en el medio -- ahora el auto-margin va
     // en el contenedor que los envuelve a los DOS juntos.
-    var controlsRow = '<div class="dj-ctrl-row">' + botCtrlHtml + adCtrlHtml + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + adMenuBtn + adCalcBtn + '</div></div>';
+    // "estos 3 botones vamos a meterlos al diseño nuevo... pudieran ir al
+    // lado de los 3 puntos hacia la izquierda pero sin palabras" (dic 2026,
+    // pedido explícito del usuario): mismas 3 funciones globales de siempre
+    // (window.botToggleMarketStrength/botSyncNow/botPanelNewAd, antes en el
+    // header viejo de "Anuncios"), ahora solo ícono, al lado de "⋯"/"🧮".
+    var djGlobalToolsBtns = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleMarketStrength()" title="Fuerza del mercado">📊</button>' +
+      '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botSyncNow()" title="Sincronizar">↻</button>' +
+      '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botPanelNewAd()" title="Nuevo anuncio">+</button>';
+    var controlsRow = '<div class="dj-ctrl-row">' + botCtrlHtml + adCtrlHtml + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + djGlobalToolsBtns + adMenuBtn + adCalcBtn + '</div></div>';
 
     // "Balance" / "Límite" (editable) / "Cantidad a vender" (editable) /
     // "⋯" (dic 2026, pedido explícito del usuario: "que yo ahi coloque el
