@@ -1760,6 +1760,14 @@ model P2PBotAd {
   lastTargetNick            String?
   lastTargetPrice           Decimal?  @db.Decimal(18, 8)
   lastSafeFloor             Decimal?  @db.Decimal(18, 8)
+  // Mismo concepto que los 3 campos de arriba, pero para el lado de Compra
+  // (dic 2026, pedido explícito del usuario: "necesito que salga tambien
+  // precio compra actual, competidor compra, hasta donde puede subir") --
+  // se escriben cada ciclo en processBuyAds, solo de lectura para el panel,
+  // no cambian en nada cómo se decide el precio de Compra.
+  lastBuyTargetNick         String?
+  lastBuyTargetPrice        Decimal?  @db.Decimal(18, 8)
+  lastBuyCeiling            Decimal?  @db.Decimal(18, 8)
   // "Apagado por margen estipulado" (dic 2026, pedido explícito del
   // usuario) -- configurado desde el monitor en vivo del panel, NO desde la
   // Configuración técnica del anuncio: si el precio del comerciante de

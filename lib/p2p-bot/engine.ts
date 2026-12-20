@@ -2545,6 +2545,22 @@ async function processBuyAds(
     const adFiat = String(managedAd.fiat || "CLP").toUpperCase();
     const rawBuyCompetitors = getBuyCompetitorCache(bs, adFiat).cached;
 
+    // "Aplicar" por fila del Top 5 de Compra (dic 2026, pedido explícito del
+    // usuario, mismo mecanismo ya usado en Venta) -- se lee UNA sola vez y se
+    // borra de inmediato (fire-and-forget): es un empujón de un solo ciclo,
+    // no una preferencia permanente. Si el nick elegido ya no aparece en el
+    // mercado este ciclo, simplemente no hace nada especial (cae en la
+    // selección automática de siempre).
+    const forcedBuyTargetNick = (managedAd as any).forcedTargetNick
+      ? String((managedAd as any).forcedTargetNick).trim().toLowerCase()
+      : null;
+    if (forcedBuyTargetNick) {
+      prisma.p2PBotAd.updateMany({
+        where: { id: managedAd.id },
+        data: { forcedTargetNick: null, forcedTargetPrice: null },
+      }).catch(() => {});
+    }
+
     const adTop1Diff = managedAd.botTop1Diff != null ? Number(managedAd.botTop1Diff) : exchangeTop1Diff;
     const adCommissionPct = managedAd.botCommissionPct != null ? Number(managedAd.botCommissionPct) : exchangeCommissionPct;
     const adMinCapital = managedAd.botMinCompetitorCapital != null ? Number(managedAd.botMinCompetitorCapital) : exchangeMinCapital;
@@ -2826,15 +2842,42 @@ async function processBuyAds(
       // es un LÍMITE, nunca un valor de reposo.
       let matchedCompetitor: any = null;
       targetPrice = ceiling;
-      for (const c of sortedCompetitors) {
-        const candidate = Number(c.price) + adTop1Diff;
-        if (candidate <= ceiling) { matchedCompetitor = c; targetPrice = candidate; break; }
-      }
-      if (!matchedCompetitor) {
-        if (sortedCompetitors.length > 0) {
-          await log("debug", "binance", `Ad Compra ${adId}: ningún competidor de la lista deja margen por debajo del techo (${ceiling.toFixed(4)}) tras sumarle la diferencia — cayendo al techo`);
+      // "Aplicar" por fila del Top 5 de Compra (dic 2026, pedido explícito
+      // del usuario) -- mismo mecanismo que forcedMatch en Venta: si el
+      // operador eligió un competidor puntual desde el panel, se sigue A ESE
+      // (sin pasarse del techo), saltando la selección automática de abajo.
+      const forcedBuyMatch = forcedBuyTargetNick
+        ? sortedCompetitors.find((c: any) => String(c.nickName || "").trim().toLowerCase() === forcedBuyTargetNick)
+        : null;
+      if (forcedBuyMatch) {
+        matchedCompetitor = forcedBuyMatch;
+        targetPrice = Math.min(Number(forcedBuyMatch.price) + adTop1Diff, ceiling);
+        await log("info", "binance", `Ad Compra ${adId}: competidor forzado manualmente desde el panel -> ${forcedBuyMatch.nickName || forcedBuyMatch.id}@${forcedBuyMatch.price}`);
+      } else {
+        for (const c of sortedCompetitors) {
+          const candidate = Number(c.price) + adTop1Diff;
+          if (candidate <= ceiling) { matchedCompetitor = c; targetPrice = candidate; break; }
+        }
+        if (!matchedCompetitor) {
+          if (sortedCompetitors.length > 0) {
+            await log("debug", "binance", `Ad Compra ${adId}: ningún competidor de la lista deja margen por debajo del techo (${ceiling.toFixed(4)}) tras sumarle la diferencia — cayendo al techo`);
+          }
         }
       }
+
+      // Guarda qué competidor se está siguiendo AHORA MISMO y el techo real
+      // usado este ciclo -- dic 2026, pedido explícito del usuario, mismo
+      // patrón ya usado en Venta (lastTargetNick/lastTargetPrice/lastSafeFloor)
+      // para que el panel pueda mostrar "Competidor compra"/"Hasta dónde
+      // puede subir" en vivo. No cambia en nada cómo se decide el precio.
+      prisma.p2PBotAd.updateMany({
+        where: { id: managedAd.id },
+        data: {
+          lastBuyTargetNick: matchedCompetitor ? String(matchedCompetitor.nickName || matchedCompetitor.id || "").slice(0, 100) : null,
+          lastBuyTargetPrice: matchedCompetitor ? Number(matchedCompetitor.price) : null,
+          lastBuyCeiling: ceiling,
+        },
+      }).catch(() => {});
     }
 
     // ── Distancia mínima con nuestros otros anuncios de Compra ──
