@@ -688,6 +688,23 @@ function addP2PBotStyles(){
     .bot-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
     .bot-cols-full{grid-column:1/-1;}
     .bot-card{background:rgba(15,23,42,.3);border:1px solid rgba(148,163,184,.06);border-radius:12px;padding:14px;}
+    /* "vamos a diseñar estas 2 como pantallas de display pero full pro en
+       hd 4k que la pantalla tenga un diseño asi como de... ponte unos 40
+       grados y tambien pueda acostarse como la opcion de levantar la
+       pantalla y acostarla" (dic 2026, pedido explícito del usuario) --
+       Actividad/Ordenes (.bot-monitor-screen, dentro de .bot-monitor-wrap)
+       se inclinan en 3D real como un monitor reclinado (perspective +
+       rotateX), con un botón propio (.bot-monitor-toggle) para levantarla
+       (0°, de frente) o volver a acostarla (40°). Solo afecta a estas 2
+       tarjetas puntuales -- .bot-card sigue igual para el resto del panel. */
+    .bot-monitor-wrap{position:relative;perspective:1500px;padding-bottom:18px;}
+    .bot-monitor-screen{transform-origin:bottom center;transform:rotateX(40deg);transition:transform .55s cubic-bezier(.4,0,.2,1), box-shadow .55s ease;box-shadow:0 36px 36px -22px rgba(0,0,0,.65), inset 0 0 0 3px #1a1c22, inset 0 0 0 5px rgba(0,0,0,.35);position:relative;will-change:transform;}
+    .bot-monitor-screen.flat{transform:rotateX(0deg);box-shadow:0 10px 24px -14px rgba(0,0,0,.5), inset 0 0 0 3px #1a1c22, inset 0 0 0 5px rgba(0,0,0,.35);}
+    .bot-monitor-screen::before{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;background:linear-gradient(135deg, rgba(255,255,255,.05) 0%, transparent 32%, transparent 68%, rgba(255,255,255,.025) 100%);}
+    .bot-monitor-toggle{position:absolute;top:10px;right:10px;z-index:5;width:26px;height:26px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.65);color:#94a3b8;cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+    .bot-monitor-toggle:hover{color:#e2e8f0;border-color:rgba(148,163,184,.4);}
+    .bot-monitor-screen.flat ~ .bot-monitor-toggle, .bot-monitor-wrap:has(.bot-monitor-screen.flat) .bot-monitor-toggle{transform:rotate(180deg);}
+    @media (max-width:860px){ .bot-monitor-screen{transform:rotateX(0deg) !important;} .bot-monitor-toggle{display:none;} }
     .bot-cycle-tile{background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:9px 12px;min-width:0;}
     .bot-cycle-tile-label{font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;}
     /* Bug visual confirmado (oct 2026): numeros de orden largos (20 digitos)
@@ -1753,19 +1770,34 @@ function addP2PBotStyles(){
           <!-- no more separate per-ad config container -- config is inline in each ad pill -->
         </div>
 
-        <!-- Two-column: Log + Orders -->
+        <!-- "vamos a diseñar estas 2 como pantallas de display pero full
+             pro en hd 4k que la pantalla tenga un diseño asi como de...
+             ponte unos 40 grados y tambien pueda acostarse como la opcion
+             de levantar la pantalla y acostarla" (dic 2026, pedido
+             explícito del usuario): Actividad y Ordenes pasan a ser
+             "monitores" con perspectiva 3D real (inclinados ~40°, como un
+             monitor reclinado) + un botón propio por pantalla para
+             levantarla (de frente, 0°) o volver a acostarla (40°). Ver
+             CSS .bot-monitor-wrap/.bot-monitor-screen y
+             window.botToggleMonitorTilt más abajo en este archivo. -->
         <div class="bot-cols">
-          <div class="bot-card">
-            <div class="bot-section-title">Actividad <span class="badge">en vivo</span></div>
-            <div id="botLogContainer" class="bot-log-container">
-              <div style="color:#64748b;font-size:11px;text-align:center;padding:16px 0;">Cargando actividad...</div>
+          <div class="bot-monitor-wrap">
+            <div class="bot-card bot-monitor-screen" id="botActivityScreen">
+              <div class="bot-section-title">Actividad <span class="badge">en vivo</span></div>
+              <div id="botLogContainer" class="bot-log-container">
+                <div style="color:#64748b;font-size:11px;text-align:center;padding:16px 0;">Cargando actividad...</div>
+              </div>
             </div>
+            <button type="button" class="bot-monitor-toggle" onclick="window.botToggleMonitorTilt('botActivityScreen')" title="Levantar / acostar pantalla">⤒</button>
           </div>
-          <div class="bot-card">
-            <div class="bot-section-title">Ordenes <span class="badge">recientes</span></div>
-            <div id="botOrdersContainer" class="bot-orders-container">
-              <div style="color:#64748b;font-size:11px;text-align:center;padding:16px 0;">Sin ordenes registradas</div>
+          <div class="bot-monitor-wrap">
+            <div class="bot-card bot-monitor-screen" id="botOrdersScreen">
+              <div class="bot-section-title">Ordenes <span class="badge">recientes</span></div>
+              <div id="botOrdersContainer" class="bot-orders-container">
+                <div style="color:#64748b;font-size:11px;text-align:center;padding:16px 0;">Sin ordenes registradas</div>
+              </div>
             </div>
+            <button type="button" class="bot-monitor-toggle" onclick="window.botToggleMonitorTilt('botOrdersScreen')" title="Levantar / acostar pantalla">⤒</button>
           </div>
         </div>
 
@@ -2073,6 +2105,26 @@ function addP2PBotStyles(){
       else document.querySelector("main")?.appendChild(section);
     }
     initDecoFaders();
+    initMonitorScreens();
+  }
+
+  // "tambien pueda acostarse como la opcion de levantar la pantalla y
+  // acostarla" (dic 2026, pedido explícito del usuario) -- cada pantalla
+  // (Actividad/Ordenes) recuerda si está "levantada" (flat, 0°) o
+  // "acostada" (40°, por defecto) en localStorage, igual que los faders.
+  window.botToggleMonitorTilt = function(id){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.classList.toggle("flat");
+    try{ localStorage.setItem("djMonitorFlat_" + id, el.classList.contains("flat") ? "1" : "0"); }catch(e){}
+  };
+  function initMonitorScreens(){
+    document.querySelectorAll(".bot-monitor-screen").forEach(el => {
+      if(!el.id) return;
+      try{
+        if(localStorage.getItem("djMonitorFlat_" + el.id) === "1") el.classList.add("flat");
+      }catch(e){}
+    });
   }
 
   // "de este pon 3 ahi en la misma tarjeta y q ese puedan mover q tenga
