@@ -3739,7 +3739,13 @@ function addP2PBotStyles(){
       // "Banco" (dic 2026, pedido explícito del usuario): un selector único
       // para los dos lados -- filtra el Top 5 por ese método de pago
       // puntual en vez de "mismos métodos del anuncio".
-      if(applied.bankFilter && applied.bankFilter !== 'Todos') url += "&payType=" + encodeURIComponent(applied.bankFilter);
+      // "cuando coloco todos debe salir la lista principal de binance"
+      // (dic 2026, bug real reportado por el usuario): mandar SIN payType
+      // no alcanzaba -- el servidor caía al filtro de siempre (métodos del
+      // propio anuncio) si no venía nada. "__ALL__" le dice explícitamente
+      // que no filtre por NINGÚN método de pago.
+      if(applied.bankFilter === 'Todos') url += "&payType=" + encodeURIComponent('__ALL__');
+      else if(applied.bankFilter) url += "&payType=" + encodeURIComponent(applied.bankFilter);
       var res = await fetch(url, { credentials: "include" });
       var data = await res.json();
       if(!data.ok) return;

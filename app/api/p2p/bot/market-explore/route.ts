@@ -118,7 +118,18 @@ export async function GET(req: NextRequest) {
       );
       const combined = pageResults.flatMap((p: any) => p?.data ?? []);
       let list = combined.map(normalizeBinanceAd);
-      if (payTypeFilter) {
+      // "cuando coloco todos debe salir la lista principal de binance"
+      // (dic 2026, bug real reportado por el usuario): el pad "Banco" en
+      // "Todos" mandaba simplemente SIN payType, pero acá abajo, sin
+      // payType, el código caía al filtro de siempre (métodos del PROPIO
+      // anuncio, ourPayMethods) -- para un anuncio de un banco puntual
+      // (ej. Banco Estado) "Todos" terminaba mostrando el mismo Top 5 de
+      // Banco Estado de nuevo, nunca la lista general. "__ALL__" es la
+      // señal explícita de "sin ningún filtro de método de pago" -- salta
+      // los dos filtros de abajo.
+      if (payTypeFilter === "__ALL__") {
+        // sin filtro: lista general del mercado, tal cual la deja Binance.
+      } else if (payTypeFilter) {
         // "Banco" elegido a mano en el monitor en vivo -- reemplaza el
         // filtro de siempre (métodos del anuncio) por ESE método puntual,
         // comparación sin mayúsculas/minúsculas (los identificadores de
