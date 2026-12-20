@@ -368,10 +368,25 @@ export async function GET(req: NextRequest) {
           // tiene `lastQuantity` != `quantity` (vendió una parte real en
           // algún momento) -- los fantasmas nunca vendieron ni un centavo,
           // así que esos dos campos siempre son IGUALES en ellos.
+          // dic 2026, pedido explícito del usuario: un anuncio real (con
+          // ventas de verdad, no fantasma) puede quedar retirado para
+          // siempre -- reemplazado por uno más nuevo, ya sin saldo propio --
+          // y el usuario puede querer que deje de aparecer en el panel aunque
+          // Bybit lo siga devolviendo (su `lastQuantity != quantity` real lo
+          // salvaría del filtro de fantasmas de arriba). `isActive:false` en
+          // nuestra base es la señal explícita de "el usuario ya lo ocultó a
+          // propósito" -- distinto de los fantasmas (que nunca llegan a tener
+          // fila nuestra, o la tienen con isActive:true por defecto) y
+          // distinto de apagar el switch "Bot" (botEnabled, no toca isActive).
+          const hiddenBybitAdIds = new Set(
+            ads.filter(la => la.exchange === "bybit" && la.isActive === false && la.adId).map(la => la.adId)
+          );
           const items = rawItems.filter((a: any) =>
-            Number(a.status) === 10 ||
-            managedBybitAdIds.has(String(a.id)) ||
-            Number(a.lastQuantity ?? a.quantity) !== Number(a.quantity)
+            !hiddenBybitAdIds.has(String(a.id)) && (
+              Number(a.status) === 10 ||
+              managedBybitAdIds.has(String(a.id)) ||
+              Number(a.lastQuantity ?? a.quantity) !== Number(a.quantity)
+            )
           );
 
           bybitAds = items.map((a: any) => {
