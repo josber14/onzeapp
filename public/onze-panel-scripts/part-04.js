@@ -264,11 +264,22 @@ function addP2PBotStyles(){
     .bot-explore-apply-preview{margin-top:8px;padding:10px;border-radius:8px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;color:#cbd5e1;line-height:1.6;}
     .bot-explore-apply-row .btn:disabled{opacity:.35;cursor:not-allowed;}
 
-    /* Credentials */
+    /* Credentials -- "eso tambien vamos a cambiarlo" (dic 2026, pedido
+       explícito del usuario sobre la tarjeta "Credenciales"): mismo fondo
+       oscuro tipo pantalla que el resto (#botCredentialsSection, único uso
+       de esta id, scope seguro), inputs a negro neutro en vez de azul, y
+       el botón "Guardar" (class="btn" genérico, compartido por TODO el
+       panel) se override SOLO dentro de esta tarjeta via el selector por
+       id -- no se toca .btn global. */
+    #botCredentialsSection{position:relative;overflow:hidden;background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;}
+    #botCredentialsSection::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0px, rgba(255,255,255,.012) 1px, transparent 1px, transparent 3px);}
+    #botCredentialsSection > *{position:relative;z-index:1;}
+    #botCredentialsSection .btn{background:linear-gradient(180deg, rgba(8,145,178,.5), rgba(6,95,119,.55));border-color:rgba(45,212,255,.3);box-shadow:0 10px 22px rgba(0,0,0,.4), 0 0 0 1px rgba(45,212,255,.08) inset;}
+    #botCredentialsSection .btn:hover{border-color:rgba(45,212,255,.55);}
     .bot-cred-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;}
     .bot-cred-fields label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;}
-    .bot-cred-fields input{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;transition:border-color .15s;}
-    .bot-cred-fields input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.1);}
+    .bot-cred-fields input{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(2,4,8,.6);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;transition:border-color .15s;}
+    .bot-cred-fields input:focus{border-color:#2dd4ff;box-shadow:0 0 0 3px rgba(45,212,255,.12);}
 
     /* Log Container */
     .bot-log-container{max-height:260px;overflow-y:auto;border:1px solid rgba(148,163,184,.08);border-radius:10px;background:rgba(15,23,42,.25);backdrop-filter:blur(4px);}
