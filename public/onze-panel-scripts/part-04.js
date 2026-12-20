@@ -1001,7 +1001,12 @@ function addP2PBotStyles(){
        de una fila flex al lado del label. */
     .dj-box-label-row{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
     .dj-box-label-row .dj-box-label{margin-bottom:0;flex:0 0 auto;}
-    .dj-box-label-row .dj-stepper-card{flex:1;min-width:0;}
+    /* "ponlo en un cuadro pequeño... que sea asi como del tamaño de la
+       tarjeta de margen" (dic 2026, pedido explícito del usuario, 3er
+       ajuste): sin flex:1 no estira para llenar toda la fila -- queda
+       chico, del ancho de su propio contenido, igual que la celda
+       "MARGEN" de más abajo. */
+    .dj-box-label-row .dj-stepper-card{flex:0 0 auto;padding:2px 10px;}
     /* dic 2026, pedido explícito del usuario: "Límite"/"Capital
        competidor"/"Margen deseado" deben quedar UNO AL LADO DEL OTRO, no
        apilados -- inline-block hace que se acomoden en fila (y recién
