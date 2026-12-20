@@ -222,11 +222,14 @@ export async function GET(req: NextRequest) {
       const okxClient = client as OkxP2PClient;
       let raw: any[] = [];
       try {
-        const [p1, p2] = await Promise.all([
-          okxClient.getMarketplaceList("sell", "USDT", fiat, 1),
-          okxClient.getMarketplaceList("sell", "USDT", fiat, 2),
-        ]);
-        raw = [...(p1?.data?.[0]?.sellAds || []), ...(p2?.data?.[0]?.sellAds || [])];
+        // dic 2026, bug real reportado por el usuario (Top 5 con
+        // competidores repetidos): getMarketplaceList ya pide limit:100 (ver
+        // okx-adapter.ts) -- el mercado real de OKX nunca llega a eso, así
+        // que pedir una "página 2" devuelve EXACTAMENTE la misma página 1 de
+        // nuevo (confirmado en vivo), no más competidores. Una sola llamada
+        // alcanza.
+        const p1 = await okxClient.getMarketplaceList("sell", "USDT", fiat, 1);
+        raw = p1?.data?.[0]?.sellAds || [];
       } catch (e: any) {
         throw new Error(`OKX getMarketplaceList: ${e.message}`);
       }

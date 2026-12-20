@@ -4269,11 +4269,15 @@ async function runOkxCycle(
       if (competitorCache.has(key)) return competitorCache.get(key)!;
       let all: any[] = [];
       try {
-        const [p1, p2] = await Promise.all([
-          client.getMarketplaceList("sell", "USDT", fiat, 1),
-          client.getMarketplaceList("sell", "USDT", fiat, 2),
-        ]);
-        all = [...(p1?.data?.[0]?.sellAds || []), ...(p2?.data?.[0]?.sellAds || [])];
+        // dic 2026, bug real reportado por el usuario (Top 5 del monitor en
+        // vivo salía con competidores repetidos): getMarketplaceList ya pide
+        // limit:100 (ver okx-adapter.ts) -- el mercado real de OKX nunca
+        // llega a eso, así que pedir una "página 2" devuelve EXACTAMENTE la
+        // misma página 1 de nuevo (confirmado en vivo), no más competidores
+        // -- solo duplicaba la lista sin aportar nada. Una sola llamada
+        // alcanza.
+        const p1 = await client.getMarketplaceList("sell", "USDT", fiat, 1);
+        all = p1?.data?.[0]?.sellAds || [];
       } catch (e: any) {
         await log( "error", "okx", `Error marketplace-list: ${e.message}`);
       }
