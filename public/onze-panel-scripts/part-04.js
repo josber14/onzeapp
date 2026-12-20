@@ -993,6 +993,15 @@ function addP2PBotStyles(){
     .dj-limits-input::placeholder{color:#475569;}
     .dj-box{margin-top:10px;}
     .dj-box-label{font-family:'Oswald',sans-serif;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
+    /* "quiero q vaya aqui el margen de seguridad... como en la linea donde
+       dice venta exactamente" (dic 2026, pedido explícito del usuario) --
+       Margen seguridad comparte la línea del título "🟢 Venta" en vez de
+       tener su propia fila o ir en la grilla de pads. Reusa el mismo
+       .dj-stepper-card de siempre (nada nuevo), solo que acá vive dentro
+       de una fila flex al lado del label. */
+    .dj-box-label-row{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+    .dj-box-label-row .dj-box-label{margin-bottom:0;flex:0 0 auto;}
+    .dj-box-label-row .dj-stepper-card{flex:1;min-width:0;}
     /* dic 2026, pedido explícito del usuario: "Límite"/"Capital
        competidor"/"Margen deseado" deben quedar UNO AL LADO DEL OTRO, no
        apilados -- inline-block hace que se acomoden en fila (y recién
@@ -5370,9 +5379,18 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">' + (isCompetitorModeView ? 'no aplica en modo Competidor' : 'sin datos aún') + '</div>') +
       '</div>';
 
+    // "quiero q vaya aqui el margen de seguridad... como en la linea donde
+    // dice venta exactamente" (dic 2026, pedido explícito del usuario, 2do
+    // ajuste de ubicación): ni en la grilla de pads (se superponía con
+    // Filtrar pago) ni como fila propia arriba de Límite -- en la misma
+    // línea que la etiqueta "🟢 Venta", aprovechando el espacio vacío a la
+    // derecha. Mismo campo real de siempre (botSafeMarginPct).
     var ventaBox =
       '<div class="dj-box dj-box-venta">' +
-        '<div class="dj-box-label">🟢 Venta</div>' +
+        '<div class="dj-box-label-row">' +
+          '<div class="dj-box-label">🟢 Venta</div>' +
+          botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
+        '</div>' +
         '<div class="dj-pads-grid">' +
           botDjStrategyBlock(realId, currentStrategy, isBuyAd) +
           botDjTop1DiffBlock(realId, currentTop1Diff, fiat) +
@@ -5550,17 +5568,7 @@ function addP2PBotStyles(){
     // data-ad-fiat/data-ad-tradetype y hace scroll hasta su tarjeta vieja
     // (botRenderAdPill, sin tocar su lógica) -- cero fusión de pantallas,
     // cero ids duplicados.
-    // "asi de lindo quedo. si quieres esa opcion por entre la pantalla de
-    // venta actual justo arriba de limite" (dic 2026, pedido explícito del
-    // usuario): el +/- editable de Margen seguridad se sacó de la grilla de
-    // pads de abajo (ahí se superponía con "Filtrar pago", mal tamaño para
-    // ese tipo de cuadro) y pasa a su propia fila, dentro de la pantalla en
-    // vivo, justo arriba de Límite mín/máx. Mismo campo real de siempre
-    // (botSafeMarginPct), solo cambia dónde vive en la pantalla.
-    var marginSeguridadRow = '<div class="dj-stepper-row" style="margin-top:8px;">' +
-      botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
-    '</div>';
-    var deckScreenContent = '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' + marginSeguridadRow + topMetaRow;
+    var deckScreenContent = '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' + topMetaRow;
     var deckRow = '<div class="dj-deck-row">' +
       '<button type="button" class="dj-disc-big dj-disc-venta-big active" onclick="event.stopPropagation();window.botJumpToVentaAd(\'' + realId + '\')"><span class="dj-disc-big-label">VENTA</span><span class="dj-disc-big-sub">SELL</span></button>' +
       '<div class="dj-deck-screen">' + deckScreenContent + '</div>' +
