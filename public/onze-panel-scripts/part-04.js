@@ -801,6 +801,9 @@ function addP2PBotStyles(){
     .dj-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative;}
     .dj-grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;position:relative;}
     @media (max-width:420px){ .dj-grid-4{grid-template-columns:1fr;} }
+    .dj-grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;position:relative;}
+    @media (max-width:640px){ .dj-grid-5{grid-template-columns:repeat(2,1fr);} }
+    @media (max-width:420px){ .dj-grid-5{grid-template-columns:1fr;} }
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-cell-label{font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-cell-value{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;}
@@ -906,11 +909,6 @@ function addP2PBotStyles(){
        real más grande y más legible abajo. */
     .dj-pad-label{display:block;font-size:9px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:rgba(255,255,255,.72);text-shadow:0 1px 2px rgba(0,0,0,.9);}
     .dj-pad-value{display:block;font-size:13px;font-weight:700;line-height:1.2;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.6);}
-    /* "horrible" (dic 2026, reporte del usuario): el hint de Capacity dentro
-       del pad "Precio fuente" salía sin estilo propio (heredaba el tamaño
-       grande de botón por default) -- chico y discreto, como cualquier otro
-       sub-texto de pad. */
-    .dj-pad-subvalue{font-size:9px;font-weight:600;line-height:1.3;color:#93c5fd;text-shadow:0 1px 2px rgba(0,0,0,.9);padding:0 10px 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-limits-btn::before{
       content:"";position:absolute;top:0;left:0;right:0;height:30%;
       background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0));
@@ -4735,20 +4733,8 @@ function addP2PBotStyles(){
     var manualInput = (src === 'manual')
       ? ('<input type="text" inputmode="decimal" class="dj-limits-input" placeholder="Precio de referencia (' + escHtml(fiat) + ')" value="' + (manualRefPrice != null ? Number(manualRefPrice).toFixed(2) : '') + '" style="margin-top:6px;" onblur="window.botSetLiveMonitorManualRefPrice(\'' + realId + '\', this.value)" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorManualRefPrice(\'' + realId + '\', this.value);this.blur();}">')
       : '';
-    // "necesito saber cual es el precio del capacity tiene que mostrarme ese
-    // valor del capacity q este activo como salia en la configuracion
-    // vieja" (dic 2026, pedido explícito del usuario): el valor real del
-    // Capacity activo (mismo getActiveCapacityBuyPrice de siempre, el que ya
-    // usa el hint viejo CapacityPriceHint) ahora se muestra directo en el
-    // pad, visible aunque esté cerrado -- no hace falta reabrir ni buscar
-    // en otro lado.
-    var capacityPrice = (src !== 'manual') ? getActiveCapacityBuyPrice(fiat) : null;
-    var capacityHint = capacityPrice
-      ? ('<div class="dj-pad-subvalue">Capacity: ' + Number(capacityPrice).toFixed(priceDecimalsFor(fiat)) + ' ' + escHtml(fiat) + '</div>')
-      : '';
     return '<div class="dj-box-limits dj-pad-pricesource">' +
       '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorPriceSource(\'' + realId + '\')"><span class="dj-pad-label">Precio fuente</span><span class="dj-pad-value">' + (currentLabel ? currentLabel.label : '—') + ' ▾</span></button>' +
-      capacityHint +
       '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
         '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
         manualInput +
@@ -5370,12 +5356,6 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
       '</div>';
 
-    var safeFloorCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde bajar</div>' +
-      (safeFloor != null
-        ? ('<div class="dj-cell-value">' + safeFloor.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + ' · piso real</div>')
-        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
-      '</div>';
-
     // "en la pantalla de arriba donde sale venta actual limite etc ahi mete
     // esa tarjeta nueva q me de el costo real" (dic 2026, pedido explícito
     // del usuario, 2do ajuste de ubicación -- la 1ra vez la puse abajo con
@@ -5392,6 +5372,45 @@ function addP2PBotStyles(){
       (realCostPlusComm != null
         ? ('<div class="dj-cell-value">' + realCostPlusComm.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + '</div>')
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin Capacity activo</div>') +
+      '</div>';
+
+    // "este valor que vaya en una tarjeta aqui" (dic 2026, pedido explícito
+    // del usuario): el precio crudo del Capacity activo -- antes vivía como
+    // un sub-texto chico abajo del pad "Precio fuente" (se cortaba con "…"
+    // por falta de espacio) -- ahora tiene su propia tarjeta en la fila de
+    // arriba, igual que Venta actual/Costo real/Hasta dónde bajar.
+    var capacityCellVenta = '<div class="dj-cell dj-cell-capacity"><div class="dj-cell-label">Capacity</div>' +
+      (realCostCapacityPrice != null
+        ? ('<div class="dj-cell-value">' + realCostCapacityPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin Capacity activo</div>') +
+      '</div>';
+
+    // "el valor de hasta donde se puede bajar es la suma de margen de
+    // seguridad + el valor de costo real y si yo le doy a mas en margen de
+    // seguridad ese valor de hasta donde puede bajar debe estar conectado
+    // con margen de seguridad como estaba la configuracion vieja y ese
+    // valor no puede titilar tiene q estar fijo y solo se mueve cuando yo
+    // hago algo en margen de seguridad" (dic 2026, pedido explícito del
+    // usuario): antes esta tarjeta mostraba liveAd.lastSafeFloor, el piso
+    // que calculó el SERVIDOR en su último ciclo -- cambiaba solo con cada
+    // refresco automático (~10-30s) aunque el usuario no hubiera tocado
+    // nada, lo cual se sentía como "titilar". Ahora, igual que la
+    // Configuración vieja (botAdUpdateSafeMarginHint), se calcula ACÁ
+    // mismo con los valores en pantalla (Capacity + Comisión + Margen
+    // seguridad) -- solo cambia cuando el usuario edita alguno de esos tres
+    // campos (los setters ya hacen botRenderExploreLiveMonitor al
+    // instante), nunca por un refresco de fondo. Modo Competidor (VES)
+    // sigue intacto: ahí "Diferencia de puntos" no es un %, es otra
+    // fórmula de servidor (lastSafeFloor realmente es su piso de ladder).
+    var safeFloorDisplay = safeFloor;
+    if(!isCompetitorModeView && realCostCapacityPrice != null){
+      var marginPctForFloor = currentDiffPuntos != null ? Number(currentDiffPuntos) : 0;
+      safeFloorDisplay = realCostCapacityPrice * (1 + (realCostCommPct + marginPctForFloor) / 100);
+    }
+    var safeFloorCell = '<div class="dj-cell dj-cell-safefloor"><div class="dj-cell-label">Hasta dónde bajar</div>' +
+      (safeFloorDisplay != null
+        ? ('<div class="dj-cell-value">' + safeFloorDisplay.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + ' · piso real</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
       '</div>';
 
     // dic 2026: ya no hay "piso elegido" (no hay más Aplicar) -- en su lugar,
@@ -5448,8 +5467,9 @@ function addP2PBotStyles(){
           // opcion de comision que no sale en la configuracion" -- mismo
           // pad (botCommissionPct de verdad) que ya existe y se usa en
           // Compra (ver padsGridBuy, más arriba), mismo patrón de siempre:
-          // nunca se había agregado acá en Venta.
-          botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 3, 'botSetLiveMonitorCommission') +
+          // nunca se había agregado acá en Venta. "comosion q salga asi
+          // 0,14" (pedido explícito): 2 decimales acá, no 3 como en Compra.
+          botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 2, 'botSetLiveMonitorCommission') +
           botDjCycleIntervalBlock(realId, currentCycleInterval) +
           botDjMinAdDiffBlock(realId, currentMinAdDiff) +
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
@@ -5608,7 +5628,7 @@ function addP2PBotStyles(){
     // data-ad-fiat/data-ad-tradetype y hace scroll hasta su tarjeta vieja
     // (botRenderAdPill, sin tocar su lógica) -- cero fusión de pantallas,
     // cero ids duplicados.
-    var deckScreenContent = '<div class="dj-grid-4">' + ventaCell + competitorCell + safeFloorCell + realCostCellVenta + '</div>' + topMetaRow;
+    var deckScreenContent = '<div class="dj-grid-5">' + ventaCell + competitorCell + safeFloorCell + realCostCellVenta + capacityCellVenta + '</div>' + topMetaRow;
     var deckRow = '<div class="dj-deck-row">' +
       '<button type="button" class="dj-disc-big dj-disc-venta-big active" onclick="event.stopPropagation();window.botJumpToVentaAd(\'' + realId + '\')"><span class="dj-disc-big-label">VENTA</span><span class="dj-disc-big-sub">SELL</span></button>' +
       '<div class="dj-deck-screen">' + deckScreenContent + '</div>' +
