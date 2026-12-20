@@ -4970,6 +4970,16 @@ function addP2PBotStyles(){
     if(fiat === 'VES'){
       if(!bankOptions.some(function(b){ return /mercantil/i.test(b); })) bankOptions.push('Mercantil');
       if(!bankOptions.some(function(b){ return /banco de venezuela/i.test(b); })) bankOptions.push('Banco de Venezuela');
+    }else if(fiat === 'CLP'){
+      // dic 2026, pedido explícito del usuario: "tiene que salir los banco
+      // de chile... te recomiendo poner solamente banco estado, bci, banco
+      // de chile y santander" -- el pad "Banco" es exploratorio (solo
+      // cambia qué Top 5 se mira en pantalla), así que conviene una lista
+      // fija de los 4 bancos reales del negocio en CLP, no solo los que
+      // trae configurados ESTE anuncio puntual (ej. el de Banco Estado solo
+      // trae "BancoEstado" en paymentMethods -- con eso nunca se podría ver
+      // el Top 5 de los otros 3 bancos desde ahí).
+      bankOptions = ['BancoEstado', 'BCIChile', 'BancodeChile', 'BancoSantanderChile'];
     }
     var selectedBank = applied.bankFilter;
     // Si el filtro guardado (localStorage, por anuncio) no es ninguno de los
