@@ -134,9 +134,22 @@ function addP2PBotStyles(){
        usuario) -- misma idea que .dj-screen (pantalla LCD oscura con brillo
        cian tenue), para que "Estado" se vea como un display real en vez de
        una tarjeta plana con una pastilla adentro. */
-    .dj-lcd-screen{position:relative;flex:1;min-height:0;display:flex;align-items:center;background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;border:1px solid #1a1d26;border-radius:8px;padding:10px 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);overflow:hidden;}
+    .dj-lcd-screen{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;border:1px solid #1a1d26;border-radius:8px;padding:10px 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);overflow:hidden;}
     .dj-lcd-screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg, rgba(255,255,255,.015) 0px, rgba(255,255,255,.015) 1px, transparent 1px, transparent 3px);}
-    .dj-lcd-screen .bot-status-indicator{background:none;border:none;padding:0;font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;letter-spacing:.3px;}
+    /* "cambiale el diseño de escrito pues tipo bot activos y salen los 3
+       uno abajo del otro. ponle bastante diseño" (dic 2026, pedido
+       explícito del usuario) -- título fijo + una fila propia por exchange,
+       con su propio punto LED (apagado/gris en reposo, verde y pulsando
+       cuando ese exchange puntual tiene el bot corriendo), en vez de un
+       párrafo de texto que se cortaba mal. */
+    .dj-lcd-title{position:relative;z-index:1;font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:#3d4a60;margin-bottom:7px;}
+    .dj-lcd-exchange-list{position:relative;z-index:1;display:flex;flex-direction:column;gap:4px;}
+    .dj-lcd-exchange-row{display:flex;align-items:center;gap:8px;padding:3px 7px;border-radius:5px;background:rgba(255,255,255,.015);transition:background .25s;}
+    .dj-lcd-exchange-row.running{background:rgba(52,211,153,.07);}
+    .dj-lcd-exchange-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:#2a2d38;box-shadow:inset 0 1px 1px rgba(0,0,0,.6);transition:all .25s;}
+    .dj-lcd-exchange-row.running .dj-lcd-exchange-dot{background:#34d399;box-shadow:0 0 8px 1px rgba(52,211,153,.7);animation:pulse-dot 1.5s infinite;}
+    .dj-lcd-exchange-name{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-size:12px;font-weight:700;letter-spacing:.4px;color:#3d4a60;transition:color .25s;}
+    .dj-lcd-exchange-row.running .dj-lcd-exchange-name{color:#8ef0c4;text-shadow:0 0 6px rgba(52,211,153,.35);}
 
     /* "los botones de esa parte de arriba que sea asi de colores y como con
        efecto 3d q se vea como el boton hacia fuera y si se unde es porque
@@ -1282,14 +1295,30 @@ function addP2PBotStyles(){
               <!-- "esta tarjeta que sea tipo como la pantalla que trae el
                    display donde se ven los nombres de la musica" (dic 2026,
                    pedido explícito del usuario): pantalla LCD oscura, misma
-                   idea que .dj-screen, en vez de la tarjetita plana de
-                   antes -- el texto de estado ahora "brilla" sobre la
-                   pantalla en vez de vivir en una pastilla con fondo propio. -->
+                   idea que .dj-screen. "cambiale el diseño de escrito pues
+                   tipo bot activos y salen los 3 uno abajo del otro" --
+                   reemplaza el texto único "Ejecutando (Okx, Binance,
+                   Bybit)" por un título fijo + una fila propia por exchange
+                   (cada una con su propio punto de estado), en vez de un
+                   párrafo que se corta mal. updateBotUI() pinta cada fila
+                   según status._allExchanges (ver más abajo en este
+                   archivo). -->
               <div class="dj-lcd-screen">
-                <span id="botStatusIndicator" class="bot-status-indicator stopped">
-                  <span class="bot-status-dot stopped" id="botStatusDot"></span>
-                  <span id="botStatusText">Detenido</span>
-                </span>
+                <div class="dj-lcd-title">Bot Activos</div>
+                <div id="botExchangeStatusList" class="dj-lcd-exchange-list">
+                  <div class="dj-lcd-exchange-row" data-exchange="binance">
+                    <span class="dj-lcd-exchange-dot"></span>
+                    <span class="dj-lcd-exchange-name">Binance</span>
+                  </div>
+                  <div class="dj-lcd-exchange-row" data-exchange="bybit">
+                    <span class="dj-lcd-exchange-dot"></span>
+                    <span class="dj-lcd-exchange-name">Bybit</span>
+                  </div>
+                  <div class="dj-lcd-exchange-row" data-exchange="okx">
+                    <span class="dj-lcd-exchange-dot"></span>
+                    <span class="dj-lcd-exchange-name">OKX</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -7254,31 +7283,23 @@ function addP2PBotStyles(){
   function updateBotUI(status){
     // If we have all exchange statuses, use the aggregate
     var anyRunning = status._allExchanges ? Object.values(status._allExchanges).some(function(v){ return v; }) : status.running;
-    var runningLabel = status._runningLabel || (status.running ? botSelectedExchange : "");
 
-    // "esto yo considero que no cumple ninguna funcion asi que podemos
-    // quitarla" (dic 2026, pedido explícito del usuario): el indicador
-    // "Ejecutando (...)" (botStatusIndicator/Dot/Text) se sacó del markup.
-    // El estado real sigue visible en la tarjeta "Exchange" de abajo
-    // (botKpiExchangeStatus) -- por eso ya NO se corta la función acá si
-    // esos elementos no existen, antes esto también saltaba la actualización
-    // del KPI de abajo.
-    var indicator = document.getElementById("botStatusIndicator");
-    if(indicator){
-      var dot = document.getElementById("botStatusDot");
-      var text = document.getElementById("botStatusText");
-      if(anyRunning){
-        indicator.className = "bot-status-indicator running";
-        dot.className = "bot-status-dot running";
-        text.textContent = runningLabel ? "Ejecutando (" + runningLabel + ")" : "Ejecutando";
-      }else if(status.config?.pauseUntil && new Date(status.config.pauseUntil) > new Date()){
-        indicator.className = "bot-status-indicator paused";
-        dot.className = "bot-status-dot paused";
-        text.textContent = "Pausado";
-      }else{
-        indicator.className = "bot-status-indicator stopped";
-        dot.className = "bot-status-dot stopped";
-        text.textContent = "Detenido";
+    // "cambiale el diseño de escrito pues tipo bot activos y salen los 3
+    // uno abajo del otro" (dic 2026, pedido explícito del usuario): la
+    // pantalla "Estado" ya no pinta un texto único "Ejecutando (...)" --
+    // pinta una fila por exchange (botExchangeStatusList), cada una
+    // encendida o apagada según status._allExchanges. Si esta llamada no
+    // trae _allExchanges (ej. el update optimista de botStopExchange, que
+    // ya tiene su propio refresh real en camino un instante después), no se
+    // toca ninguna fila -- mejor dejar el último estado real conocido que
+    // apagarlas todas por una falta de dato transitoria.
+    if(status._allExchanges){
+      var exchangeList = document.getElementById("botExchangeStatusList");
+      if(exchangeList){
+        Object.keys(status._allExchanges).forEach(function(exKey){
+          var row = exchangeList.querySelector('[data-exchange="' + exKey + '"]');
+          if(row) row.classList.toggle("running", !!status._allExchanges[exKey]);
+        });
       }
     }
     // Update exchange KPI
