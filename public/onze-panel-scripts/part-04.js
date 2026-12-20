@@ -1593,12 +1593,12 @@ function addP2PBotStyles(){
               </label>
               <label id="botExTop1DiffLabel">
                 <span style="display:flex;align-items:center;justify-content:space-between;width:100%;"><span>Diferencia top 1 (${window.botActivePair||'CLP'})</span><button class="btn small ghost" type="button" onclick="window.botSaveExchangeConfig()" title="Guardar" style="font-size:12px;padding:2px 6px;">💾</button></span>
-                <input id="botExTop1Diff" type="number" step="0.01" value="0.1" onchange="window.botSaveExchangeConfig()">
+                <input id="botExTop1Diff" type="text" inputmode="decimal" value="0.1" onchange="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()">
                 <span class="help-text">Precio = mejor competidor − este valor</span>
               </label>
               <label id="botExSpreadPctLabel" style="display:none;">
                 Spread (%)
-                <input id="botExSpreadPct" type="number" step="0.1" value="0.5" onchange="window.botSaveExchangeConfig()">
+                <input id="botExSpreadPct" type="text" inputmode="decimal" value="0.5" onchange="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()">
               </label>
               <label>
                 Precio fuente
@@ -1607,19 +1607,19 @@ function addP2PBotStyles(){
                     <option value="capacity">Capacity</option>
                     <option value="manual">Manual</option>
                   </select>
-                  <input id="botExPriceFloorPct" type="number" step="0.01" value="0" placeholder="895.83" onchange="botUpdateBuyPrice();window.botSaveExchangeConfig()" style="flex:1;min-width:0;">
+                  <input id="botExPriceFloorPct" type="text" inputmode="decimal" value="0" placeholder="895.83" onchange="window.botSanitizeDecimalInput(this);botUpdateBuyPrice();window.botSaveExchangeConfig()" style="flex:1;min-width:0;">
                 </div>
                 <span class="help-text">Precio mínimo de venta en CLP</span>
               </label>
               <label id="botExCommissionPctLabel" style="display:none;">
                 Comisión (%)
-                <input id="botExCommissionPct" type="number" step="0.01" value="0.14" onchange="window.botSaveExchangeConfig()">
+                <input id="botExCommissionPct" type="text" inputmode="decimal" value="0.14" onchange="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()">
               </label>
               <label>
                 Margen seguridad (%)
                 <div style="display:flex;align-items:center;gap:4px;">
                   <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',${priceDecimalsFor(window.botActivePair) === 3 ? -0.001 : -0.01},${priceDecimalsFor(window.botActivePair)})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-                  <input id="botExSafeMarginPct" type="number" step="${priceDecimalsFor(window.botActivePair) === 3 ? 0.001 : 0.01}" value="0" onchange="window.botSaveExchangeConfig();window.botExUpdateSafeMarginHint()" oninput="window.botExUpdateSafeMarginHint()" style="flex:1;min-width:0;text-align:center;">
+                  <input id="botExSafeMarginPct" type="text" inputmode="decimal" value="0" onchange="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig();window.botExUpdateSafeMarginHint()" oninput="window.botSanitizeDecimalInput(this);window.botExUpdateSafeMarginHint()" style="flex:1;min-width:0;text-align:center;">
                   <button type="button" class="btn small ghost" onclick="window.botMarginStep('botExSafeMarginPct',${priceDecimalsFor(window.botActivePair) === 3 ? 0.001 : 0.01},${priceDecimalsFor(window.botActivePair)})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
                 </div>
                 <span id="botExSafeMarginHint" style="font-size:10px;color:#64748b;"></span>
@@ -1627,7 +1627,7 @@ function addP2PBotStyles(){
               </label>
               <label>
                 Capital min competidor (USDT)
-                <input id="botExMinCompetitorCapital" type="number" step="1" value="" placeholder="Sin filtro" onchange="window.botSaveExchangeConfig()">
+                <input id="botExMinCompetitorCapital" type="text" inputmode="decimal" value="" placeholder="Sin filtro" onchange="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()">
               </label>
               <label>
                 Filtrar pago
@@ -1638,16 +1638,16 @@ function addP2PBotStyles(){
               </label>
               <label>
                 Circuit breaker (% caída)
-                <input id="botCircuitBreakPct" type="number" step="0.1" value="3" autocomplete="off" onblur="window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                <input id="botCircuitBreakPct" type="text" inputmode="decimal" value="3" autocomplete="off" onblur="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
               </label>
               <form autocomplete="off" style="display:contents"><label>
                 Límite diferencia anuncios (%)
-                <input id="botMinAdPriceDiffPct" type="number" step="0.01" value="0.1" autocomplete="off" onblur="window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                <input id="botMinAdPriceDiffPct" type="text" inputmode="decimal" value="0.1" autocomplete="off" onblur="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
                 <span class="help-text">Distancia mínima entre precios de tus propios anuncios (Binance exige ≥0.1%)</span>
               </label></form>
               <label>
                 Intervalo ciclo (seg)
-                <input id="botCycleInterval" type="number" step="0.1" value="10" min="1" autocomplete="off" onblur="window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                <input id="botCycleInterval" type="text" inputmode="decimal" value="10" min="1" autocomplete="off" onblur="window.botSanitizeDecimalInput(this);window.botSaveExchangeConfig()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
                 <span class="help-text">Tiempo entre cada ciclo</span>
               </label>
             </div>
@@ -3016,14 +3016,14 @@ function addP2PBotStyles(){
             ${strategy==='top2'||strategy==='top3' ? `<span class="help-text">El anuncio deja a propósito ${strategy==='top2'?'1 competidor':'2 competidores'} más barato(s) -- no pelea por ser el más barato del mercado</span>` : ''}
           </label>
           <label id="adCfg_${realId}_Top1DiffLabel" style="${top1Style}">Diferencia top 1 (${a.fiat||'CLP'})
-            <span style="display:flex;align-items:center;gap:4px;"><input id="adCfg_${realId}_Top1Diff" type="number" step="${safeMarginStep}" value="${top1DiffDisplay}" placeholder="0.10" onchange="botSaveAdCfgField('${realId}','botTop1Diff',this.value)" style="flex:1;"><button class="btn small ghost" type="button" onclick="botSaveAdCfgBulk('${realId}')" title="Guardar" style="font-size:12px;padding:1px 4px;">💾</button></span>
+            <span style="display:flex;align-items:center;gap:4px;"><input id="adCfg_${realId}_Top1Diff" type="text" inputmode="decimal" value="${top1DiffDisplay}" placeholder="0.10" onchange="window.botSanitizeDecimalInput(this);botSaveAdCfgField('${realId}','botTop1Diff',this.value)" style="flex:1;"><button class="btn small ghost" type="button" onclick="botSaveAdCfgBulk('${realId}')" title="Guardar" style="font-size:12px;padding:1px 4px;">💾</button></span>
             ${isBuy ? `<span class="help-text">Cuánto sumarle al mejor comprador competidor para ganarle la venta</span>` : ''}
           </label>
           ${isBuy ? `<label id="adCfg_${realId}_SpreadPctLabel" style="${spreadStyle}">Precio fijo a ofrecer (${a.fiat||'CLP'})
-            <input id="adCfg_${realId}_SpreadPct" type="number" step="${safeMarginStep}" value="${spreadPct}" placeholder="955.00" onchange="botSaveAdCfgField('${realId}','botSpreadPct',this.value)">
+            <input id="adCfg_${realId}_SpreadPct" type="text" inputmode="decimal" value="${spreadPct}" placeholder="955.00" onchange="window.botSanitizeDecimalInput(this);botSaveAdCfgField('${realId}','botSpreadPct',this.value)">
             <span class="help-text">Precio fijo, sin mirar competencia -- nunca por encima del techo</span>
           </label>` : `<label id="adCfg_${realId}_SpreadPctLabel" style="${spreadStyle}">Precio spread (${a.fiat||'CLP'})
-            <input id="adCfg_${realId}_SpreadPct" type="number" step="0.01" data-stored-pct="${spreadPct}" placeholder="923.00" oninput="window.botAdUpdateSpreadHint('${realId}')" onchange="window.botAdSpreadPriceChanged('${realId}',this.value)">
+            <input id="adCfg_${realId}_SpreadPct" type="text" inputmode="decimal" data-stored-pct="${spreadPct}" placeholder="923.00" oninput="window.botSanitizeDecimalInput(this);window.botAdUpdateSpreadHint('${realId}')" onchange="window.botSanitizeDecimalInput(this);window.botAdSpreadPriceChanged('${realId}',this.value)">
             <span id="adCfg_${realId}_SpreadHint" style="font-size:10px;color:#34d399;"></span>
           </label>`}
           ${showRelevo ? `<label>Rol Relevo
@@ -3036,7 +3036,7 @@ function addP2PBotStyles(){
             <span class="help-text">Leader baja el precio sin parar; Wing3 lo copia de refuerzo; Wing2 usa la Estrategia de arriba (Top 1) con una diferencia más grande</span>
           </label>
           <label id="adCfg_${realId}_RelevoTickStepLabel" style="${(relevoRole==='leader'||relevoRole==='wing3')?'':'display:none;'}">Paso ladder (CLP)
-            <input id="adCfg_${realId}_RelevoTickStep" type="number" step="0.01" value="${relevoTickStep}" placeholder="0.01" onchange="botSaveAdCfgField('${realId}','botRelevoTickStep',this.value)">
+            <input id="adCfg_${realId}_RelevoTickStep" type="text" inputmode="decimal" value="${relevoTickStep}" placeholder="0.01" onchange="window.botSanitizeDecimalInput(this);botSaveAdCfgField('${realId}','botRelevoTickStep',this.value)">
             <span class="help-text">Cuánto baja el precio cada ciclo (Leader) o cuánto queda por encima del Leader (Wing3)</span>
           </label>` : ''}
           ${isBuy ? `<label>Precio fuente
@@ -3048,13 +3048,13 @@ function addP2PBotStyles(){
             <span id="adCfg_${realId}_CapacityPriceHint" style="display:block;font-size:11px;color:#60a5fa;font-weight:600;margin-top:2px;"></span>
           </label>
           <form autocomplete="off" style="display:contents"><label id="adCfg_${realId}_ManualRefPriceLabel" style="${priceSource==='manual'?'':'display:none;'}">Precio de referencia (${a.fiat||'CLP'})
-            <input id="adCfg_${realId}_ManualRefPrice" type="number" step="${buyCeilingStep}" value="${manualRefPrice !== '' ? Number(manualRefPrice).toFixed(safeMarginDecimals) : ''}" placeholder="1100.00" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botManualRefPrice',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
+            <input id="adCfg_${realId}_ManualRefPrice" type="text" inputmode="decimal" value="${manualRefPrice !== '' ? Number(manualRefPrice).toFixed(safeMarginDecimals) : ''}" placeholder="1100.00" autocomplete="off" oninput="window.botSanitizeDecimalInput(this);window.botSaveAdCfgFieldDebounced('${realId}','botManualRefPrice',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')">
             <span class="help-text">El precio que vos decidís usar como costo base (en vez del Capacity) -- de acá sale el "costo real" con el que se calculan Margen de seguridad/Techo máximo</span>
           </label></form>
           <form autocomplete="off" style="display:contents"><label>Margen de seguridad (%)
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="${safeMarginStep}" min="0" max="50" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="text" inputmode="decimal" min="0" max="50" value="${priceFloor !== '' ? Number(priceFloor).toFixed(safeMarginDecimals) : ''}" placeholder="0" autocomplete="off" oninput="window.botSanitizeDecimalInput(this);window.botSaveAdCfgFieldDebounced('${realId}','botPriceFloorPct',this.value);window.botUpdateBuyCeilingFromCapacity('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_PriceFloorPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span class="help-text">Ganancia extra que querés, además de la comisión. En 0%, el techo queda en el costo real (precio Capacity menos comisión)</span>
@@ -3065,13 +3065,13 @@ function addP2PBotStyles(){
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
                 <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
               </select>
-              <input id="adCfg_${realId}_PriceFloorPct" type="number" step="0.01" value="${priceFloor}" placeholder="${priceSource==='competitor'?'Precio inicial':'895.83'}" title="${priceSource==='competitor'?'Precio inicial (dic 2026): lo escribís vos. Junto con \"Diferencia de puntos\" arma el piso de arranque. Para resetear el piso cuando el mercado baja de verdad, escribí acá un precio inicial nuevo.':'Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos.)'}" onchange="botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
+              <input id="adCfg_${realId}_PriceFloorPct" type="text" inputmode="decimal" value="${priceFloor}" placeholder="${priceSource==='competitor'?'Precio inicial':'895.83'}" title="${priceSource==='competitor'?'Precio inicial (dic 2026): lo escribís vos. Junto con \"Diferencia de puntos\" arma el piso de arranque. Para resetear el piso cuando el mercado baja de verdad, escribí acá un precio inicial nuevo.':'Precio de referencia (Capacity: se autocompleta solo. Manual: lo escribís vos.)'}" onchange="window.botSanitizeDecimalInput(this);botUpdateAdCostBadge('${realId}');botSaveAdCfgField('${realId}','botPriceFloorPct',this.value);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" oninput="window.botSanitizeDecimalInput(this);botAdUpdateRealCost('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:1;min-width:0;">
             </div>
           </label>`}
           ${isBuy ? `<form autocomplete="off" style="display:contents"><label>Techo máximo (${a.fiat||'CLP'})
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${buyCeilingStep}" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botSafeSave('${realId}',this);window.botUpdateMarginFromCeiling('${realId}')" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="text" inputmode="decimal" value="${safeMarginDisplay}" placeholder="960.00" autocomplete="off" oninput="window.botSanitizeDecimalInput(this);window.botSafeSave('${realId}',this);window.botUpdateMarginFromCeiling('${realId}')" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${buyCeilingStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span class="help-text">Nunca vas a pagar más que esto (ya con el margen Y la comisión descontados) -- podés escribir acá el precio directo, o el % de abajo; se mantienen sincronizados</span>
@@ -3079,19 +3079,19 @@ function addP2PBotStyles(){
           ${(!isBuy && priceSource === 'competitor') ? `<label>Precio mínimo actual
             <input id="adCfg_${realId}_CompetitorFloorDisplay" type="number" value="${competitorFloorDisplay}" disabled title="Solo informativo -- sube solo con el bot, nunca se edita acá. Para bajarlo, escribí un Precio inicial nuevo." style="flex:1;min-width:0;text-align:center;opacity:.7;">
           </label>` : `<label id="adCfg_${realId}_CommissionPctLabel" class="ad-pill-comm-field" style="display:${botSelectedExchange==='bybit'?'none':''};">Comisión (%)
-            <input id="adCfg_${realId}_CommissionPct" type="number" step="0.01" value="${commission}" placeholder="0.14" onchange="botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botUpdateBuyCeilingFromCapacity('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
+            <input id="adCfg_${realId}_CommissionPct" type="text" inputmode="decimal" value="${commission}" placeholder="0.14" onchange="window.botSanitizeDecimalInput(this);botSaveAdCfgField('${realId}','botCommissionPct',this.value);${isBuy?`window.botUpdateBuyCeilingFromCapacity('${realId}')`:`botUpdateAdCostBadge('${realId}')`}">
             ${isBuy ? '' : `<span id="adCfg_${realId}_RealCost" style="font-size:11px;color:#34d399;font-weight:600;"></span>`}
           </label>`}
           ${isBuy ? '' : `<form autocomplete="off" style="display:contents"><label>${priceSource === 'competitor' ? 'Diferencia de puntos' : 'Margen seguridad (%)'}
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${-safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">−</button>
-              <input id="adCfg_${realId}_SafeMarginPct" type="number" step="${safeMarginStep}" value="${safeMarginDisplay}" placeholder="0" autocomplete="off" title="${priceSource === 'competitor' ? 'Cuántos puntos por debajo del precio inicial (o del precio que alcance el bot) arranca el piso. Cambiarlo también resetea el piso.' : ''}" oninput="botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
+              <input id="adCfg_${realId}_SafeMarginPct" type="text" inputmode="decimal" value="${safeMarginDisplay}" placeholder="0" autocomplete="off" title="${priceSource === 'competitor' ? 'Cuántos puntos por debajo del precio inicial (o del precio que alcance el bot) arranca el piso. Cambiarlo también resetea el piso.' : ''}" oninput="window.botSanitizeDecimalInput(this);botAdUpdateSafeMarginHint('${realId}');window.botSafeSave('${realId}',this)" style="flex:1;min-width:0;text-align:center;">
               <button type="button" class="btn small ghost" onclick="window.botMarginStep('adCfg_${realId}_SafeMarginPct',${safeMarginStep},${safeMarginDecimals})" style="flex:0 0 auto;padding:6px 12px;font-size:15px;line-height:1;">+</button>
             </div>
             <span id="adCfg_${realId}_SafeMarginHint" style="font-size:10px;color:#34d399;"></span>
           </label></form>`}
           <label>Capital min competidor (USDT)
-            <input id="adCfg_${realId}_MinCompetitorCapital" type="number" step="1" value="${minCapital}" placeholder="Sin filtro" onchange="botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
+            <input id="adCfg_${realId}_MinCompetitorCapital" type="text" inputmode="decimal" value="${minCapital}" placeholder="Sin filtro" onchange="window.botSanitizeDecimalInput(this);botSaveAdCfgField('${realId}','botMinCompetitorCapital',this.value)">
           </label>
           ${(!isBuy && String(a.fiat||'').toUpperCase()!=='VES') ? `<label>Cantidad a vender (USDT)
             <span style="display:flex;align-items:center;gap:4px;">
@@ -6779,6 +6779,22 @@ function addP2PBotStyles(){
     }, 400);
   };
   window.botSafeFieldFlash = function(el){ el.style.outline='2px solid #22c55e'; setTimeout(function(){ el.style.outline=''; }, 800); };
+  // dic 2026, bug real reportado por el usuario: los campos numéricos de
+  // Configuración (Margen de seguridad, Comisión, Top1Diff, etc.) usan
+  // <input type="number">, que en Chrome IGNORA por completo la coma decimal
+  // (no la deja ni escribir) -- tipear "1,50" (como es normal en español)
+  // termina pegando los dígitos sin la coma: el campo queda en "150", NO en
+  // "1,50". Como esos campos alimentan directo el cálculo real de precio del
+  // bot (engine.ts), un 150% de margen en vez de 1,50% dispara un precio
+  // carísimo e incompetitivo hasta que se corrija. Se cambian esos inputs a
+  // type="text" (que sí deja escribir la coma) y esta función la convierte a
+  // punto ANTES de que cualquier otro handler (guardado, hint, etc.) lea
+  // el valor -- así ningún otro código necesita enterarse del cambio.
+  window.botSanitizeDecimalInput = function(el){
+    if(el && typeof el.value === 'string' && el.value.indexOf(',') !== -1){
+      el.value = el.value.replace(/,/g, '.');
+    }
+  };
   // Formato con puntos de miles mientras se escribe (ej. "100.000") -- pedido
   // explícito del usuario (sep 2026), mismo patrón ya usado en otros campos
   // de CLP del panel (ver socioBnFormatClpInput/usdtFormatClpInput). El
