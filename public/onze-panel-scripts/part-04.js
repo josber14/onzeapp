@@ -5721,8 +5721,13 @@ function addP2PBotStyles(){
       // ahora usan botDjStepperTextCard (mismos parámetros, ya existe y se
       // usa en "Diferencia de puntos"), que agrega un campo de texto
       // editable a mano ENTRE los dos botones, sin sacarlos.
+      // "esto solamente para margen de seguridad de compra ves onze" (dic
+      // 2026, pedido explícito del usuario): el paso de 0.005 (en vez del
+      // 0.01 de siempre) es SOLO para Compra VES de la cuenta ONZE -- CLP y
+      // la cuenta ZINPLE siguen con el paso de 0.01 de siempre.
+      var buyMarginStep = (fiat === 'VES' && botActiveLabel === 'ONZE') ? 0.005 : 0.01;
       var stepperRowBuy = '<div class="dj-stepper-row">' +
-        botDjStepperTextCard(realId, 'dj-pad-buymargin', 'Margen seguridad', adState.botPriceFloorPct, '%', 3, 0.01, 'botSetLiveMonitorBuyMarginPct', true) +
+        botDjStepperTextCard(realId, 'dj-pad-buymargin', 'Margen seguridad', adState.botPriceFloorPct, '%', 3, buyMarginStep, 'botSetLiveMonitorBuyMarginPct', true) +
         botDjStepperTextCard(realId, 'dj-pad-ceiling', 'Techo máximo', adState.botSafeMarginPct, '', dec, 0.1, 'botSetLiveMonitorBuyCeiling', false) +
         botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 3, 'botSetLiveMonitorCommission') +
       '</div>';
