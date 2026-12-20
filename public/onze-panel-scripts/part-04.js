@@ -1059,7 +1059,7 @@ function addP2PBotStyles(){
        una alineada con su encabezado. "estas letras necesito q sean mas
        grandes": todos los tamaños de esta tabla suben un poco. */
     .dj-top5-cap{font-family:'Share Tech Mono',monospace;font-size:11px;color:#fff;flex:0 0 auto;min-width:72px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-top5-limits{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#94a3b8;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-limits{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#fff;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-top5-price{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;flex:0 0 auto;min-width:68px;}
     .dj-top5-margin{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:12.5px;flex:0 0 auto;min-width:52px;text-align:right;}
     /* El encabezado "Margen ganancia" es más largo que cualquier valor real
