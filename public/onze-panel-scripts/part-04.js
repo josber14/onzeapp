@@ -1537,26 +1537,20 @@ function addP2PBotStyles(){
                    archivo). -->
               <div class="dj-lcd-screen">
                 <div class="dj-lcd-title">Bot Activos</div>
-                <!-- "ponle color tipo verde que si estan activos aparecen
-                     si no esta activo no aparece el nombre ahi" (dic 2026,
-                     pedido explícito del usuario): las filas arrancan
-                     ocultas (display:none inline) -- updateBotUI() solo
-                     muestra la fila (y la enciende en verde) del exchange
-                     que de verdad tiene el bot corriendo en este momento;
-                     el resto queda sin mostrarse, no solo atenuado. -->
+                <!-- "si me cambio de cuenta pero dejo bots prendidos en la
+                     otra, debe seguir indicando el nombre de esa cuenta y
+                     sus bots activos" (dic 2026, pedido explícito del
+                     usuario): antes esta lista mostraba SOLO la cuenta que
+                     estás mirando (botActiveLabel) -- si cambiabas de
+                     pestaña, perdías de vista lo que seguía corriendo en la
+                     otra, sin ningún aviso. Ahora botRefreshBotActivosStatus()
+                     (ver más abajo) consulta LAS DOS cuentas en paralelo,
+                     sin importar la pestaña activa, y arma una fila por
+                     cada "Cuenta: Exchange" que esté realmente encendido --
+                     las filas se generan dinámicamente (ya no son 3 fijas),
+                     así que no hay límite de cuántas combinaciones cuenta×
+                     exchange pueden aparecer a la vez. -->
                 <div id="botExchangeStatusList" class="dj-lcd-exchange-list">
-                  <div class="dj-lcd-exchange-row" data-exchange="binance" style="display:none;">
-                    <span class="dj-lcd-exchange-dot"></span>
-                    <span class="dj-lcd-exchange-name">Binance</span>
-                  </div>
-                  <div class="dj-lcd-exchange-row" data-exchange="bybit" style="display:none;">
-                    <span class="dj-lcd-exchange-dot"></span>
-                    <span class="dj-lcd-exchange-name">Bybit</span>
-                  </div>
-                  <div class="dj-lcd-exchange-row" data-exchange="okx" style="display:none;">
-                    <span class="dj-lcd-exchange-dot"></span>
-                    <span class="dj-lcd-exchange-name">OKX</span>
-                  </div>
                   <div id="botExchangeStatusEmpty" class="dj-lcd-exchange-empty">Sin bots activos</div>
                 </div>
               </div>
@@ -7646,39 +7640,65 @@ function addP2PBotStyles(){
     // If we have all exchange statuses, use the aggregate
     var anyRunning = status._allExchanges ? Object.values(status._allExchanges).some(function(v){ return v; }) : status.running;
 
-    // "cambiale el diseño de escrito pues tipo bot activos y salen los 3
-    // uno abajo del otro. ponle color tipo verde que si estan activos
-    // aparecen si no esta activo no aparece el nombre ahi" (dic 2026,
-    // pedido explícito del usuario): la pantalla "Estado" ya no pinta un
-    // texto único "Ejecutando (...)" -- pinta una fila verde por exchange
-    // (botExchangeStatusList) SOLO si ese exchange puntual tiene el bot
-    // corriendo; el resto queda oculto por completo (display:none), no solo
-    // atenuado. Si esta llamada no trae _allExchanges (ej. el update
-    // optimista de botStopExchange, que ya tiene su propio refresh real en
-    // camino un instante después), no se toca ninguna fila -- mejor dejar
-    // el último estado real conocido que ocultarlas todas por una falta de
-    // dato transitoria.
-    if(status._allExchanges){
-      var exchangeList = document.getElementById("botExchangeStatusList");
-      if(exchangeList){
-        var anyExchangeShown = false;
-        Object.keys(status._allExchanges).forEach(function(exKey){
-          var row = exchangeList.querySelector('[data-exchange="' + exKey + '"]');
-          if(row){
-            var isRunning = !!status._allExchanges[exKey];
-            row.style.display = isRunning ? "flex" : "none";
-            if(isRunning) anyExchangeShown = true;
-          }
-        });
-        var emptyEl = document.getElementById("botExchangeStatusEmpty");
-        if(emptyEl) emptyEl.classList.toggle("shown", !anyExchangeShown);
-      }
-    }
+    // dic 2026: la pintura de la lista "Bot Activos" (botExchangeStatusList)
+    // se movió a botRefreshBotActivosStatus() -- esta función de acá solo
+    // conocía la cuenta que se está mirando (botActiveLabel), así que al
+    // cambiar de pestaña se perdía de vista lo que seguía corriendo en la
+    // otra cuenta. botRefreshBotActivosStatus() consulta las DOS cuentas
+    // en paralelo, sin importar la pestaña activa (ver más abajo).
     // Update exchange KPI
     var kpiEx = document.getElementById("botKpiExchange");
     var kpiExStatus = document.getElementById("botKpiExchangeStatus");
     if(kpiEx) kpiEx.textContent = botSelectedExchange.charAt(0).toUpperCase() + botSelectedExchange.slice(1);
     if(kpiExStatus) kpiExStatus.textContent = anyRunning ? "En ejecución" : "Detenido";
+  }
+
+  // dic 2026, pedido explícito del usuario: "si me cambio de cuenta pero
+  // dejo bots prendidos en la otra, debe seguir indicando el nombre de esa
+  // cuenta y sus bots activos" -- consulta ONZE y ZINPLE en paralelo
+  // (independiente de botActiveLabel/la pestaña que se esté mirando) y
+  // arma una fila "Cuenta: Exchange" por cada combinación realmente
+  // encendida. Si una cuenta no tiene nada prendido, no le sale ninguna
+  // fila (ni siquiera una fila "apagada") -- mismo criterio que ya pedía el
+  // usuario para el listado viejo de un solo exchange por fila.
+  var BOT_ACTIVOS_LABELS = ["ONZE", "ZINPLE"];
+  async function botRefreshBotActivosStatus(){
+    var list = document.getElementById("botExchangeStatusList");
+    if(!list) return;
+    var results = await Promise.all(BOT_ACTIVOS_LABELS.map(function(lbl){
+      return fetch("/api/p2p/bot/exchange-config?_=" + Math.random().toString(36).slice(2) + "&label=" + encodeURIComponent(lbl), { credentials:"include" })
+        .then(function(r){ return r.json(); })
+        .then(function(d){ return { label: lbl, configs: (d && d.ok && d.configs) ? d.configs : {} }; })
+        .catch(function(){ return { label: lbl, configs: {} }; });
+    }));
+    var rows = [];
+    results.forEach(function(res){
+      Object.keys(res.configs).forEach(function(exKey){
+        if(res.configs[exKey]?.enabled){
+          rows.push({ label: res.label, exchange: exKey });
+        }
+      });
+    });
+    // Reconstruir: se borran las filas viejas (todo menos el div vacío) y se
+    // arman de nuevo -- más simple y confiable que tratar de diffear contra
+    // un número variable de filas anteriores.
+    list.querySelectorAll(".dj-lcd-exchange-row").forEach(function(row){ row.remove(); });
+    var emptyEl = document.getElementById("botExchangeStatusEmpty");
+    rows.forEach(function(row){
+      var div = document.createElement("div");
+      div.className = "dj-lcd-exchange-row";
+      div.setAttribute("data-exchange", row.exchange);
+      div.setAttribute("data-label", row.label);
+      var exName = row.exchange === "okx" ? "OKX" : (row.exchange.charAt(0).toUpperCase() + row.exchange.slice(1));
+      div.innerHTML = '<span class="dj-lcd-exchange-dot"></span><span class="dj-lcd-exchange-name">' + row.label + ': ' + exName + '</span>';
+      if(emptyEl) list.insertBefore(div, emptyEl); else list.appendChild(div);
+    });
+    if(emptyEl) emptyEl.classList.toggle("shown", rows.length === 0);
+  }
+  window.botRefreshBotActivosStatus = botRefreshBotActivosStatus;
+  if(!window.__botActivosStatusTimer){
+    botRefreshBotActivosStatus();
+    window.__botActivosStatusTimer = setInterval(botRefreshBotActivosStatus, 15000);
   }
 
   function setField(id, value){
