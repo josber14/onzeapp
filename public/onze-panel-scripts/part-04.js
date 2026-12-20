@@ -129,6 +129,31 @@ function addP2PBotStyles(){
     .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
     .dj-header-box .bot-control-row{padding:0;background:none;border:none;backdrop-filter:none;}
     .dj-header-box .bot-control-row .btn{padding:7px 12px;font-size:11px;}
+    /* "esta tarjeta que sea tipo como la pantalla que trae el display donde
+       se ven los nombres de la musica" (dic 2026, pedido explícito del
+       usuario) -- misma idea que .dj-screen (pantalla LCD oscura con brillo
+       cian tenue), para que "Estado" se vea como un display real en vez de
+       una tarjeta plana con una pastilla adentro. */
+    .dj-lcd-screen{position:relative;flex:1;min-height:0;display:flex;align-items:center;background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;border:1px solid #1a1d26;border-radius:8px;padding:10px 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);overflow:hidden;}
+    .dj-lcd-screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg, rgba(255,255,255,.015) 0px, rgba(255,255,255,.015) 1px, transparent 1px, transparent 3px);}
+    .dj-lcd-screen .bot-status-indicator{background:none;border:none;padding:0;font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;letter-spacing:.3px;}
+
+    /* "los botones de esa parte de arriba que sea asi de colores y como con
+       efecto 3d q se vea como el boton hacia fuera y si se unde es porque
+       estas en esa opcion si estas en otra ese boton sale hacia arriba"
+       (dic 2026, pedido explícito del usuario, mockup de controlador DJ
+       físico) -- las 3 familias de botones selectores (Exchange, cuenta
+       ONZE/ZINPLE, par CLP/VES) ganan relieve: "afuera" (sin seleccionar) =
+       sombra que simula un botón saliente; "adentro" (seleccionado) =
+       sombra hundida + se corre 1px hacia abajo, como si estuviera
+       físicamente presionado. El color de cada familia (azul Exchange,
+       cian cuenta, verde par) se mantiene igual que antes, solo se le suma
+       el relieve. */
+    .bot-exchange-btn{box-shadow:2px 2px 5px rgba(0,0,0,.5), -1px -1px 3px rgba(255,255,255,.03), inset 0 1px 0 rgba(255,255,255,.04);}
+    .bot-exchange-btn.active{box-shadow:inset 2px 2px 6px rgba(0,0,0,.6), inset -1px -1px 3px rgba(255,255,255,.03), 0 0 16px rgba(37,99,235,.18);transform:translateY(1px);}
+    .bot-acct-btn,.bot-pair-btn{background:linear-gradient(145deg,#23242b,#15161b);box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);transition:all .12s ease;}
+    .bot-acct-btn.active{background:linear-gradient(145deg,#0a1e28,#081318);box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(0,212,255,.1);transform:translateY(1px);}
+    .bot-pair-btn.active{background:linear-gradient(145deg,#082a1b,#061710);box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(52,211,153,.1);transform:translateY(1px);}
 
     /* Status Indicator */
     .bot-status-indicator{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.2px;}
@@ -1254,10 +1279,18 @@ function addP2PBotStyles(){
                  actualiza solo si existen, no hizo falta tocar esa función. -->
             <div class="dj-header-box">
               <div class="dj-box-label">Estado</div>
-              <span id="botStatusIndicator" class="bot-status-indicator stopped">
-                <span class="bot-status-dot stopped" id="botStatusDot"></span>
-                <span id="botStatusText">Detenido</span>
-              </span>
+              <!-- "esta tarjeta que sea tipo como la pantalla que trae el
+                   display donde se ven los nombres de la musica" (dic 2026,
+                   pedido explícito del usuario): pantalla LCD oscura, misma
+                   idea que .dj-screen, en vez de la tarjetita plana de
+                   antes -- el texto de estado ahora "brilla" sobre la
+                   pantalla en vez de vivir en una pastilla con fondo propio. -->
+              <div class="dj-lcd-screen">
+                <span id="botStatusIndicator" class="bot-status-indicator stopped">
+                  <span class="bot-status-dot stopped" id="botStatusDot"></span>
+                  <span id="botStatusText">Detenido</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
