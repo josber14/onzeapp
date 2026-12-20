@@ -5379,7 +5379,6 @@ function addP2PBotStyles(){
           botDjBankBlock(realId, selectedBank, bankOptions) +
           botDjLimitsBlock(realId, 'venta', ventaLimit) +
           botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
-          botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
           // dic 2026, bug real reportado por el usuario: "falta la opcion
           // que compite con el mismo banco o todos los bancos" -- este pad
           // (botCompetePayTypes de verdad, CON QUIÉN compite el bot) ya
@@ -5545,7 +5544,17 @@ function addP2PBotStyles(){
     // data-ad-fiat/data-ad-tradetype y hace scroll hasta su tarjeta vieja
     // (botRenderAdPill, sin tocar su lógica) -- cero fusión de pantallas,
     // cero ids duplicados.
-    var deckScreenContent = '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' + topMetaRow;
+    // "asi de lindo quedo. si quieres esa opcion por entre la pantalla de
+    // venta actual justo arriba de limite" (dic 2026, pedido explícito del
+    // usuario): el +/- editable de Margen seguridad se sacó de la grilla de
+    // pads de abajo (ahí se superponía con "Filtrar pago", mal tamaño para
+    // ese tipo de cuadro) y pasa a su propia fila, dentro de la pantalla en
+    // vivo, justo arriba de Límite mín/máx. Mismo campo real de siempre
+    // (botSafeMarginPct), solo cambia dónde vive en la pantalla.
+    var marginSeguridadRow = '<div class="dj-stepper-row" style="margin-top:8px;">' +
+      botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
+    '</div>';
+    var deckScreenContent = '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' + marginSeguridadRow + topMetaRow;
     var deckRow = '<div class="dj-deck-row">' +
       '<button type="button" class="dj-disc-big dj-disc-venta-big active" onclick="event.stopPropagation();window.botJumpToVentaAd(\'' + realId + '\')"><span class="dj-disc-big-label">VENTA</span><span class="dj-disc-big-sub">SELL</span></button>' +
       '<div class="dj-deck-screen">' + deckScreenContent + '</div>' +
