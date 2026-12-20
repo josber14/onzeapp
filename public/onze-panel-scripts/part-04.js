@@ -264,6 +264,14 @@ function addP2PBotStyles(){
     .bot-explore-apply-preview{margin-top:8px;padding:10px;border-radius:8px;background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);font-size:12px;color:#cbd5e1;line-height:1.6;}
     .bot-explore-apply-row .btn:disabled{opacity:.35;cursor:not-allowed;}
 
+    /* "falta quitar la de donde esta escrito p2p bot bot automatico de p2p
+       market making ya no puede ser azul" (dic 2026, pedido explícito del
+       usuario) -- esa tarjeta de título usa .section-card, clase GENÉRICA
+       compartida por 17 tarjetas en toda la app (Perfil, Historial,
+       Noticias, Ajustes, etc.) -- se overridea SOLO dentro de la vista
+       P2P Bot (#view-p2p-bot .section-card, único .section-card real
+       dentro de esta vista) para no tocar las otras 16. */
+    #view-p2p-bot .section-card{background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.06), transparent 55%), #070a10;border-color:rgba(148,163,184,.1);}
     /* Credentials -- "eso tambien vamos a cambiarlo" (dic 2026, pedido
        explícito del usuario sobre la tarjeta "Credenciales"): mismo fondo
        oscuro tipo pantalla que el resto (#botCredentialsSection, único uso
