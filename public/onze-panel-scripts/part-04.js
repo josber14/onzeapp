@@ -5715,9 +5715,15 @@ function addP2PBotStyles(){
       // salen de la grilla de pads normal y pasan a su propia fila de 3
       // tarjetas con +/-, entre la pantalla en vivo (Top 5 incluido) y el
       // resto de la grilla.
+      // "margen de seguridad y techo maximo q tambien se pueda modificar
+      // asi como comision" (dic 2026, pedido explícito del usuario): antes
+      // solo tenían +/- (botDjStepperCard, un <span> fijo, sin input) --
+      // ahora usan botDjStepperTextCard (mismos parámetros, ya existe y se
+      // usa en "Diferencia de puntos"), que agrega un campo de texto
+      // editable a mano ENTRE los dos botones, sin sacarlos.
       var stepperRowBuy = '<div class="dj-stepper-row">' +
-        botDjStepperCard(realId, 'dj-pad-buymargin', 'Margen seguridad', adState.botPriceFloorPct, '%', 3, 0.01, 'botSetLiveMonitorBuyMarginPct', true) +
-        botDjStepperCard(realId, 'dj-pad-ceiling', 'Techo máximo', adState.botSafeMarginPct, '', dec, 0.1, 'botSetLiveMonitorBuyCeiling', false) +
+        botDjStepperTextCard(realId, 'dj-pad-buymargin', 'Margen seguridad', adState.botPriceFloorPct, '%', 3, 0.01, 'botSetLiveMonitorBuyMarginPct', true) +
+        botDjStepperTextCard(realId, 'dj-pad-ceiling', 'Techo máximo', adState.botSafeMarginPct, '', dec, 0.1, 'botSetLiveMonitorBuyCeiling', false) +
         botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 3, 'botSetLiveMonitorCommission') +
       '</div>';
 
@@ -6538,6 +6544,21 @@ function addP2PBotStyles(){
       var ceilingInp = document.getElementById("adCfg_" + realId + "_SafeMarginPct");
       if(ceilingInp){
         ceilingInp.value = applyMargin(buyPrice).toFixed(priceDecimalsFor(fiat));
+        // "cuando yo le doy a margen de seguridad suma o baja techo maximo
+        // no hace nada" (dic 2026, bug real reportado por el usuario): este
+        // cálculo SIEMPRE escribió bien el resultado y SIEMPRE se guardó
+        // bien (ver el debounce de abajo) -- el problema es que solo tocaba
+        // este input viejo (escondido, de la Configuración de antes), nunca
+        // el estado de la pantalla DJ en vivo (window.__liveMonitorAdState)
+        // ni la repintaba -- el pad "Techo máximo" quedaba con el número
+        // viejo en pantalla hasta el próximo refresh de ads del servidor.
+        // Se sincroniza acá para que se vea al toque, mismo patrón que ya
+        // usa botSetLiveMonitorBuyCeiling.
+        var djState = window.__liveMonitorAdState && window.__liveMonitorAdState[realId];
+        if(djState){
+          djState.botSafeMarginPct = Number(ceilingInp.value);
+          if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
+        }
         // Mismo debounce que botUpdateMarginFromCeiling (sentido contrario):
         // una ráfaga de clicks en +/- de "Margen de seguridad" no debe
         // disparar un guardado por click.
@@ -6598,6 +6619,16 @@ function addP2PBotStyles(){
     if(!refAfterCommission) return;
     var marginPct = (1 - ceiling / refAfterCommission) * 100;
     marginInp.value = marginPct.toFixed(priceDecimalsFor(fiat));
+    // "cuando yo le doy a margen de seguridad suma o baja techo maximo no
+    // hace nada" (dic 2026): mismo arreglo que en botUpdateBuyCeilingFromCapacity
+    // (sentido contrario) -- sin esto, el pad DJ "Margen seguridad" se queda
+    // con el número viejo en pantalla cuando el cambio viene del lado del
+    // Techo (botones +/- o el campo de texto nuevo).
+    var djState = window.__liveMonitorAdState && window.__liveMonitorAdState[realId];
+    if(djState){
+      djState.botPriceFloorPct = marginPct;
+      if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
+    }
     // Mismo problema y mismo arreglo que botSafeSave: una ráfaga de clicks
     // en el Techo máximo disparaba un guardado SIN debounce acá, amontonando
     // requests que competían entre sí y dejaban el campo pegado en amarillo
