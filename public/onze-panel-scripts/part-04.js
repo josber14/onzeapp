@@ -5388,7 +5388,7 @@ function addP2PBotStyles(){
     var ventaBox =
       '<div class="dj-box dj-box-venta">' +
         '<div class="dj-box-label-row">' +
-          '<div class="dj-box-label">🟢 Venta</div>' +
+          '<div class="dj-box-label">🟢 Configuración</div>' +
           botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
         '</div>' +
         '<div class="dj-pads-grid">' +
