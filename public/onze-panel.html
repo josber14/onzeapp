@@ -1796,6 +1796,15 @@
     }
 
     @media (max-width:560px){
+      /* dic 2026, pedido explícito del usuario: en celular el contenido se
+         veía chico porque se sumaban varias "capas" de padding horizontal
+         (este .content + el wrapper del iframe en app/dashboard/page.tsx +
+         .section-card + .bot-ad-card) -- acá se achica esta capa para que el
+         panel use casi todo el ancho real de la pantalla. */
+      .content{
+        padding:14px 6px 20px;
+      }
+
       .hero{
         padding:24px 18px;
         min-height:360px;

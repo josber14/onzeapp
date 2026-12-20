@@ -605,6 +605,10 @@ function addP2PBotStyles(){
     }
     .bot-ads-list{display:flex;flex-direction:column;gap:8px;max-height:400px;overflow-y:auto;}
     .bot-ad-card{background:rgba(15,23,42,.35);border:1px solid rgba(148,163,184,.08);border-radius:12px;padding:14px;transition:border-color .15s,box-shadow .15s;}
+    /* dic 2026, pedido explícito del usuario: última capa de padding que
+       achicaba el panel en celular (ver comentario grande en .content,
+       onze-panel.html). */
+    @media (max-width:640px){ .bot-ad-card{padding:10px 8px;} }
     .bot-ad-card:hover{border-color:rgba(148,163,184,.16);box-shadow:0 1px 6px rgba(0,0,0,.15);}
     .bot-ad-card .ad-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}
     .bot-ad-card .ad-header .ad-type{font-weight:700;font-size:12px;padding:3px 10px;border-radius:6px;}
@@ -966,10 +970,28 @@ function addP2PBotStyles(){
        pegada al borde inferior de los discos (mismo <div> de fila, flex-wrap
        + order, sin tocar el markup ni el layout de escritorio). */
     @media (max-width:640px){
-      .dj-deck-row{flex-wrap:wrap;row-gap:0;justify-content:center;}
+      .dj-deck-row{flex-wrap:wrap;row-gap:10px;justify-content:center;}
       .dj-deck-row .dj-disc-big{order:1;}
       .dj-deck-row .dj-disc-compra-big{order:2;}
-      .dj-deck-row .dj-deck-screen{order:3;flex:1 1 100%;margin-top:0;}
+      .dj-deck-row .dj-deck-screen{order:3;flex:1 1 100%;}
+    }
+    /* dic 2026, pedido explícito del usuario (celular): "Límite mín/Límite
+       máx/Cantidad/Margen" vivían en .dj-topmeta-row, una fila horizontal de
+       píldoras chicas (fuente 9-12px) que en celular se amontonaba y se
+       pisaba sola (Balance quedaba tapado por Límite máx, etc.) -- a
+       diferencia de "Venta actual/Compitiendo/etc." (.dj-cell), que ya eran
+       tarjetas grandes de una sola columna. En celular, cada ítem de
+       .dj-topmeta-row pasa a ser su propia tarjeta de ancho completo, apilada
+       una debajo de otra, con el mismo look (fondo/borde/tamaño de letra) que
+       .dj-cell -- "Margen" (que YA es un .dj-cell) no necesita cambios, solo
+       hereda flex-direction:column del padre. */
+    @media (max-width:640px){
+      .dj-topmeta-row{flex-direction:column;align-items:stretch;gap:8px;}
+      .dj-topmeta-item{width:100%;box-sizing:border-box;background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;}
+      .dj-topmeta-item .dj-topmeta-label{font-size:9px;}
+      .dj-topmeta-item .dj-topmeta-value{font-size:17px;}
+      input.dj-topmeta-edit-input{width:160px !important;max-width:100%;font-size:15px !important;padding:6px 8px !important;}
+      .dj-topmeta-balance-inline .dj-topmeta-value{font-size:13px;}
     }
     .dj-screen::before{
       content:"";
@@ -1025,6 +1047,12 @@ function addP2PBotStyles(){
     @media (max-width:860px){
       #view-p2p-bot{ margin:0; }
       #view-p2p-bot .section-card{ padding-left:18px; padding-right:18px; }
+    }
+    /* dic 2026, pedido explícito del usuario: achicar esta capa más todavía
+       en celular (ver comentario grande en .content, onze-panel.html, sobre
+       las "varias capas" que achicaban el panel). */
+    @media (max-width:640px){
+      #view-p2p-bot .section-card{ padding-left:6px; padding-right:6px; }
     }
     .dj-cell{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px 10px;min-width:0;}
     .dj-cell-label{font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5b6b85;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -1299,6 +1327,21 @@ function addP2PBotStyles(){
        2026, mockup aprobado por el usuario). */
     .dj-top5-apply-btn{flex:0 0 auto;font-family:'Oswald',sans-serif;background:linear-gradient(145deg,#fb7185,#e11d48);border:none;color:#fff;font-size:9px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:4px 9px;border-radius:6px;cursor:pointer;box-shadow:0 0 10px rgba(251,113,133,.45);}
     .dj-top5-apply-btn:hover{box-shadow:0 0 14px rgba(251,113,133,.65);}
+    /* dic 2026, pedido explícito del usuario: "Aplicar" se salía de la
+       pantalla en celular -- la fila (rank+nombre+cantidad+mín-máx+precio+
+       margen+botón) tiene varias columnas con ancho mínimo fijo que sumadas
+       superan el ancho real del celular. Se angostan esos mínimos y las
+       fuentes en celular, y se deja scroll horizontal DENTRO de la tabla
+       como red de seguridad (nunca corta "Aplicar" fuera de alcance, aunque
+       algún nombre de competidor sea largo). */
+    @media (max-width:640px){
+      .dj-top5{overflow-x:auto;}
+      .dj-top5-row{gap:5px;}
+      .dj-top5-cap{min-width:46px;font-size:9.5px;}
+      .dj-top5-price{min-width:50px;font-size:12px;}
+      .dj-top5-margin{min-width:36px;font-size:10.5px;}
+      .dj-top5-apply-btn{font-size:8px;padding:4px 6px;}
+    }
     .dj-ctrl-row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
     /* switches tipo interruptor físico con luz LED (dic 2026, mockup
        aprobado por el usuario) -- el punto de luz es un ::before puramente

@@ -132,8 +132,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[1600px] px-4 py-4">
-        <div className="overflow-hidden rounded-2xl" style={{border: "1px solid rgba(45,212,255,0.15)", background: "transparent", boxShadow: "0 10px 40px rgba(0,0,0,0.5)"}}>
+      <div className="mx-auto w-full max-w-[1600px] px-0 py-2 sm:px-4 sm:py-4">
+        <div className="overflow-hidden rounded-none sm:rounded-2xl" style={{border: "1px solid rgba(45,212,255,0.15)", background: "transparent", boxShadow: "0 10px 40px rgba(0,0,0,0.5)"}}>
           <iframe
             src={panelSrc}
             title="ONZE Panel"
