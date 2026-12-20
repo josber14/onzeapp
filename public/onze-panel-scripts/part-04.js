@@ -89,7 +89,11 @@ function addP2PBotStyles(){
   style.textContent = `
     /* ===== TRADING DASHBOARD THEME ===== */
     .bot-view-inner{display:flex;flex-direction:column;gap:16px;}
-    .bot-exchange-tabs{display:flex;gap:6px;flex-wrap:wrap;}
+    /* "esto quiero que vaya uno abajo del otro" (dic 2026, pedido explícito
+       del usuario sobre la tarjeta Exchange): antes Binance/Bybit quedaban
+       lado a lado y OKX solo abajo (flex-wrap) -- ahora los 3 van siempre
+       en columna, uno debajo del otro. */
+    .bot-exchange-tabs{display:flex;flex-direction:column;gap:6px;}
     .bot-exchange-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#94a3b8;cursor:pointer;font-weight:700;font-size:13px;transition:all .15s;font-family:inherit;backdrop-filter:blur(8px);}
     .bot-exchange-btn:hover{border-color:rgba(148,163,184,.3);background:rgba(15,23,42,.7);color:#e2e8f0;}
     .bot-exchange-btn.active{border-color:var(--brand);background:linear-gradient(135deg,rgba(37,99,235,.2),rgba(37,99,235,.08));color:#fff;box-shadow:0 0 20px rgba(37,99,235,.15),inset 0 1px 0 rgba(255,255,255,.06);}
@@ -124,10 +128,14 @@ function addP2PBotStyles(){
        pantalla DJ (.dj-display) que el resto del panel, con un cuadro por
        función en vez de controles sueltos al lado del título. */
     .dj-header-display{position:relative;background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%);border-radius:16px;padding:14px;border:1px solid #2b2b35;box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 14px 26px -14px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.03);}
-    .dj-header-grid{display:grid;grid-template-columns:1.3fr 1.1fr 1fr 0.9fr;gap:10px;align-items:stretch;}
+    .dj-header-grid{display:grid;grid-template-columns:1.1fr 1fr 0.9fr 0.8fr 1.2fr;gap:10px;align-items:stretch;}
     @media (max-width:860px){ .dj-header-grid{grid-template-columns:1fr;} }
     .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
-    .dj-header-box .bot-control-row{padding:0;background:none;border:none;backdrop-filter:none;}
+    /* "aca igual" (dic 2026, mismo pedido sobre la tarjeta Control): antes
+       Iniciar/Detener quedaban lado a lado y Panel P2P solo abajo -- ahora
+       los 3 botones van siempre en columna, uno debajo del otro. */
+    .dj-header-box .bot-control-row{padding:0;background:none;border:none;backdrop-filter:none;flex-direction:column;align-items:stretch;}
+    .dj-header-box .bot-control-row .btn{width:100%;}
     .dj-header-box .bot-control-row .btn{padding:7px 12px;font-size:11px;}
     /* "esta tarjeta que sea tipo como la pantalla que trae el display donde
        se ven los nombres de la musica" (dic 2026, pedido explícito del
@@ -412,9 +420,21 @@ function addP2PBotStyles(){
     .acct-icon-btn.is-warn{border-color:rgba(248,113,113,.25);background:rgba(220,38,38,.08);}
     .acct-icon-btn.is-ok{border-color:rgba(74,222,128,.3);background:rgba(22,163,74,.14);}
     .acct-icon-btn.is-danger{border-color:rgba(248,113,113,.2);background:rgba(127,29,29,.12);}
-    .bot-acct-btn,.bot-pair-btn{border:1.5px solid rgba(148,163,184,.18);background:linear-gradient(145deg,#1c1d24,#121318);color:#94a3b8;cursor:pointer;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);transition:all .15s;border-radius:8px !important;}
-    .bot-acct-btn.active{border-color:#00d4ff;background:linear-gradient(145deg,#061820,#030d12);color:#9eecff;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(0,212,255,.9), 0 0 16px rgba(0,212,255,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(0,212,255,.7);}
-    .bot-pair-btn.active{border-color:#34d399;background:linear-gradient(145deg,#06200f,#030f08);color:#aef7d4;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(52,211,153,.7);}
+    /* "cuando estoy con el click del mouse arriba del boton se ve asi
+       [oscuro con borde] pero cuando quito el mouse se ve asi [azul
+       plano]" (dic 2026, hallazgo real, no era hover): el botón "btn"
+       genérico del panel (#onze-global-button-polish en onze-panel.html,
+       selector "button.btn") tiene MÁS especificidad (0,1,1) que
+       ".bot-acct-btn"/".bot-pair-btn" solos (0,1,0) -- le ganaba al estado
+       SIN seleccionar (por eso se veía azul plano "normal"), pero el
+       estado ".active" (0,2,0) sí le ganaba, por eso solo se veía bien
+       seleccionado. Se agrega !important a las propiedades que compiten
+       con ese botón genérico para que ambos estados (seleccionado y no)
+       respeten SIEMPRE el diseño de pad DJ, sin depender de cuál sea más
+       específico. */
+    .bot-acct-btn,.bot-pair-btn{border:1.5px solid rgba(148,163,184,.18) !important;background:linear-gradient(145deg,#1c1d24,#121318) !important;color:#94a3b8 !important;cursor:pointer;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05) !important;transition:all .15s;border-radius:8px !important;}
+    .bot-acct-btn.active{border-color:#00d4ff !important;background:linear-gradient(145deg,#061820,#030d12) !important;color:#9eecff !important;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(0,212,255,.9), 0 0 16px rgba(0,212,255,.45) !important;transform:translateY(1px);text-shadow:0 0 8px rgba(0,212,255,.7);}
+    .bot-pair-btn.active{border-color:#34d399 !important;background:linear-gradient(145deg,#06200f,#030f08) !important;color:#aef7d4 !important;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45) !important;transform:translateY(1px);text-shadow:0 0 8px rgba(52,211,153,.7);}
     .p2p-resumen-tab{background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.15);color:#94a3b8;cursor:pointer;transition:all .15s;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;}
     .p2p-resumen-tab.active{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#34d399;}
     .ajustes-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
@@ -1275,15 +1295,23 @@ function addP2PBotStyles(){
             </div>
             <div class="dj-header-box">
               <div class="dj-box-label">Cuenta</div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <div id="botAcctSwitcher" style="display:flex;gap:6px;">
-                  <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
-                  <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
-                </div>
-                <div id="botPairSwitcher" style="display:flex;gap:6px;">
-                  <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
-                  <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
-                </div>
+              <!-- "dividir entre cuentas y pais o poner pais en otra
+                   tarjeta porque confunde" (dic 2026, pedido explícito del
+                   usuario): antes ONZE/ZINPLE y CLP/VES vivían juntos en la
+                   misma tarjeta "Cuenta" -- ahora cada switcher tiene su
+                   propia tarjeta separada, "Cuenta" (ONZE/ZINPLE) y "País"
+                   (CLP/VES), para que no se mezclen dos decisiones
+                   distintas en un solo cuadro. -->
+              <div id="botAcctSwitcher" style="display:flex;gap:6px;">
+                <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
+                <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
+              </div>
+            </div>
+            <div class="dj-header-box">
+              <div class="dj-box-label">País</div>
+              <div id="botPairSwitcher" style="display:flex;gap:6px;">
+                <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+                <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
               </div>
             </div>
             <!-- "me refiero a la tarjeta de color verde q indicaba cuales
