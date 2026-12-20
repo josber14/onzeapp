@@ -993,20 +993,16 @@ function addP2PBotStyles(){
     .dj-limits-input::placeholder{color:#475569;}
     .dj-box{margin-top:10px;}
     .dj-box-label{font-family:'Oswald',sans-serif;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8c9bb5;margin-bottom:6px;}
-    /* "quiero q vaya aqui el margen de seguridad... como en la linea donde
-       dice venta exactamente" (dic 2026, pedido explícito del usuario) --
-       Margen seguridad comparte la línea del título "🟢 Venta" en vez de
-       tener su propia fila o ir en la grilla de pads. Reusa el mismo
-       .dj-stepper-card de siempre (nada nuevo), solo que acá vive dentro
-       de una fila flex al lado del label. */
-    .dj-box-label-row{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
-    .dj-box-label-row .dj-box-label{margin-bottom:0;flex:0 0 auto;}
-    /* "ponlo en un cuadro pequeño... que sea asi como del tamaño de la
-       tarjeta de margen" (dic 2026, pedido explícito del usuario, 3er
-       ajuste): sin flex:1 no estira para llenar toda la fila -- queda
-       chico, del ancho de su propio contenido, igual que la celda
-       "MARGEN" de más abajo. */
-    .dj-box-label-row .dj-stepper-card{flex:0 0 auto;padding:2px 10px;}
+    /* "margen de seguidad ponlo al lado de intervalo de ciclo mejor del
+       lado izquierdo" (dic 2026, pedido explícito del usuario, 3er ajuste
+       de ubicación): Margen seguridad vuelve a vivir en la grilla de pads
+       de siempre -- pero sin esta regla, su .dj-stepper-card base trae
+       flex:1 (pensado para su fila ancha original) y se estira para llenar
+       todo el resto de la fila dentro del flex-wrap de .dj-pads-grid,
+       chocando/superponiéndose con el pad de al lado (mismo bug ya visto
+       una vez con "Filtrar pago"). flex:0 0 auto lo deja del ancho de su
+       propio contenido, como cualquier otro pad. */
+    .dj-pads-grid .dj-stepper-card{flex:0 0 auto;}
     /* dic 2026, pedido explícito del usuario: "Límite"/"Capital
        competidor"/"Margen deseado" deben quedar UNO AL LADO DEL OTRO, no
        apilados -- inline-block hace que se acomoden en fila (y recién
@@ -4734,8 +4730,20 @@ function addP2PBotStyles(){
     var manualInput = (src === 'manual')
       ? ('<input type="text" inputmode="decimal" class="dj-limits-input" placeholder="Precio de referencia (' + escHtml(fiat) + ')" value="' + (manualRefPrice != null ? Number(manualRefPrice).toFixed(2) : '') + '" style="margin-top:6px;" onblur="window.botSetLiveMonitorManualRefPrice(\'' + realId + '\', this.value)" onkeydown="if(event.key===\'Enter\'){window.botSetLiveMonitorManualRefPrice(\'' + realId + '\', this.value);this.blur();}">')
       : '';
+    // "necesito saber cual es el precio del capacity tiene que mostrarme ese
+    // valor del capacity q este activo como salia en la configuracion
+    // vieja" (dic 2026, pedido explícito del usuario): el valor real del
+    // Capacity activo (mismo getActiveCapacityBuyPrice de siempre, el que ya
+    // usa el hint viejo CapacityPriceHint) ahora se muestra directo en el
+    // pad, visible aunque esté cerrado -- no hace falta reabrir ni buscar
+    // en otro lado.
+    var capacityPrice = (src !== 'manual') ? getActiveCapacityBuyPrice(fiat) : null;
+    var capacityHint = capacityPrice
+      ? ('<div class="dj-pad-subvalue">Capacity: ' + Number(capacityPrice).toFixed(priceDecimalsFor(fiat)) + ' ' + escHtml(fiat) + '</div>')
+      : '';
     return '<div class="dj-box-limits dj-pad-pricesource">' +
       '<button type="button" class="dj-limits-btn" onclick="window.botToggleLiveMonitorPriceSource(\'' + realId + '\')"><span class="dj-pad-label">Precio fuente</span><span class="dj-pad-value">' + (currentLabel ? currentLabel.label : '—') + ' ▾</span></button>' +
+      capacityHint +
       '<div class="dj-limits-panel" style="' + (open ? '' : 'display:none;') + '">' +
         '<div class="dj-limits-chips">' + chipsHtml + '</div>' +
         manualInput +
@@ -5384,18 +5392,9 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">' + (isCompetitorModeView ? 'no aplica en modo Competidor' : 'sin datos aún') + '</div>') +
       '</div>';
 
-    // "quiero q vaya aqui el margen de seguridad... como en la linea donde
-    // dice venta exactamente" (dic 2026, pedido explícito del usuario, 2do
-    // ajuste de ubicación): ni en la grilla de pads (se superponía con
-    // Filtrar pago) ni como fila propia arriba de Límite -- en la misma
-    // línea que la etiqueta "🟢 Venta", aprovechando el espacio vacío a la
-    // derecha. Mismo campo real de siempre (botSafeMarginPct).
     var ventaBox =
       '<div class="dj-box dj-box-venta">' +
-        '<div class="dj-box-label-row">' +
-          '<div class="dj-box-label">🟢 Configuración</div>' +
-          botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
-        '</div>' +
+        '<div class="dj-box-label">🟢 Configuración</div>' +
         '<div class="dj-pads-grid">' +
           botDjStrategyBlock(realId, currentStrategy, isBuyAd) +
           botDjTop1DiffBlock(realId, currentTop1Diff, fiat) +
@@ -5415,6 +5414,13 @@ function addP2PBotStyles(){
           // nunca se agregó acá en Venta -- quedaba sin forma de cambiarlo
           // desde que se ocultó la Configuración vieja.
           botDjPayTypeBlock(realId, adState.botCompetePayTypes) +
+          // "margen de seguidad ponlo al lado de intervalo de ciclo mejor
+          // del lado izquierdo" (dic 2026, pedido explícito del usuario,
+          // 3er ajuste de ubicación): ni arriba junto a "Configuración", ni
+          // en su propia fila -- vuelve a la grilla de pads de siempre,
+          // justo a la izquierda de "Intervalo ciclo". Mismo campo real de
+          // siempre (botSafeMarginPct).
+          botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
           botDjCycleIntervalBlock(realId, currentCycleInterval) +
           botDjMinAdDiffBlock(realId, currentMinAdDiff) +
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
