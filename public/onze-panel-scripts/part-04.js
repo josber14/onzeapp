@@ -144,12 +144,11 @@ function addP2PBotStyles(){
        párrafo de texto que se cortaba mal. */
     .dj-lcd-title{position:relative;z-index:1;font-family:'Oswald',sans-serif;font-size:9px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:#3d4a60;margin-bottom:7px;}
     .dj-lcd-exchange-list{position:relative;z-index:1;display:flex;flex-direction:column;gap:4px;}
-    .dj-lcd-exchange-row{display:flex;align-items:center;gap:8px;padding:3px 7px;border-radius:5px;background:rgba(255,255,255,.015);transition:background .25s;}
-    .dj-lcd-exchange-row.running{background:rgba(52,211,153,.07);}
-    .dj-lcd-exchange-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:#2a2d38;box-shadow:inset 0 1px 1px rgba(0,0,0,.6);transition:all .25s;}
-    .dj-lcd-exchange-row.running .dj-lcd-exchange-dot{background:#34d399;box-shadow:0 0 8px 1px rgba(52,211,153,.7);animation:pulse-dot 1.5s infinite;}
-    .dj-lcd-exchange-name{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-size:12px;font-weight:700;letter-spacing:.4px;color:#3d4a60;transition:color .25s;}
-    .dj-lcd-exchange-row.running .dj-lcd-exchange-name{color:#8ef0c4;text-shadow:0 0 6px rgba(52,211,153,.35);}
+    .dj-lcd-exchange-row{display:flex;align-items:center;gap:8px;padding:3px 7px;border-radius:5px;background:rgba(52,211,153,.09);}
+    .dj-lcd-exchange-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:#22e8a0;box-shadow:0 0 9px 2px rgba(34,232,160,.8);animation:pulse-dot 1.5s infinite;}
+    .dj-lcd-exchange-name{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-size:12px;font-weight:700;letter-spacing:.4px;color:#4ade80;text-shadow:0 0 7px rgba(74,222,128,.5);}
+    .dj-lcd-exchange-empty{display:none;font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-size:12px;color:#3d4a60;padding:3px 7px;}
+    .dj-lcd-exchange-empty.shown{display:block;}
 
     /* "los botones de esa parte de arriba que sea asi de colores y como con
        efecto 3d q se vea como el boton hacia fuera y si se unde es porque
@@ -162,11 +161,16 @@ function addP2PBotStyles(){
        físicamente presionado. El color de cada familia (azul Exchange,
        cian cuenta, verde par) se mantiene igual que antes, solo se le suma
        el relieve. */
-    .bot-exchange-btn{box-shadow:2px 2px 5px rgba(0,0,0,.5), -1px -1px 3px rgba(255,255,255,.03), inset 0 1px 0 rgba(255,255,255,.04);}
-    .bot-exchange-btn.active{box-shadow:inset 2px 2px 6px rgba(0,0,0,.6), inset -1px -1px 3px rgba(255,255,255,.03), 0 0 16px rgba(37,99,235,.18);transform:translateY(1px);}
-    .bot-acct-btn,.bot-pair-btn{background:linear-gradient(145deg,#23242b,#15161b);box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);transition:all .12s ease;}
-    .bot-acct-btn.active{background:linear-gradient(145deg,#0a1e28,#081318);box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(0,212,255,.1);transform:translateY(1px);}
-    .bot-pair-btn.active{background:linear-gradient(145deg,#082a1b,#061710);box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(52,211,153,.1);transform:translateY(1px);}
+    /* "los botones te pedi q fueran como la foto q te mande" (dic 2026,
+       segundo pedido explícito -- el primer intento con solo sombra no
+       alcanzó): ahora se parece más a la foto real de los pads del
+       controlador -- borde de color brillante + glow hacia afuera cuando
+       está encendido/seleccionado (como SYNC/CUE/PLAY en la foto), cara
+       oscura con un borde apagado cuando no está seleccionado. El de
+       "presionado" (seleccionado) sigue hundiéndose (sombra inset + 1px
+       hacia abajo), el de "afuera" (no seleccionado) sigue saliente. */
+    .bot-exchange-btn{border:1.5px solid rgba(148,163,184,.18);background:linear-gradient(145deg,#1c1d24,#121318);box-shadow:2px 2px 5px rgba(0,0,0,.5), -1px -1px 3px rgba(255,255,255,.03), inset 0 1px 0 rgba(255,255,255,.05);}
+    .bot-exchange-btn.active{border-color:#2dd4ff;background:linear-gradient(145deg,#0a1820,#060d12);color:#baf2ff;box-shadow:inset 2px 2px 6px rgba(0,0,0,.65), inset -1px -1px 3px rgba(255,255,255,.03), 0 0 4px rgba(45,212,255,.9), 0 0 18px rgba(45,212,255,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(45,212,255,.7);}
 
     /* Status Indicator */
     .bot-status-indicator{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.2px;}
@@ -408,10 +412,9 @@ function addP2PBotStyles(){
     .acct-icon-btn.is-warn{border-color:rgba(248,113,113,.25);background:rgba(220,38,38,.08);}
     .acct-icon-btn.is-ok{border-color:rgba(74,222,128,.3);background:rgba(22,163,74,.14);}
     .acct-icon-btn.is-danger{border-color:rgba(248,113,113,.2);background:rgba(127,29,29,.12);}
-    .bot-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
-    .bot-acct-btn.active{background:rgba(0,212,255,.12);color:#00d4ff;}
-    .bot-pair-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
-    .bot-pair-btn.active{background:rgba(52,211,153,.14);color:#34d399;}
+    .bot-acct-btn,.bot-pair-btn{border:1.5px solid rgba(148,163,184,.18);background:linear-gradient(145deg,#1c1d24,#121318);color:#94a3b8;cursor:pointer;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);transition:all .15s;border-radius:8px !important;}
+    .bot-acct-btn.active{border-color:#00d4ff;background:linear-gradient(145deg,#061820,#030d12);color:#9eecff;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(0,212,255,.9), 0 0 16px rgba(0,212,255,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(0,212,255,.7);}
+    .bot-pair-btn.active{border-color:#34d399;background:linear-gradient(145deg,#06200f,#030f08);color:#aef7d4;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(52,211,153,.7);}
     .p2p-resumen-tab{background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.15);color:#94a3b8;cursor:pointer;transition:all .15s;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;}
     .p2p-resumen-tab.active{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#34d399;}
     .ajustes-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
@@ -1273,13 +1276,13 @@ function addP2PBotStyles(){
             <div class="dj-header-box">
               <div class="dj-box-label">Cuenta</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <div id="botAcctSwitcher" style="display:flex;gap:4px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
-                  <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
-                  <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
+                <div id="botAcctSwitcher" style="display:flex;gap:6px;">
+                  <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
+                  <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
                 </div>
-                <div id="botPairSwitcher" style="display:flex;gap:4px;border:1px solid rgba(148,163,184,.15);border-radius:8px;overflow:hidden;">
-                  <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
-                  <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="border-radius:0;padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
+                <div id="botPairSwitcher" style="display:flex;gap:6px;">
+                  <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
+                  <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
                 </div>
               </div>
             </div>
@@ -1305,19 +1308,27 @@ function addP2PBotStyles(){
                    archivo). -->
               <div class="dj-lcd-screen">
                 <div class="dj-lcd-title">Bot Activos</div>
+                <!-- "ponle color tipo verde que si estan activos aparecen
+                     si no esta activo no aparece el nombre ahi" (dic 2026,
+                     pedido explícito del usuario): las filas arrancan
+                     ocultas (display:none inline) -- updateBotUI() solo
+                     muestra la fila (y la enciende en verde) del exchange
+                     que de verdad tiene el bot corriendo en este momento;
+                     el resto queda sin mostrarse, no solo atenuado. -->
                 <div id="botExchangeStatusList" class="dj-lcd-exchange-list">
-                  <div class="dj-lcd-exchange-row" data-exchange="binance">
+                  <div class="dj-lcd-exchange-row" data-exchange="binance" style="display:none;">
                     <span class="dj-lcd-exchange-dot"></span>
                     <span class="dj-lcd-exchange-name">Binance</span>
                   </div>
-                  <div class="dj-lcd-exchange-row" data-exchange="bybit">
+                  <div class="dj-lcd-exchange-row" data-exchange="bybit" style="display:none;">
                     <span class="dj-lcd-exchange-dot"></span>
                     <span class="dj-lcd-exchange-name">Bybit</span>
                   </div>
-                  <div class="dj-lcd-exchange-row" data-exchange="okx">
+                  <div class="dj-lcd-exchange-row" data-exchange="okx" style="display:none;">
                     <span class="dj-lcd-exchange-dot"></span>
                     <span class="dj-lcd-exchange-name">OKX</span>
                   </div>
+                  <div id="botExchangeStatusEmpty" class="dj-lcd-exchange-empty">Sin bots activos</div>
                 </div>
               </div>
             </div>
@@ -7285,21 +7296,31 @@ function addP2PBotStyles(){
     var anyRunning = status._allExchanges ? Object.values(status._allExchanges).some(function(v){ return v; }) : status.running;
 
     // "cambiale el diseño de escrito pues tipo bot activos y salen los 3
-    // uno abajo del otro" (dic 2026, pedido explícito del usuario): la
-    // pantalla "Estado" ya no pinta un texto único "Ejecutando (...)" --
-    // pinta una fila por exchange (botExchangeStatusList), cada una
-    // encendida o apagada según status._allExchanges. Si esta llamada no
-    // trae _allExchanges (ej. el update optimista de botStopExchange, que
-    // ya tiene su propio refresh real en camino un instante después), no se
-    // toca ninguna fila -- mejor dejar el último estado real conocido que
-    // apagarlas todas por una falta de dato transitoria.
+    // uno abajo del otro. ponle color tipo verde que si estan activos
+    // aparecen si no esta activo no aparece el nombre ahi" (dic 2026,
+    // pedido explícito del usuario): la pantalla "Estado" ya no pinta un
+    // texto único "Ejecutando (...)" -- pinta una fila verde por exchange
+    // (botExchangeStatusList) SOLO si ese exchange puntual tiene el bot
+    // corriendo; el resto queda oculto por completo (display:none), no solo
+    // atenuado. Si esta llamada no trae _allExchanges (ej. el update
+    // optimista de botStopExchange, que ya tiene su propio refresh real en
+    // camino un instante después), no se toca ninguna fila -- mejor dejar
+    // el último estado real conocido que ocultarlas todas por una falta de
+    // dato transitoria.
     if(status._allExchanges){
       var exchangeList = document.getElementById("botExchangeStatusList");
       if(exchangeList){
+        var anyExchangeShown = false;
         Object.keys(status._allExchanges).forEach(function(exKey){
           var row = exchangeList.querySelector('[data-exchange="' + exKey + '"]');
-          if(row) row.classList.toggle("running", !!status._allExchanges[exKey]);
+          if(row){
+            var isRunning = !!status._allExchanges[exKey];
+            row.style.display = isRunning ? "flex" : "none";
+            if(isRunning) anyExchangeShown = true;
+          }
         });
+        var emptyEl = document.getElementById("botExchangeStatusEmpty");
+        if(emptyEl) emptyEl.classList.toggle("shown", !anyExchangeShown);
       }
     }
     // Update exchange KPI
