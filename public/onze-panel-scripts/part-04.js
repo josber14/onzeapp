@@ -723,6 +723,13 @@ function addP2PBotStyles(){
     .bot-monitor-toggle:hover{color:#e2e8f0;border-color:rgba(148,163,184,.4);}
     .bot-monitor-screen.flat ~ .bot-monitor-toggle, .bot-monitor-wrap:has(.bot-monitor-screen.flat) .bot-monitor-toggle{transform:rotate(180deg);}
     @media (max-width:860px){ .bot-monitor-screen{transform:rotateX(0deg) !important;} .bot-monitor-toggle{display:none;} }
+    /* "ahora vamos a rediseñar todo esto con el mismo estilo de lo que ya
+       venimos haciendo" (dic 2026, pedido explícito del usuario, sobre
+       Resumen Combinado y Ciclo de Ventas) -- OJO: .bot-cycle-tile (sin
+       el "2") se reusa en MUCHOS otros lugares (modales de Historial,
+       Exportar, Contabilidad VES, etc.), así que se deja intacto; solo se
+       toca .bot-cycle-tile2 (el usado en el grid principal del ciclo) y
+       las tarjetas .bot-combined-card/.bot-cycle-card. */
     .bot-cycle-tile{background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:9px 12px;min-width:0;}
     .bot-cycle-tile-label{font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;}
     /* Bug visual confirmado (oct 2026): numeros de orden largos (20 digitos)
@@ -737,11 +744,12 @@ function addP2PBotStyles(){
        ciclo individual (que usa .bot-cycle-tile de arriba), para que se
        note de un vistazo que es un total aparte y no otro dato más del
        mismo ciclo. */
-    .bot-combined-card{background:linear-gradient(135deg,rgba(0,212,255,.07),rgba(124,58,237,.05));border:1px solid rgba(0,212,255,.22);border-radius:14px;padding:14px 16px;box-shadow:0 0 0 1px rgba(0,212,255,.04) inset;}
-    .bot-combined-title{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
+    .bot-combined-card{position:relative;overflow:hidden;background:radial-gradient(130% 150% at 12% -10%, rgba(45,212,255,.08), transparent 55%), #070a10;border:1px solid rgba(0,212,255,.22);border-radius:14px;padding:14px 16px;box-shadow:0 0 0 1px rgba(0,212,255,.04) inset;}
+    .bot-combined-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0px, rgba(255,255,255,.012) 1px, transparent 1px, transparent 3px);}
+    .bot-combined-title{position:relative;z-index:1;display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
     .bot-combined-title .dot{width:6px;height:6px;border-radius:50%;background:#00d4ff;box-shadow:0 0 6px 1px rgba(0,212,255,.7);}
-    .bot-combined-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
-    .bot-combined-tile{background:rgba(8,15,28,.55);border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:10px 12px;}
+    .bot-combined-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
+    .bot-combined-tile{background:rgba(2,4,8,.6);border:1px solid rgba(148,163,184,.12);border-radius:10px;padding:10px 12px;}
     .bot-combined-tile-label{display:flex;align-items:center;gap:5px;font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:5px;}
     .bot-combined-tile-value{font-size:17px;font-weight:800;}
 
@@ -754,9 +762,11 @@ function addP2PBotStyles(){
        JS reemplaza el textContent completo de algunas labels (CLP
        Binance/Bybit, USDT vendidos/comprados) al refrescar -- un ícono
        metido en el texto real desaparecería en el próximo refresh. */
-    .bot-cycle-card{background:linear-gradient(160deg,rgba(5,150,105,.055),rgba(15,23,42,.3) 45%);border:1px solid rgba(52,211,153,.14);}
+    .bot-cycle-card{position:relative;overflow:hidden;background:radial-gradient(130% 150% at 12% -10%, rgba(52,211,153,.07), transparent 55%), #070a10;border:1px solid rgba(52,211,153,.14);}
+    .bot-cycle-card::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0px, rgba(255,255,255,.012) 1px, transparent 1px, transparent 3px);}
+    .bot-cycle-card > *{position:relative;z-index:1;}
     .bot-cycle-head-icon{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.25);font-size:13px;flex:0 0 auto;}
-    .bot-cycle-tile2{position:relative;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.12);border-radius:10px;padding:11px 12px 9px;overflow:hidden;}
+    .bot-cycle-tile2{position:relative;background:rgba(2,4,8,.65);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:11px 12px 9px;overflow:hidden;}
     .bot-cycle-tile2::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--bct,#475569);}
     .bot-cycle-tile2 .bot-cycle-tile-label{display:flex;align-items:center;gap:5px;}
     .bct-inicio{--bct:#64748b;}
@@ -770,10 +780,10 @@ function addP2PBotStyles(){
     .bct-total .bot-cycle-tile-label::before{content:"💵";}
     .bct-autocierre{--bct:#c084fc;}
     .bct-autocierre .bot-cycle-tile-label::before{content:"⏳";}
-    .bot-cycle-empty{margin-top:10px;padding:24px 16px;border:1px dashed rgba(148,163,184,.2);border-radius:12px;text-align:center;background:rgba(15,23,42,.2);}
+    .bot-cycle-empty{margin-top:10px;padding:24px 16px;border:1px dashed rgba(148,163,184,.18);border-radius:12px;text-align:center;background:rgba(2,4,8,.4);}
     .bot-cycle-empty .bce-icon{font-size:22px;margin-bottom:6px;display:block;opacity:.75;}
     .bot-cycle-empty p{margin:0;font-size:12px;color:#64748b;}
-    #botCycleOrdersList > div:nth-child(even){background:rgba(148,163,184,.03);}
+    #botCycleOrdersList > div:nth-child(even){background:rgba(148,163,184,.025);}
     #botCycleOrdersList > div:hover{background:rgba(0,212,255,.045);}
 
     /* Config collapsible */
@@ -1736,7 +1746,7 @@ function addP2PBotStyles(){
                   <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.3px;">🧾 Órdenes de este ciclo</div>
                   <span id="botCycleSetAsideChip" onclick="window.botCycleToggleSetAsideList()" style="display:none;cursor:pointer;font-size:10px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.3);color:#fbbf24;"></span>
                 </div>
-                <div id="botCycleOrdersList" style="max-height:220px;overflow-y:auto;border:1px solid rgba(148,163,184,.12);border-radius:8px;background:rgba(8,15,28,.35);">
+                <div id="botCycleOrdersList" style="max-height:220px;overflow-y:auto;border:1px solid rgba(148,163,184,.1);border-radius:8px;background:rgba(2,4,8,.45);">
                   <div style="color:#64748b;font-size:11px;text-align:center;padding:12px 0;">Sin órdenes todavía</div>
                 </div>
                 <div id="botCycleSetAsideList" style="display:none;margin-top:8px;border:1px solid rgba(251,191,36,.2);border-radius:8px;background:rgba(251,191,36,.04);"></div>
