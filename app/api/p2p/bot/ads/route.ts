@@ -58,6 +58,21 @@ export async function GET(req: NextRequest) {
 
     // If Binance, also try fetching live ads from Binance API
     let binanceAds: any[] = [];
+    // "no quiero que me aparezcan anuncios que no tengo activos" (dic 2026,
+    // pedido explícito del usuario) -- estas 3 banderas (una por exchange)
+    // son la pieza que faltaba para que el fallback de más abajo (filas de
+    // nuestra base sin datos en vivo) solo se use cuando la llamada en vivo
+    // REALMENTE falló (excepción), no simplemente cuando un anuncio viejo
+    // no viene en la respuesta porque ya no existe/está offline de verdad.
+    // Causa raíz confirmada en vivo: con Bybit teniendo 46 filas viejas
+    // marcadas botManaged:true (acumuladas durante meses, ninguna
+    // corresponde ya a un anuncio real -- ver el bug de "recrear anuncio"
+    // en engine.ts, que confía en que removeAd() borró de verdad sin
+    // verificarlo), la llamada en vivo a Bybit SIEMPRE tenía éxito, pero el
+    // fallback las seguía agregando a todas igual porque antes no existía
+    // ninguna forma de distinguir "la llamada en vivo falló" de "esta fila
+    // vieja simplemente ya no aparece en la respuesta real".
+    let binanceLiveOk = false;
     if (!exchange || exchange === "binance") {
       try {
         const client = await getBinanceClient(session.tenantId, label);
@@ -159,6 +174,7 @@ export async function GET(req: NextRequest) {
               fromBinance: true,
             };
           });
+          binanceLiveOk = true;
         }
       } catch (e) {
         // silent (geo-restricted from some locations)
@@ -167,6 +183,7 @@ export async function GET(req: NextRequest) {
 
     // If Bybit, also try fetching live ads from Bybit API
     let bybitAds: any[] = [];
+    let bybitLiveOk = false;
     if (!exchange || exchange === "bybit") {
       try {
         const client = await getBybitClient(session.tenantId, label);
@@ -338,7 +355,24 @@ export async function GET(req: NextRequest) {
           const managedBybitAdIds = new Set(
             ads.filter(la => la.exchange === "bybit" && la.botEnabled && la.adId).map(la => la.adId)
           );
-          const items = rawItems.filter((a: any) => Number(a.status) === 10 || managedBybitAdIds.has(String(a.id)));
+          // dic 2026, pedido explícito del usuario ("no quiero que me
+          // aparezcan anuncios que no tengo activos"): cuando el anuncio
+          // real está offline en el momento exacto de este request (algo
+          // normal, pasa seguido entre una venta y la siguiente), su
+          // `status` es 20 -- EXACTAMENTE el mismo valor que usan los
+          // anuncios fantasma acumulados por meses (ver bug de "recrear
+          // anuncio" en engine.ts). El status solo, en un instante dado, NO
+          // alcanza para distinguir "el real, de pura casualidad offline
+          // ahora" de "un fantasma muerto que nunca va a vender nada". La
+          // señal que sí distingue, confirmada en vivo: el anuncio real
+          // tiene `lastQuantity` != `quantity` (vendió una parte real en
+          // algún momento) -- los fantasmas nunca vendieron ni un centavo,
+          // así que esos dos campos siempre son IGUALES en ellos.
+          const items = rawItems.filter((a: any) =>
+            Number(a.status) === 10 ||
+            managedBybitAdIds.has(String(a.id)) ||
+            Number(a.lastQuantity ?? a.quantity) !== Number(a.quantity)
+          );
 
           bybitAds = items.map((a: any) => {
             const localAd = ads.find(la => la.adId === a.id);
@@ -396,6 +430,7 @@ export async function GET(req: NextRequest) {
             fromBybit: true,
             };
           });
+          bybitLiveOk = true;
         }
       } catch (e) {
         // silent
@@ -419,6 +454,7 @@ export async function GET(req: NextRequest) {
     // borra lo que configuro". Ahora mapea exactamente los mismos campos que
     // ya mapean los bloques de Binance/Bybit arriba.
     let okxAds: any[] = [];
+    let okxLiveOk = false;
     if (!exchange || exchange === "okx") {
       try {
         const client = await getOkxClient(session.tenantId, label);
@@ -485,6 +521,7 @@ export async function GET(req: NextRequest) {
               });
             }
           }
+          okxLiveOk = true;
         }
       } catch (e) {
         // silent -- misma convencion que Binance/Bybit arriba
@@ -515,7 +552,28 @@ export async function GET(req: NextRequest) {
     // engine.ts) -- es solo "este anuncio es mío, lo configuré acá", y se
     // mantiene en true aunque el Bot esté apagado (ver botToggleAdMain en
     // part-04.js).
-    const merged = [...binanceAds, ...bybitAds, ...okxAds, ...ads.filter(a => a.botManaged).map(a => ({
+    //
+    // dic 2026, bug real confirmado en vivo ("no quiero que me aparezcan
+    // anuncios que no tengo activos", pedido explícito del usuario): el
+    // comentario de arriba decía "esto solo se usa si la llamada en vivo
+    // falla", pero el código nunca chequeaba eso -- se agregaban TODAS las
+    // filas botManaged:true sin importar si la llamada en vivo tuvo éxito.
+    // Con Bybit en particular, había 46 filas viejas (meses de anuncios ya
+    // no existentes, acumuladas por un bug de "recrear anuncio" en
+    // engine.ts que confía en que removeAd() borró de verdad sin
+    // verificarlo) que NUNCA chocan con la respuesta real de Bybit (porque
+    // ya no son anuncios reales), así que el deduplicado de más abajo nunca
+    // las descartaba -- se mostraban las 46 siempre, junto al anuncio real.
+    // Ahora cada exchange solo cae en este fallback si su propia llamada en
+    // vivo falló de verdad (excepción, ver bybitLiveOk/binanceLiveOk/
+    // okxLiveOk más arriba) -- si la llamada tuvo éxito, se confía 100% en
+    // lo que esa respuesta real trajo, sin agregar nada más desde la base.
+    const dbFallback = ads.filter(a => a.botManaged && !(
+      (a.exchange === "binance" && binanceLiveOk) ||
+      (a.exchange === "bybit" && bybitLiveOk) ||
+      (a.exchange === "okx" && okxLiveOk)
+    ));
+    const merged = [...binanceAds, ...bybitAds, ...okxAds, ...dbFallback.map(a => ({
       id: a.id,
       exchange: a.exchange,
       adId: a.adId,

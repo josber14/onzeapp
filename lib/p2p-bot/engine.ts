@@ -3109,6 +3109,32 @@ async function claimBybitRecreateLock(managedAdDbId: number): Promise<boolean> {
 // del mismo lado/moneda/precio que el que se acaba de publicar, que no sea
 // ninguno de los ids que ya conocíamos de antes -- si aparece uno, es casi
 // seguro el que se acaba de crear.
+// dic 2026, bug real confirmado en vivo (pedido explícito del usuario: "no
+// quiero que me aparezcan anuncios que no tengo activos"): client.removeAd()
+// (POST /v5/p2p/item/cancel) puede responder {"retCode":0,"retMsg":"SUCCESS"}
+// SIN borrar de verdad un anuncio que está offline -- confirmado probando 9
+// veces seguidas contra la cuenta real (ningún error, pero el anuncio seguía
+// ahí, sin cambios, incluso 8+ segundos después). Las dos recreaciones de
+// abajo (tras 912300077 y tras rate-limit 912120050) confiaban en que la
+// AUSENCIA de excepción de removeAd() probaba que el anuncio ya no existía
+// -- con esa confianza rota, cada vez que removeAd() no-opeaba en silencio
+// se creaba un anuncio nuevo AL LADO del viejo (que nunca se fue), en vez de
+// reemplazarlo. Así se acumularon, durante meses, los anuncios "fantasma"
+// que el usuario reportó. Esta función verifica contra la lista REAL de
+// Bybit si el id sigue existiendo, en vez de confiar en la respuesta de
+// removeAd().
+async function bybitAdStillExists(client: BybitP2PClient, adId: string): Promise<boolean> {
+  try {
+    const myAdsRes = await client.getMyAds(1, 50);
+    const items: any[] = myAdsRes?.result?.items || [];
+    return items.some((a: any) => String(a.id) === String(adId));
+  } catch {
+    // Si ni siquiera se pudo consultar, no hay forma de confirmar el borrado
+    // -- más seguro asumir que SIGUE existiendo (evita crear un duplicado).
+    return true;
+  }
+}
+
 async function postAdRecoveringId(
   client: BybitP2PClient,
   postFields: any,
@@ -3777,11 +3803,20 @@ async function runBybitCycle(
 
             let removed = false;
             for (let retry = 0; retry < 3; retry++) {
-              try { await client.removeAd(adId); removed = true; break; }
+              try {
+                await client.removeAd(adId);
+                // removeAd() puede responder "éxito" sin borrar de verdad un
+                // anuncio offline (ver comentario en bybitAdStillExists) --
+                // no se confía en la ausencia de excepción, se re-consulta.
+                await new Promise(r => setTimeout(r, 1500));
+                const stillThere = await bybitAdStillExists(client, adId);
+                if (!stillThere) { removed = true; break; }
+                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} respondió "éxito" pero el anuncio sigue en Bybit -- no se confía, reintentando`);
+              }
               catch (removeErr: any) {
                 await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} falló: ${removeErr.message}`);
-                if (retry < 2) await new Promise(r => setTimeout(r, 2000));
               }
+              if (retry < 2) await new Promise(r => setTimeout(r, 2000));
             }
 
             if (!removed) {
@@ -3899,11 +3934,20 @@ async function runBybitCycle(
 
             let removed = false;
             for (let retry = 0; retry < 3; retry++) {
-              try { await client.removeAd(adId); removed = true; break; }
+              try {
+                await client.removeAd(adId);
+                // removeAd() puede responder "éxito" sin borrar de verdad un
+                // anuncio offline (ver comentario en bybitAdStillExists) --
+                // no se confía en la ausencia de excepción, se re-consulta.
+                await new Promise(r => setTimeout(r, 1500));
+                const stillThere = await bybitAdStillExists(client, adId);
+                if (!stillThere) { removed = true; break; }
+                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} respondió "éxito" pero el anuncio sigue en Bybit -- no se confía, reintentando`);
+              }
               catch (removeErr: any) {
                 await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} falló: ${removeErr.message}`);
-                if (retry < 2) await new Promise(r => setTimeout(r, 2000));
               }
+              if (retry < 2) await new Promise(r => setTimeout(r, 2000));
             }
 
             if (!removed) {
