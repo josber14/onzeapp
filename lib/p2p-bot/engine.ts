@@ -3952,6 +3952,23 @@ async function runBybitCycle(
 
             if (!removed) {
               await log( "error", "bybit", `Ad ${adId}: no se pudo eliminar tras rate-limit, abortando recreación.`);
+              // dic 2026, bug real reportado por el usuario: removeAd() que
+              // "responde éxito" sin borrar de verdad -- visto en el código de
+              // arriba -- muy probablemente deja el anuncio OFFLINE en Bybit
+              // aunque siga existiendo (confirmado en vivo: tras este aborto,
+              // los 10 anuncios de la cuenta terminaron offline, invisibles en
+              // la app de Bybit -- que solo muestra ONLINE por defecto --
+              // aunque getMyAds() los seguía listando). Antes, acá no se hacía
+              // nada más: el anuncio quedaba abandonado hasta que alguien
+              // entrara al panel a reactivarlo a mano. Se intenta reactivar
+              // ahora mismo, igual que ya hace el otro manejador de abajo
+              // (912120031) cuando detecta un anuncio offline por otra vía.
+              try {
+                await client.reactivateOfflineAd(adId);
+                await log( "info", "bybit", `Ad ${adId}: reactivado tras el aborto de recreación.`);
+              } catch (e3: any) {
+                await log( "warn", "bybit", `Ad ${adId}: no se pudo reactivar tras el aborto (${e3.message}) -- puede que siga online y el aborto haya sido solo cautela.`);
+              }
             } else {
               let newAdId: string | null = null;
               for (let attempt = 0; attempt < 2 && !newAdId; attempt++) {

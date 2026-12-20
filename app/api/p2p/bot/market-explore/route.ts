@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { BinanceP2PClient, getBinanceCredentials } from "@/lib/p2p-bot/binance-adapter";
+import { BybitP2PClient, getBybitCredentials } from "@/lib/p2p-bot/bybit-adapter";
+import { OkxP2PClient, getOkxCredentials } from "@/lib/p2p-bot/okx-adapter";
 import { normalizeBinanceAd } from "@/lib/p2p-bot/engine";
 
 export const runtime = "nodejs";
@@ -85,35 +87,67 @@ export async function GET(req: NextRequest) {
       return Response.json({ ok: false, error: "Anuncio no encontrado" }, { status: 404 });
     }
 
-    const creds = await getBinanceCredentials(session.tenantId, label);
-    if (!creds) {
-      return Response.json({ ok: false, error: "Sin credenciales Binance" });
-    }
-    const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
-
     const fiat = String(managedAd.fiat || "CLP").toUpperCase();
+    const exchange = String(managedAd.exchange || "binance").toLowerCase();
 
-    // Mismos métodos de pago que tiene publicados ESTE anuncio en Binance
-    // (igual que el filtro "Mismos del anuncio" que ya usa el motor del bot
-    // para Compra/Venta) -- así la simulación usa exactamente los mismos
-    // comerciantes con los que el anuncio real podría competir.
+    // dic 2026, bug real reportado por el usuario ("en bybit no me sale el
+    // top 5 y en okx tampoco"): este endpoint nació pensado solo para
+    // Binance (credenciales/cliente hardcodeados) -- para un anuncio de
+    // Bybit u OKX, `getBinanceCredentials` buscaba credenciales de Binance
+    // que no tenían por qué existir para ese label, el fetch fallaba con
+    // "Sin credenciales Binance", y el panel (botFetchLiveMonitorTop5, ver
+    // part-04.js) se queda pegado en "Buscando competidores…" para siempre
+    // porque silenciosamente no actualiza nada cuando `ok:false`. Se agrega
+    // soporte real a los otros dos exchanges, reusando los mismos clientes
+    // ya probados en engine.ts (motor real de precios) -- NO se inventa
+    // ningún endpoint nuevo.
+    //
+    // Alcance de este arreglo, explicado para no prometer de más: Bybit y
+    // OKX, en el motor real (engine.ts), hoy SOLO corren el ciclo de VENTA
+    // (no existe un equivalente a processBuyAds para ellos) -- acá se
+    // refleja lo mismo: Top 5 Compra para un anuncio Bybit/OKX queda vacío
+    // a propósito (no roto, simplemente no implementado todavía, igual que
+    // el bot real). Tampoco se filtra por método de pago para estos dos
+    // (el bot real de OKX tampoco lo hace; para Bybit se deja para una
+    // próxima sesión en vez de arriesgar un filtro adivinado que vuelva a
+    // dejar la lista vacía) -- muestran el Top 5 general del mercado.
+    let client: BinanceP2PClient | BybitP2PClient | OkxP2PClient;
     let ourPayMethods: string[] = [];
-    try {
-      const detailRes: any = await client.getAdDetail(String(managedAd.adId));
-      const detail = detailRes?.data ?? detailRes;
-      const methods = detail?.tradeMethods || [];
-      const ids = methods.map((p: any) => String(p.identifier ?? p.payType ?? ""));
-      const names = methods.map((p: any) => String(p.tradeMethodName ?? p.identifier ?? ""));
-      ourPayMethods = [...new Set([...ids, ...names])].filter(Boolean);
-    } catch (e: any) {
-      return Response.json({ ok: false, error: `No se pudo leer el anuncio en Binance: ${e.message}` });
+    if (exchange === "bybit") {
+      const bybitCreds = await getBybitCredentials(session.tenantId, label);
+      if (!bybitCreds) return Response.json({ ok: false, error: "Sin credenciales Bybit" });
+      client = new BybitP2PClient(bybitCreds.apiKey, bybitCreds.secretKey);
+    } else if (exchange === "okx") {
+      const okxCreds = await getOkxCredentials(session.tenantId, label);
+      if (!okxCreds || !okxCreds.passphrase) return Response.json({ ok: false, error: "Sin credenciales OKX" });
+      client = new OkxP2PClient(okxCreds.apiKey, okxCreds.secretKey, okxCreds.passphrase);
+    } else {
+      const creds = await getBinanceCredentials(session.tenantId, label);
+      if (!creds) return Response.json({ ok: false, error: "Sin credenciales Binance" });
+      client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
+
+      // Mismos métodos de pago que tiene publicados ESTE anuncio en Binance
+      // (igual que el filtro "Mismos del anuncio" que ya usa el motor del
+      // bot para Compra/Venta) -- así la simulación usa exactamente los
+      // mismos comerciantes con los que el anuncio real podría competir.
+      try {
+        const detailRes: any = await client.getAdDetail(String(managedAd.adId));
+        const detail = detailRes?.data ?? detailRes;
+        const methods = detail?.tradeMethods || [];
+        const ids = methods.map((p: any) => String(p.identifier ?? p.payType ?? ""));
+        const names = methods.map((p: any) => String(p.tradeMethodName ?? p.identifier ?? ""));
+        ourPayMethods = [...new Set([...ids, ...names])].filter(Boolean);
+      } catch (e: any) {
+        return Response.json({ ok: false, error: `No se pudo leer el anuncio en Binance: ${e.message}` });
+      }
     }
 
-    async function fetchSide(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number, pages: number = 2) {
+    async function fetchSideBinance(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number, pages: number) {
+      const binanceClient = client as BinanceP2PClient;
       const pageNums = Array.from({ length: pages }, (_, i) => i + 1);
       const pageResults = await Promise.all(
         pageNums.map((page) =>
-          client.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page, payTypes: [], ...(amount ? { transAmount: amount } : {}) })
+          binanceClient.getOnlineAds({ asset: "USDT", fiat, tradeType: tradeTypeForApi, rows: 20, page, payTypes: [], ...(amount ? { transAmount: amount } : {}) })
         )
       );
       const combined = pageResults.flatMap((p: any) => p?.data ?? []);
@@ -160,6 +194,59 @@ export async function GET(req: NextRequest) {
         return true;
       });
       return list;
+    }
+
+    // Bybit: mismo endpoint (`item/online`) y misma forma de los campos
+    // (price/nickName/lastQuantity/minAmount/maxAmount) que ya usa
+    // runBybitCycle en engine.ts para el precio real -- no hace falta
+    // normalizar nada, topOf/topN de abajo ya los leen tal cual.
+    async function fetchSideBybit(ventaSide: boolean, minCapital: number): Promise<any[]> {
+      if (!ventaSide) return []; // Compra: no implementado todavía (ver nota de alcance arriba)
+      const bybitClient = client as BybitP2PClient;
+      let raw: any[] = [];
+      try {
+        const pageRes = await bybitClient.getOnlineAds({ tokenId: "USDT", currencyId: fiat, side: "1", page: "1", size: "100" });
+        raw = pageRes?.result?.items || [];
+      } catch (e: any) {
+        throw new Error(`Bybit getOnlineAds: ${e.message}`);
+      }
+      if (minCapital <= 0) return raw;
+      return raw.filter((c: any) => Number(c.lastQuantity ?? c.quantity ?? 0) >= minCapital);
+    }
+
+    // OKX: la forma de los campos es distinta (unitPrice, creator.nickName,
+    // availableAmount -- ver runOkxCycle en engine.ts) -- se normaliza acá a
+    // la misma forma común que ya esperan topOf/topN.
+    async function fetchSideOkx(ventaSide: boolean, minCapital: number): Promise<any[]> {
+      if (!ventaSide) return []; // Compra: no implementado todavía (ver nota de alcance arriba)
+      const okxClient = client as OkxP2PClient;
+      let raw: any[] = [];
+      try {
+        const [p1, p2] = await Promise.all([
+          okxClient.getMarketplaceList("sell", "USDT", fiat, 1),
+          okxClient.getMarketplaceList("sell", "USDT", fiat, 2),
+        ]);
+        raw = [...(p1?.data?.[0]?.sellAds || []), ...(p2?.data?.[0]?.sellAds || [])];
+      } catch (e: any) {
+        throw new Error(`OKX getMarketplaceList: ${e.message}`);
+      }
+      let list = raw.filter((c: any) => String(c.isOwner) !== "true");
+      if (minCapital > 0) list = list.filter((c: any) => Number(c.availableAmount || 0) >= minCapital);
+      return list.map((c: any) => ({
+        price: Number(c.unitPrice),
+        nickName: c.creator?.nickName || "",
+        lastQuantity: Number(c.availableAmount || 0),
+        minAmount: Number(c.minOrderSize || 0),
+        maxAmount: Number(c.maxOrderSize || 0),
+      }));
+    }
+
+    async function fetchSide(tradeTypeForApi: "SELL" | "BUY", amount: number | null, minCapital: number, pages: number = 2) {
+      // Mismo quirk ya documentado arriba: tradeTypeForApi="BUY" = lado
+      // VENTA nuestro (competidores vendiendo), "SELL" = lado COMPRA.
+      if (exchange === "bybit") return fetchSideBybit(tradeTypeForApi === "BUY", minCapital);
+      if (exchange === "okx") return fetchSideOkx(tradeTypeForApi === "BUY", minCapital);
+      return fetchSideBinance(tradeTypeForApi, amount, minCapital, pages);
     }
 
     // Compra (nosotros compradores): la API usa tradeType="SELL" para
