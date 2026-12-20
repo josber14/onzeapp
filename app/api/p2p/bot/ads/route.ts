@@ -502,9 +502,20 @@ export async function GET(req: NextRequest) {
     // catch es silencioso a propósito), el panel mostró de golpe TODO el
     // historial muerto como si fueran anuncios reales actuales. Ahora solo
     // caen acá las filas que el usuario tiene realmente gestionadas
-    // (botEnabled:true) -- las desactivadas quedan invisibles pase lo que
+    // (botManaged:true) -- las desactivadas quedan invisibles pase lo que
     // pase con la llamada en vivo, que es lo que el usuario espera ver.
-    const merged = [...binanceAds, ...bybitAds, ...okxAds, ...ads.filter(a => a.botEnabled).map(a => ({
+    //
+    // dic 2026, bug real confirmado en vivo: este filtro usaba botEnabled
+    // (el switch "Bot" ON/OFF), no botManaged -- apagar el Bot de un
+    // anuncio real (sin borrarlo, solo pausar el precio automático) hacía
+    // que, apenas la llamada en vivo tuviera CUALQUIER hipo pasajero, el
+    // anuncio desapareciera por completo del panel ("Sin anuncios
+    // disponibles"), aunque el anuncio siguiera existiendo normal en
+    // Binance. botManaged no lo usa el motor de precios para nada (ver
+    // engine.ts) -- es solo "este anuncio es mío, lo configuré acá", y se
+    // mantiene en true aunque el Bot esté apagado (ver botToggleAdMain en
+    // part-04.js).
+    const merged = [...binanceAds, ...bybitAds, ...okxAds, ...ads.filter(a => a.botManaged).map(a => ({
       id: a.id,
       exchange: a.exchange,
       adId: a.adId,

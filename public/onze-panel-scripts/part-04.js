@@ -6695,7 +6695,15 @@ function addP2PBotStyles(){
     // "SELL" -- quedaba mal etiquetado en la base para siempre, aunque la
     // pantalla lo mostrara bien (esa parte ya se corrigió leyendo el dato
     // en vivo de Binance). Mandar el lado real acá evita que se repita.
-    var body = { exchange: botSelectedExchange, botEnabled: enabled, botManaged: enabled, label: botActiveLabel || "ONZE" };
+    // dic 2026, bug real confirmado en vivo: botManaged seguía exactamente
+    // a `enabled` -- apagar el Bot (botEnabled:false) también marcaba
+    // botManaged:false, y el respaldo de /api/p2p/bot/ads (cuando la
+    // consulta en vivo a Binance tiene CUALQUIER hipo) solo muestra
+    // anuncios con botManaged:true -- el anuncio desaparecía del todo del
+    // panel con solo apagar el Bot. botManaged ahora siempre queda en
+    // true: "este anuncio es mío, lo configuré acá" no cambia por pausar
+    // el precio automático un rato.
+    var body = { exchange: botSelectedExchange, botEnabled: enabled, botManaged: true, label: botActiveLabel || "ONZE" };
     if(tradeType) body.tradeType = tradeType;
     if(adId) body.adId = String(adId);
     else if(id) body.id = Number(id);
