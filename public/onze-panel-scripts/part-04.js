@@ -5340,6 +5340,13 @@ function addP2PBotStyles(){
           botDjLimitsBlock(realId, 'venta', ventaLimit) +
           botDjCapitalBlock(realId, 'venta', ventaMinCapital) +
           botDjDiffPuntosBlock(realId, currentDiffPuntos, diffPuntosLabel) +
+          // dic 2026, bug real reportado por el usuario: "falta la opcion
+          // que compite con el mismo banco o todos los bancos" -- este pad
+          // (botCompetePayTypes de verdad, CON QUIÉN compite el bot) ya
+          // existe y se usa en Compra (ver padsGridBuy, más arriba) pero
+          // nunca se agregó acá en Venta -- quedaba sin forma de cambiarlo
+          // desde que se ocultó la Configuración vieja.
+          botDjPayTypeBlock(realId, adState.botCompetePayTypes) +
           botDjCycleIntervalBlock(realId, currentCycleInterval) +
           botDjMinAdDiffBlock(realId, currentMinAdDiff) +
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
