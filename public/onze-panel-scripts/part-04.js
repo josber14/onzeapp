@@ -141,6 +141,14 @@ function addP2PBotStyles(){
     .dj-deco-knob{position:relative;width:42px;height:42px;flex:0 0 auto;border-radius:50%;margin-top:auto;margin-bottom:6px;align-self:center;background:radial-gradient(circle at 35% 28%, #3c3f4a, #121318 72%);box-shadow:0 3px 6px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.08), inset 0 -3px 5px rgba(0,0,0,.55);}
     .dj-deco-knob::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--knob-accent);box-shadow:0 0 9px var(--knob-accent);}
     .dj-deco-knob::after{content:"";position:absolute;top:6px;left:50%;width:2px;height:12px;border-radius:1px;background:var(--knob-accent-solid);box-shadow:0 0 5px var(--knob-accent-solid);transform:translateX(-50%) rotate(-30deg);transform-origin:50% 15px;}
+    /* "en ese espacio de la derecha vas a poner el dieño q es la perilla
+       que sube y baja" (dic 2026, pedido explícito del usuario, foto de
+       referencia de un fader real de mixer) -- fader vertical puramente
+       decorativo (no controla nada real), para la tarjeta Cuenta. */
+    .dj-deco-fader{position:relative;width:30px;height:64px;flex:0 0 auto;margin-top:auto;margin-bottom:4px;display:flex;justify-content:center;}
+    .dj-deco-fader-track{width:4px;height:100%;border-radius:3px;background:linear-gradient(180deg,#0a0b0e,#1c1e24);box-shadow:inset 0 1px 2px rgba(0,0,0,.65);}
+    .dj-deco-fader-cap{position:absolute;top:36%;width:24px;height:13px;border-radius:4px;background:linear-gradient(145deg,#3c3f4a,#121318);box-shadow:0 2px 5px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.1);}
+    .dj-deco-fader-cap::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:2px;border-radius:1px;background:var(--fader-accent);box-shadow:0 0 6px var(--fader-accent);transform:translate(-50%,-50%);}
     /* "aca igual" (dic 2026, mismo pedido sobre la tarjeta Control): antes
        Iniciar/Detener quedaban lado a lado y Panel P2P solo abajo -- ahora
        los 3 botones van siempre en columna, uno debajo del otro. */
@@ -1312,22 +1320,29 @@ function addP2PBotStyles(){
                    propia tarjeta separada, "Cuenta" (ONZE/ZINPLE) y "País"
                    (CLP/VES), para que no se mezclen dos decisiones
                    distintas en un solo cuadro. -->
-              <div id="botAcctSwitcher" style="display:flex;gap:6px;">
+              <div id="botAcctSwitcher" style="display:flex;gap:6px;justify-content:center;">
                 <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
                 <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
               </div>
-              <!-- "para rellenar esos vacios vamos a ponerle como diseño
-                   algo de subir o bajar volumen o la perrilla q uno le da
-                   vuelta para subir o bajar el bajo. esto es solo diseño
-                   visual" (dic 2026, pedido explícito del usuario) -- perilla
-                   puramente decorativa (no controla nada real) para que las
-                   tarjetas Cuenta/País, que quedaron con espacio vacío
-                   abajo tras separarse, se vean como el resto del panel DJ. -->
-              <div class="dj-deco-knob" style="--knob-accent:rgba(0,212,255,.4);--knob-accent-solid:#00d4ff;" aria-hidden="true"></div>
+              <!-- "esta la vas a quitar y en ese espacio de la derecha vas a
+                   poner el dieño q es la perilla que sube y baja" (dic 2026,
+                   pedido explícito del usuario): la perilla giratoria de
+                   Cuenta se reemplaza por un fader (control deslizante, el
+                   que "sube y baja" como en un mixer real), corrido hacia la
+                   derecha de la tarjeta. Sigue siendo puramente decorativo. -->
+              <div class="dj-deco-fader" style="--fader-accent:#00d4ff;align-self:flex-end;" aria-hidden="true">
+                <div class="dj-deco-fader-track"></div>
+                <div class="dj-deco-fader-cap"></div>
+              </div>
             </div>
             <div class="dj-header-box">
               <div class="dj-box-label">País</div>
-              <div id="botPairSwitcher" style="display:flex;gap:6px;">
+              <!-- "aqui en pais coloca 2 una al lado de la otra centrada"
+                   (dic 2026, pedido explícito del usuario): CLP/VES ya
+                   estaban lado a lado -- se centran dentro de la tarjeta. La
+                   perilla giratoria se deja igual acá (el pedido de
+                   quitarla/reemplazarla por el fader era solo para Cuenta). -->
+              <div id="botPairSwitcher" style="display:flex;gap:6px;justify-content:center;">
                 <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
                 <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
               </div>
@@ -2186,8 +2201,14 @@ function addP2PBotStyles(){
 
     // Pedido explícito del usuario (dic 2026): el switcher ONZE/ZINPLE ahora
     // aplica a los 3 exchanges, no solo a Binance.
+    // BUG real encontrado (dic 2026): esto ponía display="" (vacío) para
+    // "deshacer" el display:none de applyTenantFeatureFlags, pero vaciar
+    // display borra TAMBIÉN el "flex" que el switcher necesita para poner
+    // ONZE/ZINPLE lado a lado -- el div vuelve a su display por defecto
+    // (block), y los 2 botones terminaban apilados uno debajo del otro en
+    // vez de lado a lado. Hay que restaurar "flex" explícito, no vaciarlo.
     const acctSwitcher = document.getElementById("botAcctSwitcher");
-    if(acctSwitcher) acctSwitcher.style.display = "";
+    if(acctSwitcher) acctSwitcher.style.display = "flex";
 
     // Show sections
     const adsSection = document.getElementById("botAdsSection");
