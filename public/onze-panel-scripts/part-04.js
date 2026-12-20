@@ -2299,12 +2299,19 @@ function addP2PBotStyles(){
     var pmBadges = (pms && Array.isArray(pms)) ? pms.slice(0,3) : [];
     var pmExtra = (pms && Array.isArray(pms) && pms.length > 3) ? '+' + (pms.length - 3) : '';
     const isOnline = botEnabled && (a.status === 'online' || a.isActive === true);
-    // dic 2026, pedido explícito del usuario: "en la compra que ya no sea
-    // necesario darle a configuracion y que salga la pantalla de una vez" --
-    // el bloque #adCfg_${realId} (que contiene el cuadro "En vivo" nuevo) ya
-    // NO se togglea para NINGÚN lado, queda siempre visible, igual que ya
-    // pasaba en Venta.
-    const cfgDisplay = '';
+    // dic 2026, pedido explícito del usuario: "en zinple clp me tiene que
+    // salir la configuracion vieja, este nuevo diseño por ahora solo para
+    // ves... la configuracion de clp tenemos que crearla paso a paso igual"
+    // -- el rediseño de Compra de esta sesión se probó y se armó entero
+    // sobre un anuncio VES; para CLP todavía hay que armarlo paso a paso
+    // como se hizo con VES, así que por ahora Compra en CLP vuelve a
+    // mostrar la Configuración vieja (con su propio botón para
+    // abrir/cerrar), y la tarjeta "En vivo" nueva queda visible ABAJO para
+    // seguir construyéndola de a poco, sin reemplazar nada todavía. Venta no
+    // se toca -- su rediseño es anterior a esta sesión y no fue parte de
+    // este pedido.
+    var showOldCompraUi = isBuy && a.fiat !== 'VES';
+    const cfgDisplay = showOldCompraUi ? ((window['_adCfgOpen'] && window['_adCfgOpen'][realId]) ? '' : 'none') : '';
     // Config grid template
     var strategy = a.botStrategy || 'top1';
     var top1Diff = a.botTop1Diff != null ? a.botTop1Diff : '';
@@ -2384,12 +2391,14 @@ function addP2PBotStyles(){
         <!-- dic 2026, pedido explícito del usuario: "esa función ya la
              tenemos" (toda esta fila: Vender/par, En línea, Bot/Anuncio,
              Balance/Límite) -- ya está en la tarjeta nueva "En vivo", para
-             Venta Y Compra. Se oculta siempre con "display:none" (el
+             Venta y para Compra en VES. Se oculta con "display:none" (el
              wrapper desaparece del layout sin afectar nada) en vez de
              borrar el contenido, porque #botAdMenu_${realId} (el dropdown
              real de ⋯, reusado por el botón nuevo) vive DENTRO de este
-             mismo header y tiene que seguir funcionando igual. -->
-        <div style="display:none;">
+             mismo header y tiene que seguir funcionando igual. Compra en
+             CLP todavía no tiene su rediseño armado, así que sigue
+             mostrando esta fila vieja (showOldCompraUi). -->
+        <div style="display:${showOldCompraUi ? 'contents' : 'none'};">
         <span class="sell-label${isBuy ? ' buy-label' : ''}">${isBuy ? 'Comprar' : 'Vender'}</span>
         <span style="flex:1;min-width:0;font-size:12px;font-weight:500;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${a.asset||'USDT'} / ${a.fiat||'CLP'}">${a.nickname ? '<span style=\"color:#f8fafc;font-weight:700;\">'+escHtml(a.nickname)+'</span> · ' : ''}${a.asset||'USDT'} / ${a.fiat||'CLP'}</span>
         <span class="status-badge${isOnline?'':' offline'}"><span class="dot"></span>${isOnline ? 'En línea' : 'Desconectado'}</span>
@@ -2427,7 +2436,7 @@ function addP2PBotStyles(){
           <button class="menu-item danger" onclick="event.stopPropagation();window.botPanelDeleteAd('${realId}','${escHtml(a.adId||'')}')">Borrar anuncio</button>
         </div>
       </div>
-      <div class="bot-ad-card-body" style="cursor:pointer;display:none;" onclick="botToggleAdCfg('${realId}')">
+      <div class="bot-ad-card-body" style="cursor:pointer;${showOldCompraUi ? '' : 'display:none;'}" onclick="botToggleAdCfg('${realId}')">
         <div class="bot-ad-card-price"><span id="botAdPrice_${realId}">${fmt(a.price, priceDecimalsFor(a.fiat))}</span><span class="currency">${a.fiat||'CLP'}</span></div>
         <div class="bot-ad-card-pair">${isBuy ? (a.fiat||'CLP') + ' → USDT' : 'USDT → ' + (a.fiat||'CLP')}</div>
         <div class="bot-ad-card-rows">
@@ -2435,13 +2444,15 @@ function addP2PBotStyles(){
           <div class="row"><span class="label">Límite</span><span class="value" id="botAdLimits_${realId}">$${fmtInt(a.minAmount||0)} – $${fmtInt(a.maxAmount||0)}</span></div>
         </div>
       </div>
-      <div class="bot-ad-card-methods" style="display:none;">
+      <div class="bot-ad-card-methods" style="${showOldCompraUi ? '' : 'display:none;'}">
         ${pmBadges.map(function(pm){ return '<span class="pm-badge">'+fmtPayName(pm)+'</span>'; }).join('')}
         ${pmExtra ? '<span class="pm-badge" style="background:rgba(148,163,184,.06);color:#64748b;border-color:rgba(148,163,184,.08);">'+escHtml(pmExtra)+'</span>' : ''}
       </div>
-      <!-- "que ya no sea necesario darle a configuracion" (dic 2026, pedido
-           explícito del usuario): se quita el botón de Compra, igual que ya
-           no existía en Venta -- el cuadro de abajo queda siempre abierto. -->
+      ${showOldCompraUi ? `<button class="bot-config-toggle" type="button" onclick="botToggleAdCfg('${realId}')">
+        <span class="arrow" id="adCfgArrow_${realId}">▼</span>
+        <span class="cfg-label">Configuración</span>
+        <span class="cfg-count">${cfgCount} campos</span>
+      </button>` : ''}
       ${isBuy ? '' : `<div class="bot-ad-pill-cfg" id="adCalc_${realId}" style="display:none;padding:8px 14px 12px;">
         <div class="bot-config-grid">
           <label>Monto a recibir (${a.fiat||'CLP'})
@@ -2495,7 +2506,7 @@ function addP2PBotStyles(){
         </div>
       </div>`}
       <div class="bot-ad-pill-cfg" id="adCfg_${realId}" style="display:${cfgDisplay};padding:8px 14px 12px;">
-        <div class="dj-display dj-config-display" style="display:none;"><div class="dj-screen dj-config-screen">
+        <div class="dj-display dj-config-display" style="${showOldCompraUi ? '' : 'display:none;'}"><div class="dj-screen dj-config-screen">
         <div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">Configuración</span><span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span></div>
         <div class="bot-config-grid dj-config-grid">
           <label>Estrategia
@@ -4945,19 +4956,31 @@ function addP2PBotStyles(){
     // lado de donde se mueve el ecualizador) para ver el Top 5 de un método
     // de pago puntual -- "ahorita por defecto que siempre tenga Mercantil
     // porque es el banco que uso". Se arma con los métodos de pago reales
-    // ya configurados en el anuncio (liveAd.paymentMethods); si todavía no
-    // incluye Mercantil, se agrega igual como opción (para que el default
-    // nunca falte, aunque el anuncio aún no lo tenga). Se cachea para que
-    // un render sin liveAd (ej. tras el fetch del Top 5) no pierda la lista.
+    // ya configurados en el anuncio (liveAd.paymentMethods). Se cachea para
+    // que un render sin liveAd (ej. tras el fetch del Top 5) no pierda la
+    // lista.
     window.__liveMonitorBankOptions = window.__liveMonitorBankOptions || {};
     if(liveAd && Array.isArray(liveAd.paymentMethods) && liveAd.paymentMethods.length){
       window.__liveMonitorBankOptions[realId] = liveAd.paymentMethods.filter(Boolean);
     }
     var bankOptions = (window.__liveMonitorBankOptions[realId] || []).slice();
-    if(!bankOptions.some(function(b){ return /mercantil/i.test(b); })) bankOptions.push('Mercantil');
-    if(!bankOptions.some(function(b){ return /banco de venezuela/i.test(b); })) bankOptions.push('Banco de Venezuela');
-    var selectedBank = applied.bankFilter || bankOptions.find(function(b){ return /mercantil/i.test(b); }) || bankOptions[0];
-    if(!applied.bankFilter && selectedBank){
+    // "la configuracion que sale es la de ves, la de clp no sale" (dic 2026,
+    // pedido explícito del usuario): Mercantil/Banco de Venezuela son bancos
+    // de VES -- antes se forzaban SIEMPRE como opción, sin mirar la moneda
+    // del anuncio, así que un anuncio CLP real (que nunca tiene esos bancos)
+    // terminaba mostrándolos igual. Ahora solo se agregan para anuncios VES.
+    if(fiat === 'VES'){
+      if(!bankOptions.some(function(b){ return /mercantil/i.test(b); })) bankOptions.push('Mercantil');
+      if(!bankOptions.some(function(b){ return /banco de venezuela/i.test(b); })) bankOptions.push('Banco de Venezuela');
+    }
+    var selectedBank = applied.bankFilter;
+    // Si el filtro guardado (localStorage, por anuncio) no es ninguno de los
+    // bancos reales de ESTE anuncio -- por ejemplo quedó "Mercantil" de
+    // antes de este arreglo, en un anuncio CLP -- se descarta y se elige de
+    // nuevo un default que sí exista acá.
+    if(selectedBank && bankOptions.indexOf(selectedBank) === -1) selectedBank = null;
+    if(!selectedBank) selectedBank = (fiat === 'VES' ? bankOptions.find(function(b){ return /mercantil/i.test(b); }) : null) || bankOptions[0];
+    if(applied.bankFilter !== selectedBank && selectedBank){
       applied.bankFilter = selectedBank;
       botLiveMonitorSetApplied(realId, applied);
     }
