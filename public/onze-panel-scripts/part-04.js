@@ -906,6 +906,11 @@ function addP2PBotStyles(){
        real más grande y más legible abajo. */
     .dj-pad-label{display:block;font-size:9px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:rgba(255,255,255,.72);text-shadow:0 1px 2px rgba(0,0,0,.9);}
     .dj-pad-value{display:block;font-size:13px;font-weight:700;line-height:1.2;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.6);}
+    /* "horrible" (dic 2026, reporte del usuario): el hint de Capacity dentro
+       del pad "Precio fuente" salía sin estilo propio (heredaba el tamaño
+       grande de botón por default) -- chico y discreto, como cualquier otro
+       sub-texto de pad. */
+    .dj-pad-subvalue{font-size:9px;font-weight:600;line-height:1.3;color:#93c5fd;text-shadow:0 1px 2px rgba(0,0,0,.9);padding:0 10px 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .dj-limits-btn::before{
       content:"";position:absolute;top:0;left:0;right:0;height:30%;
       background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0));
@@ -5371,6 +5376,24 @@ function addP2PBotStyles(){
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin datos aún</div>') +
       '</div>';
 
+    // "en la pantalla de arriba donde sale venta actual limite etc ahi mete
+    // esa tarjeta nueva q me de el costo real" (dic 2026, pedido explícito
+    // del usuario, 2do ajuste de ubicación -- la 1ra vez la puse abajo con
+    // Límite/Cantidad/Margen y no era ahí): precio del Capacity activo
+    // (mismo getActiveCapacityBuyPrice que ya usa el pad "Precio fuente")
+    // más la comisión real del anuncio (botCommissionPct) -- el punto de
+    // equilibrio sin margen todavía, para que la operadora vea de un
+    // vistazo desde dónde arranca a ganar. Va en la fila de arriba, junto a
+    // Venta actual/Compitiendo/Hasta dónde bajar.
+    var realCostCapacityPrice = getActiveCapacityBuyPrice(fiat);
+    var realCostCommPct = adState.botCommissionPct != null ? Number(adState.botCommissionPct) : 0;
+    var realCostPlusComm = realCostCapacityPrice != null ? realCostCapacityPrice * (1 + realCostCommPct / 100) : null;
+    var realCostCellVenta = '<div class="dj-cell dj-cell-realcost"><div class="dj-cell-label">Costo real + comisión</div>' +
+      (realCostPlusComm != null
+        ? ('<div class="dj-cell-value">' + realCostPlusComm.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + '</div>')
+        : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin Capacity activo</div>') +
+      '</div>';
+
     // dic 2026: ya no hay "piso elegido" (no hay más Aplicar) -- en su lugar,
     // conveniencia: el mismo margen de la insignia de arriba, inline en el
     // cuadro de Compra.
@@ -5421,6 +5444,12 @@ function addP2PBotStyles(){
           // justo a la izquierda de "Intervalo ciclo". Mismo campo real de
           // siempre (botSafeMarginPct).
           botDjStepperTextCard(realId, 'dj-pad-diffpuntos', diffPuntosLabel, currentDiffPuntos, '', 2, 0.01, 'botSetLiveMonitorDiffPuntos', true) +
+          // dic 2026, bug real reportado por el usuario: "falta agregar la
+          // opcion de comision que no sale en la configuracion" -- mismo
+          // pad (botCommissionPct de verdad) que ya existe y se usa en
+          // Compra (ver padsGridBuy, más arriba), mismo patrón de siempre:
+          // nunca se había agregado acá en Venta.
+          botDjTextCard(realId, 'dj-pad-commission', 'Comisión', adState.botCommissionPct, '%', 3, 'botSetLiveMonitorCommission') +
           botDjCycleIntervalBlock(realId, currentCycleInterval) +
           botDjMinAdDiffBlock(realId, currentMinAdDiff) +
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
@@ -5579,7 +5608,7 @@ function addP2PBotStyles(){
     // data-ad-fiat/data-ad-tradetype y hace scroll hasta su tarjeta vieja
     // (botRenderAdPill, sin tocar su lógica) -- cero fusión de pantallas,
     // cero ids duplicados.
-    var deckScreenContent = '<div class="dj-grid-3">' + ventaCell + competitorCell + safeFloorCell + '</div>' + topMetaRow;
+    var deckScreenContent = '<div class="dj-grid-4">' + ventaCell + competitorCell + safeFloorCell + realCostCellVenta + '</div>' + topMetaRow;
     var deckRow = '<div class="dj-deck-row">' +
       '<button type="button" class="dj-disc-big dj-disc-venta-big active" onclick="event.stopPropagation();window.botJumpToVentaAd(\'' + realId + '\')"><span class="dj-disc-big-label">VENTA</span><span class="dj-disc-big-sub">SELL</span></button>' +
       '<div class="dj-deck-screen">' + deckScreenContent + '</div>' +
