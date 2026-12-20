@@ -124,12 +124,11 @@ function addP2PBotStyles(){
        pantalla DJ (.dj-display) que el resto del panel, con un cuadro por
        función en vez de controles sueltos al lado del título. */
     .dj-header-display{position:relative;background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%);border-radius:16px;padding:14px;border:1px solid #2b2b35;box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 14px 26px -14px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.03);}
-    .dj-header-grid{display:grid;grid-template-columns:1.3fr 1.1fr 1fr;gap:10px;align-items:stretch;}
+    .dj-header-grid{display:grid;grid-template-columns:1.3fr 1.1fr 1fr 0.9fr;gap:10px;align-items:stretch;}
     @media (max-width:860px){ .dj-header-grid{grid-template-columns:1fr;} }
     .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
     .dj-header-box .bot-control-row{padding:0;background:none;border:none;backdrop-filter:none;}
     .dj-header-box .bot-control-row .btn{padding:7px 12px;font-size:11px;}
-    .dj-header-box .bot-buyprice-card{margin-left:0;}
 
     /* Status Indicator */
     .bot-status-indicator{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.2px;}
@@ -1221,13 +1220,16 @@ function addP2PBotStyles(){
                 <button class="btn" type="button" id="botStartBtn" onclick="window.botStartExchange()" style="background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">▶ Iniciar</button>
                 <button class="btn secondary" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
                 <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()" style="background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.25);color:#93c5fd;">📊 Panel P2P</button>
-                <div class="bot-buyprice-card" id="botBuyPriceCard" style="display:none;">
-                  <div>
-                    <div class="label" id="botBuyPriceLabel">PRECIO MINIMO VENTA</div>
-                    <div><span class="value" id="botBuyPriceValue">—</span><span class="unit">CLP</span></div>
-                  </div>
-                  <div id="botBuyPriceProvider" style="font-size:10px;color:#64748b;text-align:right;"></div>
-                </div>
+                <!-- "esta pantalla ya no es necesaria tenerla" (dic 2026,
+                     pedido explícito del usuario): la tarjeta "COSTO REAL
+                     (con comisión)"/"PRECIO MINIMO VENTA" (botBuyPriceCard)
+                     se sacó del markup -- quedaba duplicada con la tarjeta
+                     "Costo real + comisión" que ya muestra cada anuncio en
+                     su propia pantalla DJ. botUpdateBuyPrice() sigue
+                     corriendo igual (sincroniza el input de Precio fuente en
+                     modo Capacity y refresca las insignias de costo por
+                     anuncio, botCostBadge_*) -- solo se dejó de pintar esta
+                     tarjeta puntual, sin tocar esa lógica real. -->
               </div>
             </div>
             <div class="dj-header-box">
@@ -1243,21 +1245,34 @@ function addP2PBotStyles(){
                 </div>
               </div>
             </div>
+            <!-- "me refiero a la tarjeta de color verde q indicaba cuales
+                 exchange estaban con el bot activo" (dic 2026, pedido
+                 explícito del usuario): vuelve como su propio cuadro
+                 "Estado" dentro del collage, en vez del pill chico que
+                 vivía al lado del título. Mismos ids de siempre
+                 (botStatusIndicator/Dot/Text) -- updateBotUI() ya los
+                 actualiza solo si existen, no hizo falta tocar esa función. -->
+            <div class="dj-header-box">
+              <div class="dj-box-label">Estado</div>
+              <span id="botStatusIndicator" class="bot-status-indicator stopped">
+                <span class="bot-status-dot stopped" id="botStatusDot"></span>
+                <span id="botStatusText">Detenido</span>
+              </span>
+            </div>
           </div>
         </div>
 
-        <!-- KPI Dashboard -->
-        <div class="bot-kpi-grid" id="botKpiGrid">
-          <div class="bot-kpi"><div class="kpi-label">Exchange</div><div class="kpi-value" id="botKpiExchange" style="font-size:14px;font-weight:600;">—</div><div class="kpi-sub" id="botKpiExchangeStatus"></div></div>
-          <div class="bot-kpi"><div class="kpi-label">Ciclos</div><div class="kpi-value" id="botKpiCycles">0</div><div class="kpi-sub">ejecutados</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Ordenes</div><div class="kpi-value" id="botKpiOrders">0</div><div class="kpi-sub">totales</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Spread #1-#2</div><div class="kpi-value" id="botKpiSpread">—</div><div class="kpi-sub">CLP</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Competidores</div><div class="kpi-value" id="botKpiCompetitors">0</div><div class="kpi-sub" id="botKpiCompetitorsSub">en mercado</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Anuncio propio</div><div class="kpi-value" id="botKpiOurAd" style="font-size:14px;">—</div><div class="kpi-sub" id="botKpiOurAdStatus"></div></div>
-          <div class="bot-kpi"><div class="kpi-label">Cambios/hora</div><div class="kpi-value" id="botKpiCambios">0/30</div><div class="kpi-sub" id="botKpiUltimoCambio">—</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Weight API</div><div class="kpi-value" id="botKpiWeight">0</div><div class="kpi-sub">/ 4000</div></div>
-          <div class="bot-kpi"><div class="kpi-label">Límite Binance (1 min)</div><div class="kpi-value" id="botKpiRateLimit">0/32</div><div class="kpi-sub" id="botKpiRateLimitSub">—</div></div>
-        </div>
+        <!-- "esto vamos a quitarlo tambien" (dic 2026, pedido explícito del
+             usuario): el tablero de 9 estadísticas (Exchange/Ciclos/Ordenes/
+             Spread/Competidores/Anuncio propio/Cambios-hora/Weight API/
+             Límite Binance) se sacó por completo. Las actualizaciones que
+             vivían en scheduleBotCycle() (botKpiCambios/UltimoCambio/Weight/
+             Competitors/CompetitorsSub) ahora chequean que el elemento
+             exista antes de escribirle -- antes de este cambio esas líneas
+             no tenían guard, así que sin la grilla hubieran lanzado un
+             TypeError que cortaba en silencio el resto del ciclo
+             (window.botRefreshExchange/botCycleRefresh, más abajo en la
+             misma función) -- ver el guard nuevo ahí. -->
 
         <!-- Four cards: Config exchange → Anuncios → Credenciales → Config anuncio -->
         <div class="bot-cols">
@@ -7043,14 +7058,26 @@ function addP2PBotStyles(){
         const data = await res.json();
         if(data?.state?.binance){
           const st = data.state.binance;
+          // "esto vamos a quitarlo tambien" (dic 2026): el tablero de
+          // estadísticas se sacó del markup, así que estos elementos ya no
+          // existen -- cada escritura ahora chequea que el elemento exista
+          // antes de tocarlo. Antes NO tenían guard, así que sin la grilla
+          // esto hubiera lanzado un TypeError que cortaba en silencio el
+          // resto del ciclo (window.botRefreshExchange/botCycleRefresh, más
+          // abajo), por el catch(e){} que envuelve toda la función.
           const el = id=>document.getElementById(id);
-          el('botKpiCambios').textContent = st.cambiosEstaHora + '/' + (st.cambiosMax||30);
+          const kpiCambiosEl = el('botKpiCambios');
+          if(kpiCambiosEl) kpiCambiosEl.textContent = st.cambiosEstaHora + '/' + (st.cambiosMax||30);
           const ultimo = st.ultimoCambioHace >= 0 ? 'hace ' + st.ultimoCambioHace + 's' : '—';
-          el('botKpiUltimoCambio').textContent = ultimo;
-          el('botKpiWeight').textContent = st.weightActual;
-          el('botKpiCompetitors').textContent = st.competidores || '—';
+          const kpiUltimoCambioEl = el('botKpiUltimoCambio');
+          if(kpiUltimoCambioEl) kpiUltimoCambioEl.textContent = ultimo;
+          const kpiWeightEl = el('botKpiWeight');
+          if(kpiWeightEl) kpiWeightEl.textContent = st.weightActual;
+          const kpiCompetitorsEl = el('botKpiCompetitors');
+          if(kpiCompetitorsEl) kpiCompetitorsEl.textContent = st.competidores || '—';
           const fetchEn = st.proximoFetchEn || 0;
-          el('botKpiCompetitorsSub').textContent = fetchEn > 0 ? 'próximo fetch en ' + fetchEn + 's' : 'actualizando...';
+          const kpiCompetitorsSubEl = el('botKpiCompetitorsSub');
+          if(kpiCompetitorsSubEl) kpiCompetitorsSubEl.textContent = fetchEn > 0 ? 'próximo fetch en ' + fetchEn + 's' : 'actualizando...';
           const puede = st.puedeActualizar;
           const statusEl = el('botKpiExchangeStatus');
           if(statusEl){
@@ -7603,16 +7630,22 @@ function addP2PBotStyles(){
   };
 
   async function botUpdateBuyPrice(){
+    // "esta pantalla ya no es necesaria tenerla" (dic 2026, pedido explícito
+    // del usuario): la tarjeta botBuyPriceCard se sacó del markup, pero esta
+    // función sigue haciendo trabajo real más abajo (sincroniza
+    // botExPriceFloorPct en modo Capacity y refresca botCostBadge_* por
+    // anuncio) -- por eso ya NO se corta temprano si la tarjeta no existe,
+    // antes eso también saltaba esa parte real.
     const card = document.getElementById("botBuyPriceCard");
     const label = document.getElementById("botBuyPriceLabel");
     const value = document.getElementById("botBuyPriceValue");
     const provider = document.getElementById("botBuyPriceProvider");
-    if(!card || !label || !value || !provider) return;
+    const hasCard = !!(card && label && value && provider);
 
     // Read from exchange-level fields (defaults)
     const sourceEl = document.getElementById("botExPriceSource");
     if(!sourceEl){
-      card.style.display = "none";
+      if(hasCard) card.style.display = "none";
       return;
     }
 
@@ -7653,23 +7686,25 @@ function addP2PBotStyles(){
       }
     }
 
-    if(basePrice !== null && !isNaN(basePrice)){
-      card.style.display = "inline-flex";
-      const exchange = botSelectedExchange || "binance";
-      const exCostDecimals = priceDecimalsFor(window.botActivePair);
-      if(exchange === "binance"){
-        const commissionPct = parseFloat(document.getElementById("botExCommissionPct")?.value || "0.14");
-        const realCost = basePrice * (1 + commissionPct / 100);
-        label.textContent = "COSTO REAL (con comisi\u00F3n)";
-        value.textContent = realCost.toFixed(exCostDecimals);
-        provider.textContent = priceSource ? `${priceSource} + ${commissionPct}% comisi\u00F3n` : '';
+    if(hasCard){
+      if(basePrice !== null && !isNaN(basePrice)){
+        card.style.display = "inline-flex";
+        const exchange = botSelectedExchange || "binance";
+        const exCostDecimals = priceDecimalsFor(window.botActivePair);
+        if(exchange === "binance"){
+          const commissionPct = parseFloat(document.getElementById("botExCommissionPct")?.value || "0.14");
+          const realCost = basePrice * (1 + commissionPct / 100);
+          label.textContent = "COSTO REAL (con comisi\u00F3n)";
+          value.textContent = realCost.toFixed(exCostDecimals);
+          provider.textContent = priceSource ? `${priceSource} + ${commissionPct}% comisi\u00F3n` : '';
+        }else{
+          label.textContent = "PRECIO MINIMO VENTA";
+          value.textContent = basePrice.toFixed(exCostDecimals);
+          provider.textContent = priceSource;
+        }
       }else{
-        label.textContent = "PRECIO MINIMO VENTA";
-        value.textContent = basePrice.toFixed(exCostDecimals);
-        provider.textContent = priceSource;
+        card.style.display = "none";
       }
-    }else{
-      card.style.display = "none";
     }
 
     // Refresh all per-ad cost badges
