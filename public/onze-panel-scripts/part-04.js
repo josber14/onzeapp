@@ -956,6 +956,21 @@ function addP2PBotStyles(){
     .dj-deck-screen{flex:1;min-width:0;border:1px solid rgba(45,212,255,.3);border-radius:10px;background:rgba(10,14,22,.5);padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:8px;}
     .dj-deck-screen-head{display:flex;justify-content:center;}
     @media (max-width:640px){ .dj-disc-big{width:68px;height:68px;} .dj-disc-big .dj-disc-big-label{font-size:10px;} .dj-disc-big .dj-disc-big-sub{font-size:7.5px;} }
+    /* dic 2026, pedido explícito del usuario (celular): la pantalla del
+       medio (Venta actual/Compitiendo/Hasta dónde bajar/Costo real/Capacity/
+       Límite/Cantidad/Margen) quedaba angosta a la fuerza entre los dos
+       discos (96px cada uno, o 68px en celular) porque .dj-deck-row es un
+       flex row de 3 columnas -- los valores se truncaban ("103...", "102...").
+       En celular, los discos pasan a ir uno al lado del otro ARRIBA (su
+       propia fila), y la pantalla baja a ocupar el ancho completo DEBAJO,
+       pegada al borde inferior de los discos (mismo <div> de fila, flex-wrap
+       + order, sin tocar el markup ni el layout de escritorio). */
+    @media (max-width:640px){
+      .dj-deck-row{flex-wrap:wrap;row-gap:0;justify-content:center;}
+      .dj-deck-row .dj-disc-big{order:1;}
+      .dj-deck-row .dj-disc-compra-big{order:2;}
+      .dj-deck-row .dj-deck-screen{order:3;flex:1 1 100%;margin-top:0;}
+    }
     .dj-screen::before{
       content:"";
       position:absolute;inset:0;
