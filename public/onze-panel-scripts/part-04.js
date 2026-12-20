@@ -131,6 +131,16 @@ function addP2PBotStyles(){
     .dj-header-grid{display:grid;grid-template-columns:1.1fr 1fr 0.9fr 0.8fr 1.2fr;gap:10px;align-items:stretch;}
     @media (max-width:860px){ .dj-header-grid{grid-template-columns:1fr;} }
     .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
+    /* "para rellenar esos vacios vamos a ponerle como diseño algo de subir
+       o bajar volumen o la perrilla q uno le da vuelta para subir o bajar
+       el bajo. esto es solo diseño visual" (dic 2026, pedido explícito del
+       usuario) -- perilla tipo knob de mezcladora, puramente decorativa
+       (no está atada a ningún valor real), para llenar el espacio vacío
+       que dejaron las tarjetas Cuenta/País al separarse. Color vía
+       --knob-accent/--knob-accent-solid, uno por tarjeta. */
+    .dj-deco-knob{position:relative;width:42px;height:42px;flex:0 0 auto;border-radius:50%;margin-top:auto;margin-bottom:6px;align-self:center;background:radial-gradient(circle at 35% 28%, #3c3f4a, #121318 72%);box-shadow:0 3px 6px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.08), inset 0 -3px 5px rgba(0,0,0,.55);}
+    .dj-deco-knob::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--knob-accent);box-shadow:0 0 9px var(--knob-accent);}
+    .dj-deco-knob::after{content:"";position:absolute;top:6px;left:50%;width:2px;height:12px;border-radius:1px;background:var(--knob-accent-solid);box-shadow:0 0 5px var(--knob-accent-solid);transform:translateX(-50%) rotate(-30deg);transform-origin:50% 15px;}
     /* "aca igual" (dic 2026, mismo pedido sobre la tarjeta Control): antes
        Iniciar/Detener quedaban lado a lado y Panel P2P solo abajo -- ahora
        los 3 botones van siempre en columna, uno debajo del otro. */
@@ -1306,6 +1316,14 @@ function addP2PBotStyles(){
                 <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
                 <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
               </div>
+              <!-- "para rellenar esos vacios vamos a ponerle como diseño
+                   algo de subir o bajar volumen o la perrilla q uno le da
+                   vuelta para subir o bajar el bajo. esto es solo diseño
+                   visual" (dic 2026, pedido explícito del usuario) -- perilla
+                   puramente decorativa (no controla nada real) para que las
+                   tarjetas Cuenta/País, que quedaron con espacio vacío
+                   abajo tras separarse, se vean como el resto del panel DJ. -->
+              <div class="dj-deco-knob" style="--knob-accent:rgba(0,212,255,.4);--knob-accent-solid:#00d4ff;" aria-hidden="true"></div>
             </div>
             <div class="dj-header-box">
               <div class="dj-box-label">País</div>
@@ -1313,6 +1331,7 @@ function addP2PBotStyles(){
                 <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
                 <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
               </div>
+              <div class="dj-deco-knob" style="--knob-accent:rgba(52,211,153,.4);--knob-accent-solid:#34d399;" aria-hidden="true"></div>
             </div>
             <!-- "me refiero a la tarjeta de color verde q indicaba cuales
                  exchange estaban con el bot activo" (dic 2026, pedido
