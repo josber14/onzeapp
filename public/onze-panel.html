@@ -32,9 +32,19 @@
     *{box-sizing:border-box}
     html{scroll-behavior:smooth}
 
+    /* "ok ese fondo azul ya no va hay que modificaarlo porque no combina"
+       (dic 2026, pedido explícito del usuario, alcance confirmado por el
+       usuario vía pregunta: TODA la app, no solo P2P Bot) -- el fondo azul
+       marino de toda la aplicación (body + sidebar + nav) ya no combina
+       con las pantallas oscuras tipo DJ construidas esta sesión. Se
+       reemplaza por un degradé oscuro neutro, deliberadamente SIN tocar
+       las variables --brand/--brand-dark (siguen en azul) porque esas se
+       usan en botones/acentos de TODA la app (Perfil, Clientes USDT,
+       Historial, etc.) que no fueron parte de este pedido -- solo se toca
+       el FONDO/chrome, no el color de acento. */
     body{
       margin:0;
-      background:linear-gradient(180deg,#00122c 0%, #031a3d 100%);
+      background:linear-gradient(180deg,#05070c 0%, #0a0d14 100%);
       font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,Arial,Helvetica,sans-serif;
       color:var(--txt);
     }
@@ -50,8 +60,8 @@
     }
 
     .sidebar{
-      background:linear-gradient(180deg,#031327 0%, #071b39 100%);
-      border-right:1px solid var(--sidebar-line);
+      background:radial-gradient(130% 60% at 15% 0%, rgba(45,212,255,.05), transparent 55%), linear-gradient(180deg,#05070c 0%, #090b11 100%);
+      border-right:1px solid rgba(148,163,184,.1);
       padding:18px 14px;
       position:sticky;
       top:0;
@@ -76,7 +86,7 @@
 
     .brand-sub{
       font-size:12px;
-      color:#9db0cf;
+      color:#64748b;
     }
 
     .nav{
@@ -87,9 +97,9 @@
 
     .nav-btn{
       width:100%;
-      border:1px solid #21467b;
-      background:#0d2950;
-      color:#dce8fb;
+      border:1px solid rgba(148,163,184,.14);
+      background:rgba(15,17,22,.8);
+      color:#cbd5e1;
       border-radius:14px;
       padding:12px 14px;
       text-align:left;
@@ -100,15 +110,19 @@
     }
 
     .nav-btn:hover{
-      background:#133564;
-      border-color:#2b5a9a;
+      background:rgba(26,29,36,.9);
+      border-color:rgba(148,163,184,.3);
     }
 
+    /* "toda la app" (confirmado por el usuario, dic 2026) -- se usa el
+       mismo acento cian del resto de la pestaña P2P Bot en vez de
+       var(--brand)/var(--brand-dark) (ambas se dejan intactas: las usan
+       muchos otros botones/acentos del panel fuera de este pedido). */
     .nav-btn.active{
-      background:linear-gradient(135deg,var(--brand) 0%,var(--brand-dark) 100%);
+      background:linear-gradient(135deg, rgba(8,145,178,.5) 0%, rgba(6,95,119,.55) 100%);
       color:#fff;
-      border-color:transparent;
-      box-shadow:0 8px 20px rgba(37,99,235,.24);
+      border-color:rgba(45,212,255,.4);
+      box-shadow:0 8px 20px rgba(0,0,0,.4), 0 0 0 1px rgba(45,212,255,.1) inset;
     }
 
     .mobile-topbar{
@@ -116,9 +130,9 @@
       position:sticky;
       top:0;
       z-index:40;
-      background:linear-gradient(135deg,var(--brand) 0%,var(--brand-dark) 100%);
+      background:linear-gradient(135deg, rgba(8,145,178,.6) 0%, rgba(6,95,119,.65) 100%);
       padding:12px;
-      box-shadow:0 6px 18px rgba(0,0,0,.2);
+      box-shadow:0 6px 18px rgba(0,0,0,.35);
     }
 
     .mobile-topbar-inner{
@@ -4071,15 +4085,15 @@
   #sidebarProfileBtn{
     width:100%;
     margin-top:16px;
-    border:1px solid #2b5fa0 !important;
-    background:linear-gradient(180deg,#123566 0%, #12325f 100%) !important;
+    border:1px solid rgba(45,212,255,.3) !important;
+    background:linear-gradient(180deg, rgba(8,145,178,.5) 0%, rgba(6,95,119,.55) 100%) !important;
     color:#f4f7ff !important;
     border-radius:18px !important;
     padding:14px 16px !important;
     font-weight:800 !important;
     font-size:18px !important;
     cursor:pointer !important;
-    box-shadow:0 10px 20px rgba(0,0,0,.18) !important;
+    box-shadow:0 10px 20px rgba(0,0,0,.35) !important;
   }
   #sidebarProfileBtn.profile-jump-start{
     animation:profileJumpPatch 1s ease 4;
