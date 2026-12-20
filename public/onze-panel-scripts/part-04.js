@@ -5913,6 +5913,20 @@ function addP2PBotStyles(){
     var realCostCapacityPrice = getActiveCapacityBuyPrice(fiat);
     var realCostCommPct = adState.botCommissionPct != null ? Number(adState.botCommissionPct) : 0;
     var realCostPlusComm = realCostCapacityPrice != null ? realCostCapacityPrice * (1 + realCostCommPct / 100) : null;
+    // "porque aqui el margen da negativo... si mi precio costo real es
+    // 1017,42... deberia ser el margen positivo" (dic 2026, pedido
+    // explícito del usuario, confirmado con AskUserQuestion: "Margen vs
+    // costo real"): el "margin"/"marginRef" de más arriba se calcula a
+    // propósito contra el mejor COMPRADOR conocido (round-trip
+    // vender-y-recomprar, pedido explícito de una sesión anterior) -- eso
+    // alimenta SOLO "Margen deseado"/el guard de abajo, que mencionan
+    // "mejor comprador" en su propio texto, y no se tocan acá. Este margen
+    // nuevo, separado, es el que se ve en el cuadro "Margen" de la fila de
+    // abajo y en la columna "Margen ganancia" de la tabla Top 5 Venta: tu
+    // precio de venta contra Capacity/Manual + comisión (el mismo precio
+    // que ya muestra la tarjeta "Costo real + comisión").
+    var marginVsCost = (ventaLive != null && !isNaN(ventaLive) && realCostPlusComm) ? (ventaLive - realCostPlusComm) / realCostPlusComm * 100 : null;
+    var marginVsCostClass = marginVsCost == null ? '' : (marginVsCost >= 0 ? 'dj-pos' : 'dj-neg');
     var realCostCellVenta = '<div class="dj-cell dj-cell-realcost"><div class="dj-cell-label">Costo real + comisión</div>' +
       (realCostPlusComm != null
         ? ('<div class="dj-cell-value">' + realCostPlusComm.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + '</div>')
@@ -6034,7 +6048,7 @@ function addP2PBotStyles(){
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
           botDjMerchantsPadBlock(realId, 'Igualar precio', 'match', 'dj-pad-matchallowed', matchAllowedMerchantsCount) +
         '</div>' +
-        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', compraCompetitorPrice, realId) + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', realCostPlusComm, realId) + '</div>' +
       '</div>';
 
     // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
@@ -6182,8 +6196,8 @@ function addP2PBotStyles(){
     // "Venta actual" de siempre (mismo cálculo real margin/marginClass),
     // solo que ahora vive en la fila de abajo, no en el grid de 3 de arriba
     // -- flex:1 para que estire y cubra el espacio vacío.
-    var marginCellVenta = '<div class="dj-cell dj-cell-margin dj-topmeta-margin-cell ' + marginClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
-      (margin != null ? margin.toFixed(3) + '%' : '—') + '</div></div>';
+    var marginCellVenta = '<div class="dj-cell dj-cell-margin dj-topmeta-margin-cell ' + marginVsCostClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
+      (marginVsCost != null ? marginVsCost.toFixed(3) + '%' : '—') + '</div></div>';
     // "ordena esta parte por favor para q se vea mejor" (dic 2026, pedido
     // explícito del usuario): Límite mín (con Balance apilado abajo) salía
     // más alto que Límite máx/Cantidad, y Margen quedaba como un cuadro
