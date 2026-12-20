@@ -145,10 +145,26 @@ function addP2PBotStyles(){
        que sube y baja" (dic 2026, pedido explícito del usuario, foto de
        referencia de un fader real de mixer) -- fader vertical puramente
        decorativo (no controla nada real), para la tarjeta Cuenta. */
-    .dj-deco-fader{position:relative;width:30px;height:64px;flex:0 0 auto;margin-top:auto;margin-bottom:4px;display:flex;justify-content:center;}
-    .dj-deco-fader-track{width:4px;height:100%;border-radius:3px;background:linear-gradient(180deg,#0a0b0e,#1c1e24);box-shadow:inset 0 1px 2px rgba(0,0,0,.65);}
-    .dj-deco-fader-cap{position:absolute;top:36%;width:24px;height:13px;border-radius:4px;background:linear-gradient(145deg,#3c3f4a,#121318);box-shadow:0 2px 5px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.1);}
-    .dj-deco-fader-cap::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:2px;border-radius:1px;background:var(--fader-accent);box-shadow:0 0 6px var(--fader-accent);transform:translate(-50%,-50%);}
+    /* "como hacemos para que la visual sea muy igual a q te mando en la
+       foto y no asi tan generico" (dic 2026, pedido explícito del usuario,
+       segunda vuelta sobre el fader -- la primera versión era muy plana/
+       genérica comparada con la foto real de un fader de mixer): más
+       groove en el track (ranura oscura, no una simple línea), cap con
+       degradé metálico de 3 tonos + borde superior brillante (como una
+       pieza de plástico/metal real) + ranuras de agarre + la línea de
+       acento movida a near el borde inferior del cap, como en la foto. */
+    .dj-deco-fader{position:relative;width:32px;height:72px;flex:0 0 auto;margin-top:auto;margin-bottom:4px;display:flex;justify-content:center;}
+    .dj-deco-fader-track{position:relative;width:6px;height:100%;border-radius:3px;background:linear-gradient(90deg,#000 0%,#262832 48%,#000 100%);box-shadow:inset 0 0 3px rgba(0,0,0,.95), inset 1px 0 0 rgba(255,255,255,.05), 0 1px 2px rgba(0,0,0,.4);}
+    .dj-deco-fader-cap{position:absolute;top:36%;width:28px;height:17px;border-radius:5px;background:linear-gradient(180deg,#575a64 0%,#34363e 45%,#17181c 100%);border-top:1px solid rgba(255,255,255,.25);box-shadow:0 4px 7px rgba(0,0,0,.65), inset 0 -4px 5px rgba(0,0,0,.5);}
+    .dj-deco-fader-cap::before{content:"";position:absolute;left:5px;right:5px;top:4px;height:5px;border-radius:2px;background:repeating-linear-gradient(90deg, rgba(0,0,0,.4) 0px, rgba(0,0,0,.4) 1px, transparent 1px, transparent 3px);}
+    /* "q ese puedan mover q tenga efecto real" (dic 2026, pedido explícito
+       del usuario): el cap de los faders interactivos (dentro de
+       .dj-deco-fader-interactive, ver initDecoFaders más abajo) se puede
+       arrastrar de verdad con mouse o dedo -- cursor de agarre + sin
+       selección de texto mientras se arrastra. */
+    .dj-deco-fader-interactive .dj-deco-fader-cap{cursor:grab;user-select:none;touch-action:none;}
+    .dj-deco-fader-interactive .dj-deco-fader-cap:active{cursor:grabbing;}
+    .dj-deco-fader-cap::after{content:"";position:absolute;left:50%;bottom:2.5px;width:18px;height:2.5px;border-radius:1px;background:var(--fader-accent);box-shadow:0 0 7px var(--fader-accent), 0 0 2px var(--fader-accent);transform:translateX(-50%);}
     /* "aca igual" (dic 2026, mismo pedido sobre la tarjeta Control): antes
        Iniciar/Detener quedaban lado a lado y Panel P2P solo abajo -- ahora
        los 3 botones van siempre en columna, uno debajo del otro. */
@@ -1324,15 +1340,30 @@ function addP2PBotStyles(){
                 <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
                 <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
               </div>
-              <!-- "esta la vas a quitar y en ese espacio de la derecha vas a
-                   poner el dieño q es la perilla que sube y baja" (dic 2026,
-                   pedido explícito del usuario): la perilla giratoria de
-                   Cuenta se reemplaza por un fader (control deslizante, el
-                   que "sube y baja" como en un mixer real), corrido hacia la
-                   derecha de la tarjeta. Sigue siendo puramente decorativo. -->
-              <div class="dj-deco-fader" style="--fader-accent:#00d4ff;align-self:flex-end;" aria-hidden="true">
-                <div class="dj-deco-fader-track"></div>
-                <div class="dj-deco-fader-cap"></div>
+              <!-- "de este pon 3 ahi en la misma tarjeta y q ese puedan
+                   mover q tenga efecto real" (dic 2026, pedido explícito del
+                   usuario): 3 faders, arrastrables de verdad con el mouse/
+                   dedo (ver initDecoFaders/los listeners de drag más abajo
+                   en este archivo) y la posición se guarda en localStorage
+                   para que no "resetee" al recargar. TODAVÍA no están
+                   conectados a ningún valor real del bot (margen, comisión,
+                   intervalo, etc.) -- eso se preguntó al usuario y no se
+                   confirmó qué debía controlar cada uno, así que por ahora
+                   son controles de verdad (se mueven, quedan donde los
+                   dejás) pero sin efecto sobre la configuración del bot. -->
+              <div style="display:flex;gap:8px;justify-content:center;margin-top:auto;margin-bottom:4px;">
+                <div class="dj-deco-fader dj-deco-fader-interactive" id="botDecoFader1" style="--fader-accent:#00d4ff;margin:0;" aria-hidden="true">
+                  <div class="dj-deco-fader-track"></div>
+                  <div class="dj-deco-fader-cap"></div>
+                </div>
+                <div class="dj-deco-fader dj-deco-fader-interactive" id="botDecoFader2" style="--fader-accent:#00d4ff;margin:0;" aria-hidden="true">
+                  <div class="dj-deco-fader-track"></div>
+                  <div class="dj-deco-fader-cap"></div>
+                </div>
+                <div class="dj-deco-fader dj-deco-fader-interactive" id="botDecoFader3" style="--fader-accent:#00d4ff;margin:0;" aria-hidden="true">
+                  <div class="dj-deco-fader-track"></div>
+                  <div class="dj-deco-fader-cap"></div>
+                </div>
               </div>
             </div>
             <div class="dj-header-box">
@@ -2035,6 +2066,71 @@ function addP2PBotStyles(){
       if(lastView) lastView.parentNode.insertBefore(section, lastView.nextSibling);
       else document.querySelector("main")?.appendChild(section);
     }
+    initDecoFaders();
+  }
+
+  // "de este pon 3 ahi en la misma tarjeta y q ese puedan mover q tenga
+  // efecto real" (dic 2026, pedido explícito del usuario) -- faders
+  // puramente de interfaz (arrastrables de verdad, posición persistida en
+  // localStorage), todavía SIN atar a ningún valor real del bot. buildP2PBotView()
+  // solo corre una vez (guard `if(document.getElementById("view-p2p-bot"))
+  // return;`), así que alcanza con inicializar una sola vez ahí mismo.
+  function botDecoFaderSetPct(fader, pct){
+    pct = Math.max(0, Math.min(1, pct));
+    const cap = fader.querySelector(".dj-deco-fader-cap");
+    if(!cap) return;
+    const topPct = 6 + pct * (82 - 6); // dentro del track, sin salirse por arriba/abajo
+    cap.style.top = topPct + "%";
+    if(fader.id){
+      try{ localStorage.setItem("djDecoFaderPos_" + fader.id, String(pct)); }catch(e){}
+    }
+  }
+  function botDecoFaderRestore(fader){
+    let pct = 0.45;
+    if(fader.id){
+      try{
+        const saved = localStorage.getItem("djDecoFaderPos_" + fader.id);
+        if(saved !== null) pct = parseFloat(saved);
+      }catch(e){}
+    }
+    botDecoFaderSetPct(fader, pct);
+  }
+  let botDecoFaderDragging = null;
+  let botDecoFaderDragRect = null;
+  function botDecoFaderDragMove(clientY){
+    if(!botDecoFaderDragging || !botDecoFaderDragRect) return;
+    const pct = (clientY - botDecoFaderDragRect.top) / botDecoFaderDragRect.height;
+    botDecoFaderSetPct(botDecoFaderDragging, pct);
+  }
+  function initDecoFaders(){
+    document.querySelectorAll(".dj-deco-fader-interactive").forEach(f => botDecoFaderRestore(f));
+    if(window.__botDecoFaderListenersBound) return;
+    window.__botDecoFaderListenersBound = true;
+    document.addEventListener("mousedown", e => {
+      const cap = e.target.closest?.(".dj-deco-fader-cap");
+      const fader = cap?.closest(".dj-deco-fader-interactive");
+      if(!fader) return;
+      e.preventDefault();
+      botDecoFaderDragging = fader;
+      botDecoFaderDragRect = fader.querySelector(".dj-deco-fader-track").getBoundingClientRect();
+      botDecoFaderDragMove(e.clientY);
+    });
+    document.addEventListener("mousemove", e => botDecoFaderDragMove(e.clientY));
+    document.addEventListener("mouseup", () => { botDecoFaderDragging = null; botDecoFaderDragRect = null; });
+    document.addEventListener("touchstart", e => {
+      const touch = e.touches[0];
+      const el = document.elementFromPoint(touch.clientX, touch.clientY);
+      const fader = el?.closest?.(".dj-deco-fader-interactive");
+      if(!fader) return;
+      botDecoFaderDragging = fader;
+      botDecoFaderDragRect = fader.querySelector(".dj-deco-fader-track").getBoundingClientRect();
+      botDecoFaderDragMove(touch.clientY);
+    }, { passive: true });
+    document.addEventListener("touchmove", e => {
+      if(!botDecoFaderDragging) return;
+      botDecoFaderDragMove(e.touches[0].clientY);
+    }, { passive: true });
+    document.addEventListener("touchend", () => { botDecoFaderDragging = null; botDecoFaderDragRect = null; });
   }
 
   function addP2PBotNavButton(){
