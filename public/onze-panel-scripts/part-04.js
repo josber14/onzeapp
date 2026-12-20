@@ -1040,7 +1040,7 @@ function addP2PBotStyles(){
     .dj-top5-row + .dj-top5-row{border-top:1px solid rgba(148,163,184,.06);}
     .dj-top5-row.dj-top5-header{padding-bottom:5px;border-bottom:1px solid rgba(148,163,184,.14);}
     .dj-top5-row.dj-top5-header + .dj-top5-row{border-top:none;}
-    .dj-top5-row.dj-top5-header span{font-family:'Oswald',sans-serif;font-size:8.5px;text-transform:uppercase;letter-spacing:.3px;color:#64748b;font-weight:700;}
+    .dj-top5-row.dj-top5-header span{font-family:'Oswald',sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:#64748b;font-weight:700;}
     /* "Margen deseado" (dic 2026) -- resalta la fila que YA cumple el %
        pedido, sin tocar nada real, solo para que salte a la vista. */
     .dj-top5-row.dj-top5-qualify{background:rgba(57,255,143,.08);border-radius:6px;margin:0 -6px;padding:4px 6px;}
@@ -1050,11 +1050,18 @@ function addP2PBotStyles(){
     .dj-top5-row.dj-top5-clickable{cursor:pointer;border-radius:6px;margin:0 -6px;padding:4px 6px;transition:background .12s;}
     .dj-top5-row.dj-top5-clickable:hover{background:rgba(45,212,255,.1);}
     .dj-top5-row.dj-top5-clickable:active{background:rgba(45,212,255,.18);}
-    .dj-top5-rank{font-family:'Share Tech Mono',monospace;font-size:9px;color:#475569;width:13px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
-    .dj-top5-nick{flex:0 1 62px;min-width:0;font-family:'Oswald',sans-serif;font-size:10px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-top5-cap{font-family:'Share Tech Mono',monospace;font-size:9px;color:#fff;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dj-top5-price{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;flex:0 0 auto;min-width:62px;}
-    .dj-top5-margin{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:11px;flex:0 0 auto;min-width:48px;text-align:right;}
+    .dj-top5-rank{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#475569;width:16px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
+    .dj-top5-nick{flex:0 1 72px;min-width:0;font-family:'Oswald',sans-serif;font-size:12px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    /* "separame arriba la cantidad de usdt con minimo y maximo. q la
+       palabra cantidad usdt este alineada con el valor" (dic 2026, pedido
+       explícito del usuario): "Cantidad USDT" y "Mín - Máx" pasan a ser
+       dos columnas propias (antes un solo texto de ancho variable), cada
+       una alineada con su encabezado. "estas letras necesito q sean mas
+       grandes": todos los tamaños de esta tabla suben un poco. */
+    .dj-top5-cap{font-family:'Share Tech Mono',monospace;font-size:11px;color:#fff;flex:0 0 auto;min-width:72px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-limits{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#94a3b8;flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dj-top5-price{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;flex:0 0 auto;min-width:68px;}
+    .dj-top5-margin{font-family:'Share Tech Mono','SFMono-Regular',Menlo,monospace;font-weight:700;font-variant-numeric:tabular-nums;font-size:12.5px;flex:0 0 auto;min-width:52px;text-align:right;}
     /* El encabezado "Margen ganancia" es más largo que cualquier valor real
        de esa columna (ej. "+0.356%") -- si no se envuelve, empuja hacia la
        izquierda y queda escrito arriba de Precio en vez de arriba de su
@@ -4452,10 +4459,18 @@ function addP2PBotStyles(){
   // arriba de cada fila ("cantidad usdt min-max precio margen ganancia") --
   // antes los números salían sin ninguna etiqueta que dijera qué es cada uno.
   function botDjTop5Header(side){
+    // "separame arriba la cantidad de usdt con minimo y maximo. q la
+    // palabra cantidad usdt este alineada con el valor" (dic 2026, pedido
+    // explícito del usuario): antes "Cantidad USDT" y "(mín-máx)" eran un
+    // solo encabezado sobre una sola columna de ancho variable (según
+    // cuántos dígitos tuviera el mín/máx de cada fila), así que el número
+    // de cantidad no quedaba alineado debajo de la palabra. Ahora son dos
+    // columnas separadas, cada una alineada con su propio valor.
     return '<div class="dj-top5-row dj-top5-header">' +
       '<span class="dj-top5-rank"></span>' +
       '<span class="dj-top5-nick">Nombre</span>' +
-      '<span class="dj-top5-cap">Cantidad USDT (mín-máx)</span>' +
+      '<span class="dj-top5-cap">Cantidad USDT</span>' +
+      '<span class="dj-top5-limits">Mín - Máx</span>' +
       '<span class="dj-top5-price">Precio</span>' +
       '<span class="dj-top5-margin">Margen<br>ganancia</span>' +
       (side === 'venta' ? '<span class="dj-top5-apply-btn" style="visibility:hidden;">Aplicar</span>' : '') +
@@ -4502,7 +4517,10 @@ function addP2PBotStyles(){
       var limitSuffix = fiat ? (' ' + fiat) : '';
       if(c.minAmount) limitBits.push('mín ' + Number(c.minAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
       if(c.maxAmount) limitBits.push('máx ' + Number(c.maxAmount).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + limitSuffix);
-      if(limitBits.length) capText += (capText ? ' ' : '') + '(' + limitBits.join(' / ') + ')';
+      // "separame arriba la cantidad de usdt con minimo y maximo" (dic
+      // 2026, pedido explícito del usuario): columna propia para
+      // mín/máx, ya no pegado atrás de la cantidad USDT.
+      var limitsText = limitBits.length ? limitBits.join(' / ') : '';
       // dic 2026, pedido explícito del usuario: "el orden seria nombre
       // cantidad usdt minimo-maximo precio y margen" -- precio va pegado a
       // la izquierda de Margen (ya no después del puesto).
@@ -4527,6 +4545,7 @@ function addP2PBotStyles(){
         '<span class="dj-top5-rank">' + (qualifies ? '✅' : '#' + (i + 1)) + '</span>' +
         '<span class="dj-top5-nick">' + escHtml(c.nickName || '') + '</span>' +
         '<span class="dj-top5-cap">' + capText + '</span>' +
+        '<span class="dj-top5-limits">' + limitsText + '</span>' +
         '<span class="dj-top5-price" style="color:' + color + ';">' + Number(c.price).toFixed(dec) + '</span>' +
         marginHtml +
         applyBtn +
