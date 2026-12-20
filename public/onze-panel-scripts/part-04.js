@@ -5651,7 +5651,16 @@ function addP2PBotStyles(){
       // bloque de Venta, más abajo en esta misma función.
       var top5DataBuy = window.__liveMonitorTop5[realId];
       botEnsureLiveMonitorTop5Timer(realId);
-      var top5CompraHtmlBuy = '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 competidores (compra)</div>' + botDjTop5Rows(top5DataBuy ? top5DataBuy.compra : null, dec, '#ffb627', null, fiat, 'compra', null, realId) + '</div>';
+      // "en compra onze ves no me sale el margen... ese precio [Capacity o
+      // Manual, el que venga de Precio fuente] es la base para calcular el
+      // margen" (dic 2026, pedido explícito del usuario): antes se pasaba
+      // refPrice=null acá a propósito (todavía no existía esta base), así
+      // que la columna Margen Ganancia salía siempre "—". Se usa la misma
+      // función que ya calcula el precio de referencia real de Compra
+      // (botGetBuyRefPriceSync: Capacity activo o el Precio de referencia
+      // manual, según el modo elegido en "Precio fuente").
+      var buyRefPriceForTop5 = botGetBuyRefPriceSync(realId);
+      var top5CompraHtmlBuy = '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 competidores (compra)</div>' + botDjTop5Rows(top5DataBuy ? top5DataBuy.compra : null, dec, '#ffb627', null, fiat, 'compra', buyRefPriceForTop5, realId) + '</div>';
 
       // "necesito que salga tambien precio compra actual, competidor compra,
       // hasta donde puede subir" (dic 2026, pedido explícito del usuario,
