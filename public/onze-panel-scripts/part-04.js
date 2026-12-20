@@ -1346,7 +1346,15 @@ function addP2PBotStyles(){
                 <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
                 <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
               </div>
-              <div class="dj-deco-knob" style="--knob-accent:rgba(52,211,153,.4);--knob-accent-solid:#34d399;" aria-hidden="true"></div>
+              <!-- "aqui coloca 2 que 1 solo se ve muy vacio" (dic 2026,
+                   pedido explícito del usuario sobre País): se agrega una
+                   segunda perilla, lado a lado con la primera -- ambas
+                   siguen siendo puramente decorativas, solo para que la
+                   tarjeta no se vea tan vacía. -->
+              <div style="display:flex;gap:10px;justify-content:center;margin-top:auto;margin-bottom:4px;">
+                <div class="dj-deco-knob" style="--knob-accent:rgba(52,211,153,.4);--knob-accent-solid:#34d399;margin:0;" aria-hidden="true"></div>
+                <div class="dj-deco-knob" style="--knob-accent:rgba(52,211,153,.4);--knob-accent-solid:#34d399;margin:0;" aria-hidden="true"></div>
+              </div>
             </div>
             <!-- "me refiero a la tarjeta de color verde q indicaba cuales
                  exchange estaban con el bot activo" (dic 2026, pedido
