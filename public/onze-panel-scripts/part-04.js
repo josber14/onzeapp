@@ -5139,9 +5139,16 @@ function addP2PBotStyles(){
       var adCtrlHtmlBuy = (adStateReadyBuy && adState.fromBinance)
         ? ('<button type="button" class="dj-ctrl-btn ' + (adState.adOnline ? 'dj-ctrl-on' : 'dj-ctrl-off') + '" onclick="event.stopPropagation();window.toggleAdOnline(\'binance\',\'' + escHtml(adState.adId || '') + '\',' + (!adState.adOnline) + ',this)">📢 Anuncio: ' + (adState.adOnline ? 'ON' : 'OFF') + '</button>' + adEqHtmlBuy)
         : '';
-      var adMenuBtnBuy = '<button type="button" class="dj-topmeta-menu" style="margin-left:auto;" onclick="event.stopPropagation();window.botToggleAdMenu(\'' + realId + '\', event);">⋯</button>';
+      // "estos 2 botones ponlos uno al lado del otro al final justo ahi
+      // donde esta la calculadora" (dic 2026, pedido explícito del
+      // usuario): el margin-left:auto vivía en el botón "⋯" individual, así
+      // que el espacio libre se absorbía ANTES de él, dejando a la
+      // calculadora empujada todavía más a la derecha con un hueco enorme
+      // en el medio -- ahora el auto-margin va en el contenedor que los
+      // envuelve a los DOS juntos, para que viajen pegados al final.
+      var adMenuBtnBuy = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdMenu(\'' + realId + '\', event);">⋯</button>';
       var adCalcBtnBuy = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdCalc(\'' + realId + '\');">🧮</button>';
-      var controlsRowBuy = '<div class="dj-ctrl-row">' + botCtrlHtmlBuy + adCtrlHtmlBuy + adMenuBtnBuy + adCalcBtnBuy + '</div>';
+      var controlsRowBuy = '<div class="dj-ctrl-row">' + botCtrlHtmlBuy + adCtrlHtmlBuy + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + adMenuBtnBuy + adCalcBtnBuy + '</div></div>';
 
       var topMetaAmountBuy = adState.amount != null ? (fmtFlex(adState.amount) + ' ' + (adState.asset || 'USDT')) : '—';
       var topMetaMinValBuy = (adState.minAmount != null && adState.minAmount > 0) ? fmtInt(adState.minAmount) : '';
@@ -5596,14 +5603,20 @@ function addP2PBotStyles(){
     // (window.botToggleAdMenu, reusa el ÚNICO dropdown #botAdMenu_${realId}
     // que ya existe), solo que ahora vive en la fila de controles de arriba
     // en vez de la fila de Balance/Límite.
-    var adMenuBtn = '<button type="button" class="dj-topmeta-menu" style="margin-left:auto;" onclick="event.stopPropagation();window.botToggleAdMenu(\'' + realId + '\', event);">⋯</button>';
+    var adMenuBtn = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdMenu(\'' + realId + '\', event);">⋯</button>';
     // dic 2026, pedido explícito del usuario: "la opcion calculadora vamos a
     // ponerla al lado de los 3 puntos" -- mismo botón real de siempre
     // (window.botToggleAdCalc, reusa el ÚNICO panel #adCalc_${realId} que ya
     // existe), solo que ahora vive acá en vez de abajo del todo en la
     // tarjeta vieja.
     var adCalcBtn = '<button type="button" class="dj-topmeta-menu" onclick="event.stopPropagation();window.botToggleAdCalc(\'' + realId + '\');">🧮</button>';
-    var controlsRow = '<div class="dj-ctrl-row">' + botCtrlHtml + adCtrlHtml + adMenuBtn + adCalcBtn + '</div>';
+    // "estos 2 botones ponlos uno al lado del otro al final justo ahi donde
+    // esta la calculadora" (dic 2026, pedido explícito del usuario): el
+    // margin-left:auto vivía en "⋯" individual, así que el espacio libre se
+    // absorbía ANTES de él y la calculadora quedaba todavía más lejos a la
+    // derecha, con un hueco enorme en el medio -- ahora el auto-margin va
+    // en el contenedor que los envuelve a los DOS juntos.
+    var controlsRow = '<div class="dj-ctrl-row">' + botCtrlHtml + adCtrlHtml + '<div class="dj-ctrl-end-group" style="margin-left:auto;display:flex;gap:10px;">' + adMenuBtn + adCalcBtn + '</div></div>';
 
     // "Balance" / "Límite" (editable) / "Cantidad a vender" (editable) /
     // "⋯" (dic 2026, pedido explícito del usuario: "que yo ahi coloque el
