@@ -860,6 +860,15 @@ function addP2PBotStyles(){
     .dj-topmeta-margin-cell{flex:1 1 0;min-width:0;margin:0;padding:3px 10px;display:flex;flex-direction:column;justify-content:center;}
     .dj-topmeta-margin-cell .dj-cell-label{margin-bottom:1px;}
     .dj-topmeta-margin-cell .dj-cell-value{font-size:13px;}
+    /* "ordena esta parte por favor para q se vea mejor" (dic 2026, pedido
+       explícito del usuario): los 4 cuadros de esta fila (Límite mín con
+       Balance abajo / Límite máx / Cantidad / Margen) quedan todos del
+       mismo ancho y de la misma altura -- antes Límite mín salía más alto
+       que el resto y Margen era un cuadro ancho con espacio vacío. Solo
+       afecta esta fila (Compra no lleva la clase "dj-topmeta-row-venta").*/
+    .dj-topmeta-row-venta{align-items:stretch;}
+    .dj-topmeta-row-venta .dj-topmeta-item{flex:1 1 0;min-width:0;justify-content:center;}
+    .dj-topmeta-row-venta .dj-topmeta-margin-cell{flex:1 1 0;}
     .dj-bank-select option{background:#0b0f18;color:#f1f5f9;}
     /* "pads" físicos tipo MIDI/controlador (dic 2026, pedido explícito del
        usuario: una foto de un Pioneer DJ XDJ-RX3 como referencia de FORMA,
@@ -5611,7 +5620,13 @@ function addP2PBotStyles(){
     // -- flex:1 para que estire y cubra el espacio vacío.
     var marginCellVenta = '<div class="dj-cell dj-cell-margin dj-topmeta-margin-cell ' + marginClass + '"><div class="dj-cell-label">Margen</div><div class="dj-cell-value">' +
       (margin != null ? margin.toFixed(3) + '%' : '—') + '</div></div>';
-    var topMetaRow = '<div class="dj-topmeta-row">' +
+    // "ordena esta parte por favor para q se vea mejor" (dic 2026, pedido
+    // explícito del usuario): Límite mín (con Balance apilado abajo) salía
+    // más alto que Límite máx/Cantidad, y Margen quedaba como un cuadro
+    // ancho con mucho espacio vacío -- clase extra "dj-topmeta-row-venta"
+    // (solo acá, Compra no la lleva) para parejo: mismo ancho, misma altura
+    // en los 4 cuadros.
+    var topMetaRow = '<div class="dj-topmeta-row dj-topmeta-row-venta">' +
       topMetaLimitsFields +
       '<div class="dj-topmeta-item dj-topmeta-edit"><span class="dj-topmeta-label">Cantidad</span><span style="display:flex;align-items:center;gap:4px;"><input class="dj-topmeta-edit-input" id="adCfg_' + realId + '_QtyManualTargetDj" type="text" inputmode="numeric" value="' + topMetaQtyVal + '" placeholder="Max: ' + topMetaAmount + '" onfocus="this.select()" oninput="window.botFormatAdTransAmountInput(this)" onchange="window.botDjSetQtyManualTarget(\'' + realId + '\', this.value)"><button type="button" class="dj-topmeta-max-btn" onclick="event.stopPropagation();window.botDjSetQtyManualMax(\'' + realId + '\')">Max</button></span></div>' +
       marginCellVenta +
