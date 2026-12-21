@@ -130,6 +130,18 @@ function addP2PBotStyles(){
     .dj-header-display{position:relative;background:radial-gradient(135% 160% at 50% -14%, #1b1c22 0%, #0c0c10 55%, #020203 100%);border-radius:16px;padding:14px;border:1px solid #2b2b35;box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 14px 26px -14px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.03);}
     .dj-header-grid{display:grid;grid-template-columns:1.1fr 1fr 0.9fr 0.8fr 1.2fr;gap:10px;align-items:stretch;}
     @media (max-width:860px){ .dj-header-grid{grid-template-columns:1fr;} }
+    /* "en el tlfno de mi operadora la parte arriba de cuenta y pais se le
+       unen" (dic 2026, bug real reportado por el usuario): en celulares que
+       renderizan el panel más ancho que el punto de quiebre de arriba (ej.
+       "Solicitar sitio de escritorio" o un viewport grande), las 5 cajas de
+       Exchange/Control/Cuenta/País/Estado siguen una al lado de la otra --
+       los botones ONZE/ZINPLE y CLP/VES, sin flex-wrap, no entraban en el
+       ancho angosto de sus cajas "Cuenta"/"País" y se salían por encima de
+       la caja vecina (se veían "unidos"). flex-wrap (en el HTML de
+       #botAcctSwitcher/#botPairSwitcher) ya evita que se salgan -- acá se
+       encoge el botón para que, aun en una caja angosta, quepan los 2 lado a
+       lado en vez de forzar el wrap casi siempre. */
+    @media (max-width:860px){ .bot-acct-btn,.bot-pair-btn{padding:5px 9px !important;font-size:11px !important;} }
     .dj-header-box{background:rgba(255,255,255,.015);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
     /* "para rellenar esos vacios vamos a ponerle como diseño algo de subir
        o bajar volumen o la perrilla q uno le da vuelta para subir o bajar
@@ -1474,7 +1486,7 @@ function addP2PBotStyles(){
                    propia tarjeta separada, "Cuenta" (ONZE/ZINPLE) y "País"
                    (CLP/VES), para que no se mezclen dos decisiones
                    distintas en un solo cuadro. -->
-              <div id="botAcctSwitcher" style="display:flex;gap:6px;justify-content:center;">
+              <div id="botAcctSwitcher" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;">
                 <button class="btn bot-acct-btn active" data-label="ONZE" onclick="window.botSetActiveLabel('ONZE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ONZE</button>
                 <button class="btn bot-acct-btn" data-label="ZINPLE" onclick="window.botSetActiveLabel('ZINPLE')" style="padding:5px 14px;font-size:12px;font-weight:700;">ZINPLE</button>
               </div>
@@ -1511,7 +1523,7 @@ function addP2PBotStyles(){
                    estaban lado a lado -- se centran dentro de la tarjeta. La
                    perilla giratoria se deja igual acá (el pedido de
                    quitarla/reemplazarla por el fader era solo para Cuenta). -->
-              <div id="botPairSwitcher" style="display:flex;gap:6px;justify-content:center;">
+              <div id="botPairSwitcher" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;">
                 <button class="btn bot-pair-btn active" data-pair="CLP" onclick="window.botSetActivePair('CLP')" style="padding:5px 14px;font-size:12px;font-weight:700;">CLP</button>
                 <button class="btn bot-pair-btn" data-pair="VES" onclick="window.botSetActivePair('VES')" style="padding:5px 14px;font-size:12px;font-weight:700;">VES</button>
               </div>
