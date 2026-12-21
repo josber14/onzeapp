@@ -1003,6 +1003,11 @@ function addP2PBotStyles(){
     .dj-live-dot{width:7px;height:7px;border-radius:50%;background:#ff4d6a;box-shadow:0 0 6px 1px rgba(255,77,106,.9);animation:dj-pulse 1.4s ease-in-out infinite;flex:0 0 auto;}
     @keyframes dj-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.35;transform:scale(.7);}}
     .dj-screen-label{font-family:'Oswald',sans-serif;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#ff8fa3;}
+    /* "quiero q los anuncios tengan su nombre" (dic 2026, pedido explícito
+       del usuario): nombre propio del anuncio (campo nickname, ya existía
+       para la tarjeta vieja de "Anuncios") al lado de "En vivo", para
+       identificar de un vistazo cuál anuncio es en la pantalla DJ nueva. */
+    .dj-ad-nickname{font-family:'Oswald',sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#f8fafc;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:5px;padding:1px 8px;margin-left:2px;}
     /* "Ecualizador" decorativo (dic 2026, pedido explícito del usuario: "que
        se vean como suben y bajan los decibeles", igual que el display real
        de un mixer de DJ) -- puramente visual, no representa ningún dato. */
@@ -5548,6 +5553,12 @@ function addP2PBotStyles(){
       window.__liveMonitorAdState[realId] = {
         id: liveAd.id,
         adId: liveAd.adId || '',
+        // "quiero q los anuncios tengan su nombre" (dic 2026, pedido
+        // explícito del usuario): el campo nickname ya existe (se guarda
+        // con renameBotAd/"Nombre del anuncio" del menú "⋯") pero la
+        // pantalla DJ nunca lo mostraba -- solo la tarjeta vieja de
+        // "Anuncios". Se captura acá para poder mostrarlo junto a "En vivo".
+        nickname: liveAd.nickname || '',
         botEnabled: liveAd.botEnabled === true,
         adOnline: liveAd.status === 'online' || liveAd.status === 'active',
         fromBinance: !!liveAd.fromBinance,
@@ -5778,7 +5789,7 @@ function addP2PBotStyles(){
       el.innerHTML =
         '<div class="dj-display"><div class="dj-screen">' +
           controlsRowBuy +
-          '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span></div>' +
+          '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' + (adState.nickname ? '<span class="dj-ad-nickname">' + escHtml(adState.nickname) + '</span>' : '') + '</div>' +
           deckRowBuy +
           '<div class="dj-section-divider"></div>' +
           stepperRowBuy +
@@ -6232,7 +6243,7 @@ function addP2PBotStyles(){
     el.innerHTML =
       '<div class="dj-display"><div class="dj-screen">' +
         controlsRow +
-        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
+        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' + (adState.nickname ? '<span class="dj-ad-nickname">' + escHtml(adState.nickname) + '</span>' : '') +
         '</div>' +
         deckRow +
         (fiat === 'VES' ? guardAlert : '') +
@@ -6399,7 +6410,7 @@ function addP2PBotStyles(){
     el.style.display = '';
     el.innerHTML =
       '<div class="dj-display"><div class="dj-screen">' +
-        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' +
+        '<div class="dj-screen-head"><span class="dj-live-dot"></span><span class="dj-screen-label">En vivo</span>' + (adState.nickname ? '<span class="dj-ad-nickname">' + escHtml(adState.nickname) + '</span>' : '') +
           '<span class="dj-eq"><span></span><span></span><span></span><span></span><span></span></span>' +
         '</div>' +
         guardAlert +
