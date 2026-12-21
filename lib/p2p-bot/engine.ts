@@ -4028,7 +4028,21 @@ async function runBybitCycle(
                 await log( "error", "bybit", `🚫 Ad ${adId}: se borró para recrearlo tras rate-limit pero los 2 intentos de crear el reemplazo fallaron -- se desactivó el bot en este anuncio para no quedar en un limbo. Publicarlo a mano en Bybit y reactivarlo desde el panel cuando exista.`);
               }
             }
-          } else if (e.message?.includes("912120031")) {
+          } else if (e.message?.includes("912120031") || e.message?.includes("912300121")) {
+            // "el anuncio se me borra solo" (dic 2026, bug real reportado por
+            // el usuario): confirmado en vivo contra la API de Bybit
+            // (getAdDetail/getMyAds, lectura directa) que el anuncio seguía
+            // existiendo con status 20 / isOnline:false / showStatus
+            // "OFFLINE" -- Bybit lo puso offline por su cuenta, igual que ya
+            // cubre el caso 912120031 de acá abajo, pero esta vez el update
+            // de precio fallaba con un código DISTINTO (912300121, "Ads
+            // cannot be modified in the current status") que no estaba
+            // reconocido -- caía al manejo genérico (solo loguear) y el
+            // anuncio quedaba offline para siempre, fallando cada ~2 min y
+            // sin poder ni recrearse (Bybit tampoco deja cancelar un anuncio
+            // ya offline, por eso "9 modificaciones, recreando..." también
+            // fallaba en loop). Se trata igual que 912120031: reactivar en
+            // vez de solo loguear.
             await log( "info", "bybit", `Ad ${adId} offline, reactivando para próximo ciclo...`);
             try {
               // Bug real confirmado en vivo (sep 2026): mandar solo
