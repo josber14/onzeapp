@@ -1375,6 +1375,8 @@
       .p2p-capacity-modal{
         width:min(720px,100%);
         margin:auto;
+        max-height:88dvh;
+        overflow-y:auto;
         border:1px solid rgba(52,211,153,.28);
         background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
         border-radius:24px;
@@ -1388,11 +1390,27 @@
 
       .p2p-capacity-modal{
         width:min(720px,100%);
+        max-height:88dvh;
+        overflow-y:auto;
         border:1px solid rgba(52,211,153,.28);
         background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
         border-radius:24px;
         padding:22px;
         box-shadow:0 30px 80px rgba(0,0,0,.45);
+      }
+      /* "en ocaciones se corta asi la pantalla en el movil... mientras menos
+         capas mejor" (dic 2026, bug real reportado por el usuario): a
+         diferencia de .p2p-capacity-detail-modal (que ya tenía max-height),
+         esta caja no limitaba su propia altura -- dependía solo del scroll
+         del backdrop, y "vh" en Safari de iPhone se calcula contra el
+         viewport GRANDE (barras de Safari ocultas), no el visible real --
+         por eso "a veces" se cortaba arriba/abajo según el estado de esas
+         barras en ese momento. "dvh" sigue el viewport visible de verdad.
+         En celulares angostos también se achica el padding de las 2 capas
+         (fondo + caja) para perder menos espacio útil de entrada. */
+      @media (max-width:480px){
+        .p2p-capacity-modal-backdrop,.p2p-capacity-detail-modal-backdrop{ padding:8px; }
+        .p2p-capacity-modal,.p2p-capacity-detail-modal{ padding:14px; border-radius:16px; max-height:94dvh; }
       }
 
       .p2p-capacity-form{
@@ -1450,7 +1468,7 @@
       .p2p-capacity-detail-modal{
         width:min(920px,100%);
         margin:auto;
-        max-height:88vh;
+        max-height:88dvh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.28);
         background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
@@ -1465,7 +1483,7 @@
 
       .p2p-capacity-detail-modal{
         width:min(920px,100%);
-        max-height:88vh;
+        max-height:88dvh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.28);
         background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
