@@ -6588,6 +6588,22 @@ function addP2PBotStyles(){
 
   window.botUpdateBuyCeilingFromCapacity = function(realId){
     if(window.__p2pPanelJustLoaded) return; // ver comentario al inicio del archivo
+    // BUG REAL encontrado y arreglado (dic 2026, dinero real afectado): esta
+    // función escribe en botSafeMarginPct un PRECIO ABSOLUTO (el "techo
+    // máximo" de Compra), pero ese mismo campo en un anuncio de VENTA
+    // significa un PORCENTAJE de margen -- y esta función nunca revisaba de
+    // qué tipo era el anuncio antes de escribir. Como se dispara cada vez
+    // que se escribe un "Precio manual" (ver botSetLiveMonitorManualRefPrice
+    // y los demás llamadores de abajo), anuncios de VENTA con precio manual
+    // (ej. DJ BANCO ESTADO, DJ TODOS LOS BANCOS) terminaron con su margen
+    // real (~1.5%) pisado por un "techo" calculado (~505, la mitad del
+    // precio Capacity) -- confirmado en vivo: 3 anuncios con margen "504.63"/
+    // "505.33" en vez de un % sano, haciendo que el piso real del bot
+    // (safeFloor) se calculara ~6x por encima del costo real. Nunca volver a
+    // quitar este guard sin revisar este comentario primero.
+    var __pillEl = document.querySelector('.bot-ad-pill[data-ad-real-id="' + realId + '"]');
+    var __isBuyAd = __pillEl && __pillEl.getAttribute('data-ad-tradetype') === 'BUY';
+    if(!__isBuyAd) return;
     // dic 2026, pedido explícito del usuario: "el precio de referencia que yo
     // ponga ahí es el que se va a usar como referencia" (Manual), "el precio
     // Capacity manda... en base a ese costo real es que los parámetros
