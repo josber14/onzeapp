@@ -231,8 +231,24 @@ export async function GET(req: NextRequest) {
           // online al mismo tiempo de verdad, así que los 3 siguen pasando
           // este filtro sin problema.
           const onlineAdIdSet = new Set(onlineItems.map((a: any) => String(a.id)));
+          // Bug real confirmado en vivo (dic 2026, plata real afectada): un
+          // anuncio que solo está offline un momento por un problema pasajero
+          // de Bybit ("Too many visits" durante una renovación de precio, ver
+          // AGENTS.md) también desaparece de onlineAdIdSet -- esta limpieza lo
+          // apagaba igual que a uno de verdad reemplazado/abandonado, cortando
+          // la gestión de precio del bot por minutos hasta que alguien lo
+          // reactivara a mano. Bybit solo expone status 10 (online) / 20
+          // (offline) -- no hay forma de distinguir "offline de un rato" de
+          // "reemplazado hace días" por el status solo. Se reusa
+          // recreateLockUntil (el mismo cooldown de 5 min que engine.ts ya le
+          // pone a un anuncio justo tras un fallo real de borrado/reactivación)
+          // como la señal de "tuvo un problema hace poco, dale el mismo
+          // respiro antes de concluir que está abandonado" -- un anuncio
+          // fantasma de verdad no tiene este lock activo (nada lo tocó en
+          // mucho tiempo), así que sigue apagándose normal.
           const staleManagedBybitAds = ads.filter(
             (la) => la.exchange === "bybit" && la.botEnabled && la.adId && !onlineAdIdSet.has(String(la.adId))
+              && !(la.recreateLockUntil && new Date(la.recreateLockUntil) > new Date())
           );
           if (staleManagedBybitAds.length) {
             await prisma.p2PBotAd.updateMany({
