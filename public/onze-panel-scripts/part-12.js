@@ -6958,6 +6958,15 @@
               </select>
             </label>
 
+            <label class="full" id="manualSaleLabelWrap">
+              Cuenta
+              <select id="manualSaleLabel">
+                <option value="ONZE" ${(localStorage.getItem("botActiveLabel") || "ONZE") === "ONZE" ? 'selected' : ''}>ONZE</option>
+                <option value="ZINPLE" ${(localStorage.getItem("botActiveLabel") || "ONZE") === "ZINPLE" ? 'selected' : ''}>ZINPLE</option>
+              </select>
+              <div style="font-size:11px;color:#8aa0ba;margin-top:3px;">A qué cuenta se suma esta venta en el Ciclo de Ventas -- revisa que sea la correcta antes de registrar.</div>
+            </label>
+
             <label class="full">
               CLP recibido por la venta
               <input id="manualSaleClp" inputmode="decimal" placeholder="Ej: 50000" required
@@ -7013,18 +7022,35 @@
     // Bybit y OKX no cobran comisión -- al elegirlos se fija en 0 y se
     // bloquea el campo; al volver a Binance se restaura el valor
     // configurado del bot.
+    //
+    // Bug real confirmado en vivo (dic 2026, plata real): para Binance, a
+    // qué cuenta (ONZE/ZINPLE) se sumaba esta venta se adivinaba en
+    // silencio desde la pestaña activa del panel en ese instante
+    // (localStorage botActiveLabel) -- si el usuario tenía la pestaña
+    // equivocada abierta al cargar la venta, se perdía sin ningún aviso
+    // (el servidor buscaba un ciclo activo de la cuenta equivocada, no lo
+    // encontraba, y no sumaba la venta a ningún ciclo real). Ahora el
+    // selector de Cuenta es explícito y visible en el formulario -- Bybit y
+    // OKX son siempre ZINPLE (nunca hay ambigüedad posible ahí, ver el
+    // comentario en el submit más abajo), así que para esos dos se oculta
+    // y se fuerza a ZINPLE.
     window.__onManualSaleExchangeChange = function(){
       const exVal = document.getElementById("manualSaleExchange")?.value || "binance";
       const commInput = document.getElementById("manualSaleCommissionPct");
+      const labelWrap = document.getElementById("manualSaleLabelWrap");
+      const labelSelect = document.getElementById("manualSaleLabel");
       if(!commInput) return;
       if(exVal === "bybit" || exVal === "okx"){
         commInput.value = "0";
         commInput.readOnly = true;
         commInput.style.opacity = "0.6";
+        if(labelWrap) labelWrap.style.display = "none";
+        if(labelSelect) labelSelect.value = "ZINPLE";
       }else{
         commInput.readOnly = false;
         commInput.style.opacity = "";
         commInput.value = getDefaultCommissionPct();
+        if(labelWrap) labelWrap.style.display = "";
       }
       updateManualSalePreview();
     };
@@ -7081,17 +7107,23 @@
           // ONZE con ZINPLE.
           //
           // Bug real confirmado en vivo (dic 2026, plata real): esto leía
-          // SIEMPRE la pestaña activa en pantalla (botActiveLabel), pero
-          // Bybit y OKX son EXCLUSIVOS de ZINPLE -- ONZE jamás tiene
-          // credenciales de esas dos. Si el usuario registraba una venta
-          // manual de OKX/Bybit mientras miraba la pestaña ONZE, se mandaba
-          // label="ONZE", el servidor buscaba un ciclo ONZE+okx (que nunca
-          // existe) y la venta quedaba guardada pero sin sumarse a ningún
-          // ciclo real -- 5 ventas reales (dic 12 2026) se perdieron así del
-          // resumen hasta que se detectó y se vincularon a mano. Para esos
-          // dos exchanges no hay ninguna cuenta ambigua: siempre es ZINPLE,
-          // sin importar qué pestaña esté mirando el usuario en ese momento.
-          label: (exVal === "bybit" || exVal === "okx") ? "ZINPLE" : (localStorage.getItem("botActiveLabel") || "ONZE"),
+          // SIEMPRE la pestaña activa en pantalla (botActiveLabel) para
+          // CUALQUIER exchange, incluido Binance. Para Bybit/OKX no hay
+          // ambigüedad posible (son EXCLUSIVOS de ZINPLE -- ONZE jamás tiene
+          // credenciales de esas dos), pero para Binance (que SÍ usan ambas
+          // cuentas) adivinar desde la pestaña activa falló en vivo: una
+          // venta de $15.000.000 (dic 22 2026) se registró con la pestaña
+          // ONZE abierta aunque era de ZINPLE, el servidor buscó un ciclo
+          // ONZE+binance activo (no había ninguno desde el 12 dic) y la
+          // venta quedó guardada pero sin sumarse a ningún ciclo real, sin
+          // ningún aviso -- igual que el bug ya arreglado de Bybit/OKX (5
+          // ventas perdidas, dic 12 2026) pero esta vez en Binance. Ahora el
+          // selector de Cuenta del formulario (manualSaleLabel) es explícito
+          // para Binance -- sigue sin existir ambigüedad en Bybit/OKX, así
+          // que ahí se sigue forzando ZINPLE sin importar qué diga el
+          // selector (queda oculto para esos dos, ver
+          // __onManualSaleExchangeChange).
+          label: (exVal === "bybit" || exVal === "okx") ? "ZINPLE" : (document.getElementById("manualSaleLabel")?.value || localStorage.getItem("botActiveLabel") || "ONZE"),
         };
 
         // Pedido explícito del usuario (dic 2026): "las ventas una vez se
