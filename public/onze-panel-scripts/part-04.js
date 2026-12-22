@@ -4608,6 +4608,11 @@ function addP2PBotStyles(){
     if(inp) inp.value = v.toFixed(2);
     if(typeof window.botSaveAdCfgFieldDebounced === 'function') window.botSaveAdCfgFieldDebounced(realId, 'botManualRefPrice', v);
     if(typeof window.botUpdateBuyCeilingFromCapacity === 'function') window.botUpdateBuyCeilingFromCapacity(realId);
+    // Sin esto, "Costo real + comisión"/"Capacity - Manual" (Venta) no se
+    // refrescaban al escribir el precio manual -- se quedaban pegados hasta
+    // que algo AJENO disparara un re-render (dic 2026, bug real reportado
+    // por el usuario junto con el fix de arriba en botRenderExploreLiveMonitor).
+    if(typeof window.botRenderExploreLiveMonitor === 'function') window.botRenderExploreLiveMonitor(realId);
   };
 
   // "Margen seguridad (%): 1.46% ▾" (dic 2026, Compra) -- mismo campo real
@@ -5937,15 +5942,19 @@ function addP2PBotStyles(){
     // precio costo real + comision se queda en el precio capacity al igual
     // que capacity se queda pegado el numero" (dic 2026, pedido explícito
     // del usuario, bug real): acá abajo SIEMPRE se leía el precio del
-    // Capacity activo, sin importar si "Precio fuente" estaba en Manual --
-    // la referencia real en modo Manual es adState.botPriceFloorPct (mismo
-    // campo que llena el input "Precio de referencia" del pad Precio
-    // fuente, ver el markup de ese pad más arriba en este archivo). Hasta
+    // Capacity activo, sin importar si "Precio fuente" estaba en Manual.
+    // 1er intento (equivocado): leer adState.botPriceFloorPct -- ese es el
+    // campo del <select> VIEJO (adCfg_..._PriceSource, ya no se pinta en
+    // este panel DJ). El widget que de verdad se usa acá es
+    // botDjPriceSourceBlock (más arriba en este archivo), cuyo input
+    // "Precio de referencia" guarda en botSetLiveMonitorManualRefPrice ->
+    // adState.botManualRefPrice, confirmado en vivo (el usuario mandó
+    // captura: la tarjeta seguía en 1012.99 con 1016.00 escrito). Hasta
     // dónde bajar/Margen de abajo dependen de realCostCapacityPrice, así que
     // quedan arreglados gratis al corregir esto acá.
     var isManualPriceSource = (priceSourceSel ? priceSourceSel.value : (adState.botPriceSource || 'capacity')) === 'manual';
     var realCostCapacityPrice = isManualPriceSource
-      ? (adState.botPriceFloorPct != null ? Number(adState.botPriceFloorPct) : null)
+      ? (adState.botManualRefPrice != null ? Number(adState.botManualRefPrice) : null)
       : getActiveCapacityBuyPrice(fiat);
     var realCostCommPct = adState.botCommissionPct != null ? Number(adState.botCommissionPct) : 0;
     var realCostPlusComm = realCostCapacityPrice != null ? realCostCapacityPrice * (1 + realCostCommPct / 100) : null;
