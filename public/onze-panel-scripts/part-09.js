@@ -400,6 +400,29 @@
     setTimeout(function(){ if(typeof syncP2PCapacityFromServer === 'function') syncP2PCapacityFromServer(); }, 500);
     setInterval(function(){ if(typeof syncP2PCapacityFromServer === 'function') syncP2PCapacityFromServer(); }, 60000);
 
+    // Bug real confirmado en vivo (dic 2026, plata real afectada): "Resumen
+    // P2P" mostraba una venta real menos (y su CLP) en un dispositivo recién
+    // cargado, aunque el servidor ya tenía AMBAS ventas y el motor de
+    // Capacity ya las había procesado bien -- confirmado con datos reales de
+    // Neon, no era pérdida de datos. syncP2PCapacityFromServer() (arriba) y
+    // syncP2PManualSalesFromServer() (abajo) corren cada uno por su cuenta y
+    // SOLO repintan el resumen si cada uno, por separado, detecta que algo
+    // cambió -- en una carga en frío esa detección puede fallar para alguno
+    // de los dos según el orden/momento en que llega cada respuesta, dejando
+    // la pantalla pintada con datos a medio sincronizar. Este bloque espera
+    // (await) a que AMBAS synchs terminen y fuerza un repintado incondicional
+    // después, sin depender de que ninguna de las dos haya detectado cambio.
+    setTimeout(async function(){
+      try{
+        await Promise.all([
+          typeof syncP2PCapacityFromServer === 'function' ? syncP2PCapacityFromServer() : null,
+          typeof window.syncP2PManualSalesFromServer === 'function' ? window.syncP2PManualSalesFromServer() : null,
+        ]);
+      }catch(e){ console.warn('Error en sync inicial forzado de P2P Dashboard:', e.message); }
+      if(typeof updateP2PDashboardWithCapacity === 'function') updateP2PDashboardWithCapacity();
+      if(typeof renderP2PCapacityPanel === 'function') renderP2PCapacityPanel();
+    }, 700);
+
     // Ventas marcadas como "capital propio" (ver P2PCapitalMarkedSale) --
     // mismo patrón que capacity: una vez al cargar y reintento cada 60s, así
     // la marca es igual en cualquier dispositivo apenas sincroniza.
