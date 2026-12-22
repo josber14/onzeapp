@@ -5933,7 +5933,20 @@ function addP2PBotStyles(){
     // equilibrio sin margen todavía, para que la operadora vea de un
     // vistazo desde dónde arranca a ganar. Va en la fila de arriba, junto a
     // Venta actual/Compitiendo/Hasta dónde bajar.
-    var realCostCapacityPrice = getActiveCapacityBuyPrice(fiat);
+    // "tanto en bybit como okx y binance cuando coloco precio manual el
+    // precio costo real + comision se queda en el precio capacity al igual
+    // que capacity se queda pegado el numero" (dic 2026, pedido explícito
+    // del usuario, bug real): acá abajo SIEMPRE se leía el precio del
+    // Capacity activo, sin importar si "Precio fuente" estaba en Manual --
+    // la referencia real en modo Manual es adState.botPriceFloorPct (mismo
+    // campo que llena el input "Precio de referencia" del pad Precio
+    // fuente, ver el markup de ese pad más arriba en este archivo). Hasta
+    // dónde bajar/Margen de abajo dependen de realCostCapacityPrice, así que
+    // quedan arreglados gratis al corregir esto acá.
+    var isManualPriceSource = (priceSourceSel ? priceSourceSel.value : (adState.botPriceSource || 'capacity')) === 'manual';
+    var realCostCapacityPrice = isManualPriceSource
+      ? (adState.botPriceFloorPct != null ? Number(adState.botPriceFloorPct) : null)
+      : getActiveCapacityBuyPrice(fiat);
     var realCostCommPct = adState.botCommissionPct != null ? Number(adState.botCommissionPct) : 0;
     var realCostPlusComm = realCostCapacityPrice != null ? realCostCapacityPrice * (1 + realCostCommPct / 100) : null;
     // "porque aqui el margen da negativo... si mi precio costo real es
@@ -5961,7 +5974,7 @@ function addP2PBotStyles(){
     // un sub-texto chico abajo del pad "Precio fuente" (se cortaba con "…"
     // por falta de espacio) -- ahora tiene su propia tarjeta en la fila de
     // arriba, igual que Venta actual/Costo real/Hasta dónde bajar.
-    var capacityCellVenta = '<div class="dj-cell dj-cell-capacity"><div class="dj-cell-label">Capacity</div>' +
+    var capacityCellVenta = '<div class="dj-cell dj-cell-capacity"><div class="dj-cell-label">' + (isManualPriceSource ? 'Capacity - Manual' : 'Capacity') + '</div>' +
       (realCostCapacityPrice != null
         ? ('<div class="dj-cell-value">' + realCostCapacityPrice.toFixed(dec) + '</div><div class="dj-cell-sub">' + fiat + '</div>')
         : '<div class="dj-cell-value" style="color:#475569;">—</div><div class="dj-cell-sub">sin Capacity activo</div>') +
