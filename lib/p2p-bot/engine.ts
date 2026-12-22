@@ -4072,21 +4072,46 @@ async function runBybitCycle(
             // ya offline, por eso "9 modificaciones, recreando..." también
             // fallaba en loop). Se trata igual que 912120031: reactivar en
             // vez de solo loguear.
-            await log( "info", "bybit", `Ad ${adId} offline, reactivando para próximo ciclo...`);
-            try {
-              // Bug real confirmado en vivo (sep 2026): mandar solo
-              // {id, status:10} acá devolvía éxito pero Bybit lo ignoraba en
-              // silencio -- el anuncio seguía offline (por eso este mismo
-              // log de "reactivando/reactivado" se repetía ciclo tras ciclo
-              // sin que nunca volviera a competir). Confirmado contra la
-              // documentación oficial: ese endpoint no tiene ningún campo
-              // "status" -- reactivar un anuncio offline es actionType
-              // "ACTIVE", no un update con status (ver
-              // reactivateOfflineAd en bybit-adapter.ts).
-              await client.reactivateOfflineAd(adId);
-              await log( "info", "bybit", `Ad ${adId} reactivado`);
-            } catch(e2: any) {
-              await log( "warn", "bybit", `Ad ${adId}: no se pudo reactivar: ${e2.message}`);
+            //
+            // Bug real confirmado en vivo (dic 2026, plata real afectada): este
+            // intento de reactivar no tenía NINGÚN freno -- se repetía cada
+            // ciclo (~20s) sin parar, sin importar cuántas veces hubiera
+            // fallado antes. Confirmado en vivo: más de 2 horas seguidas
+            // insistiendo cada 20s contra Bybit, siempre con "Too many visits",
+            // sin un solo respiro -- justo el patrón de ráfaga sostenida que ya
+            // se sabe que empeora el límite de velocidad de cuenta de Bybit (no
+            // revelado, ver AGENTS.md) en vez de dejarlo recuperarse solo. Se
+            // reusa recreateLockUntil (mismo campo y mismo cooldown de 5 min ya
+            // usado en los otros caminos de recreación) para que, tras un
+            // fallo, el bot deje de insistir en reactivar ESTE anuncio por 5
+            // min -- el precio de los demás anuncios y el resto del ciclo
+            // siguen corriendo normal mientras tanto.
+            const reactivateLockActive = (managedAd as any).recreateLockUntil
+              && new Date((managedAd as any).recreateLockUntil) > new Date();
+            if (reactivateLockActive) {
+              await log( "debug", "bybit", `Ad ${adId}: offline, en cooldown tras un intento reciente de reactivar -- se espera antes de volver a insistir`);
+            } else {
+              await log( "info", "bybit", `Ad ${adId} offline, reactivando para próximo ciclo...`);
+              try {
+                // Bug real confirmado en vivo (sep 2026): mandar solo
+                // {id, status:10} acá devolvía éxito pero Bybit lo ignoraba en
+                // silencio -- el anuncio seguía offline (por eso este mismo
+                // log de "reactivando/reactivado" se repetía ciclo tras ciclo
+                // sin que nunca volviera a competir). Confirmado contra la
+                // documentación oficial: ese endpoint no tiene ningún campo
+                // "status" -- reactivar un anuncio offline es actionType
+                // "ACTIVE", no un update con status (ver
+                // reactivateOfflineAd en bybit-adapter.ts).
+                await client.reactivateOfflineAd(adId);
+                await log( "info", "bybit", `Ad ${adId} reactivado`);
+                await prisma.p2PBotAd.updateMany({ where: { id: managedAd.id }, data: { recreateLockUntil: null } }).catch(() => {});
+              } catch(e2: any) {
+                await log( "warn", "bybit", `Ad ${adId}: no se pudo reactivar: ${e2.message}`);
+                await prisma.p2PBotAd.updateMany({
+                  where: { id: managedAd.id },
+                  data: { recreateLockUntil: new Date(Date.now() + 5 * 60 * 1000) },
+                }).catch(() => {});
+              }
             }
           } else if (e.message?.includes("90043")) {
             // Bug real confirmado en vivo (oct 2026, plata real afectada):
