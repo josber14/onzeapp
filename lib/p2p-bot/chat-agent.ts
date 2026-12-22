@@ -770,7 +770,7 @@ async function processOrderLocked(
     if (Date.now() >= oneMinAfter && !hasComprobant(msgs, null)) {
       let extra = "";
       if (cs.isCompany && !cs.erutReceived) {
-        extra = "\n\nRecuerda que al ser cuenta empresa también necesitamos el ERUT para validar la titularidad y emitir la factura.";
+        extra = "\n\nRecuerda que al ser cuenta empresa también necesitamos el ERUT para validar la titularidad.";
       }
       // "Hola" solo va en el primer mensaje de la conversación — este aviso
       // llega minutos después del saludo inicial, nunca debe repetirlo.
@@ -1098,7 +1098,7 @@ async function handleClientResponse(
         const alreadySentErut = matchAlreadySentErut(textLower);
         const erutNote = alreadySentErut
           ? "Gracias, ya registramos tu ERUT."
-          : "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para emitir la factura.";
+          : "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para validar la titularidad.";
 
         // Check if returning customer
         const history = cs.counterparty ? await getBuyerHistory(tenantId, exchange, cs.counterparty) : null;
@@ -1296,7 +1296,7 @@ async function handleClientResponse(
           sentPrev = await sendAccountWithErutNote(tenantId, exchange, client, order, cs, acct, { skipIntro: true });
         } else {
           let msg = "Perfecto, cuando realices el pago marca \"Pagado\" en la orden y envía el comprobante por aquí.";
-          if (cs.isCompany) msg += "\n\nRecuerda adjuntar el ERUT junto con el comprobante para emitir la factura.";
+          if (cs.isCompany) msg += "\n\nRecuerda adjuntar el ERUT junto con el comprobante para validar la titularidad.";
           sentPrev = await sendAndTrack(client, exchange, order.orderNumber, cs, msg);
         }
         if (sentPrev) await updateState(cs.id, "account_sent", { chosenBank: acct.bank, chosenAccountIds: [acct.id], retryCount: 0 });
@@ -1413,7 +1413,7 @@ async function handleClientResponse(
 
       if (namedBanks.length >= 2) {
         await markSplitPaymentDeclared(cs);
-        const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para emitir la factura.\n\n" : "";
+        const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para validar la titularidad.\n\n" : "";
         const msg = erutNote + "Sin problema, aquí tienes las cuentas:\n\n" +
           namedBanks.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
           "\n\n" + multiPaymentInstructions();
@@ -1423,7 +1423,7 @@ async function handleClientResponse(
         if (sent) await updateState(cs.id, "account_sent", { chosenBank: chosen.bank, chosenAccountIds: [chosen.id], retryCount: 0 });
       } else if (wantsAll) {
         await markSplitPaymentDeclared(cs);
-        const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para emitir la factura.\n\n" : "";
+        const erutNote = cs.isCompany ? "Al realizar el pago, por favor adjunta el ERUT junto con el comprobante para validar la titularidad.\n\n" : "";
         const msg = erutNote + accountsIntroLine() + "\n\n" +
           accounts.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
           "\n\n" + multiPaymentInstructions();
@@ -1644,7 +1644,7 @@ async function handleClientResponse(
           // porque ya lo habían recibido. Ahora solo se pide la primera vez.
           if (!cs.erutRequested) {
             await sendThenTransition(client, exchange, order.orderNumber, cs,
-              "Entendido, es cuenta empresa. Necesitamos que nos envíes el ERUT para validar la titularidad y emitir la factura correspondiente.\n\n¿Puedes enviarlo por aquí?",
+              "Entendido, es cuenta empresa. Necesitamos que nos envíes el ERUT para validar la titularidad.\n\n¿Puedes enviarlo por aquí?",
               "account_sent", { isCompany: true, erutRequested: true, retryCount: 0 }
             );
           }
@@ -1842,7 +1842,7 @@ async function handleClientResponse(
 
       if (companyType === true) {
         await sendThenTransition(client, exchange, order.orderNumber, cs,
-          "Entendido. Por favor adjunta el ERUT de la empresa para validar la información y emitir la factura.\n\nLos datos de la cuenta ya están disponibles más arriba.",
+          "Entendido. Por favor adjunta el ERUT de la empresa para validar la titularidad.\n\nLos datos de la cuenta ya están disponibles más arriba.",
           "account_sent", { isCompany: true, erutRequested: true, retryCount: 0 }
         );
       } else if (companyType === false) {
@@ -2224,7 +2224,7 @@ async function sendAccountWithErutNote(
   // Si el comprador ya avisó que mandó el ERUT (ver matchAlreadySentErut en
   // el llamador), no se le vuelve a pedir en este mismo mensaje.
   const erutNote = cs.isCompany && !cs.erutReceived
-    ? "\n\nAl ser cuenta empresa, necesitamos el ERUT para validar la titularidad y emitir la factura. Por favor adjúntalo cuando puedas."
+    ? "\n\nAl ser cuenta empresa, necesitamos el ERUT para validar la titularidad. Por favor adjúntalo cuando puedas."
     : cs.isCompany
     ? "\n\nGracias, ya registramos tu ERUT."
     : "";
@@ -3855,26 +3855,18 @@ function paymentAckMessage(name?: string | null, isReturning = false): string {
 
 // Aviso de "recibimos tu pago" + transición a payment_made -- compartido por
 // los 4 lugares donde se detecta que el comprador ya pagó (por el status
-// real de la orden, o porque lo avisó por texto). Pedido explícito del
-// usuario (ago 2026): si es cuenta EMPRESA y el pago está completo (sin
-// aviso de underpayment -- no tiene sentido ofrecer factura de un pago que
-// todavía falta completar), se manda un segundo mensaje aparte ofreciendo
-// la factura por WT, con una pausa corta (no instantánea) para que se sienta
-// como una persona escribiendo dos mensajes seguidos, no un bloque de texto.
+// real de la orden, o porque lo avisó por texto).
+//
+// Pedido explícito del usuario (dic 2026): ya no se emiten facturas -- se
+// quitó el segundo mensaje que ofrecía escribir a un WT para pedir factura.
+// Ahora, para cuenta empresa, el ERUT solo se pide para validar la
+// titularidad de la cuenta (ver erutNote/extra en los demás lugares de este
+// archivo) -- aplica a los 3 exchanges (Binance, Bybit, OKX), que comparten
+// esta misma función.
 async function sendPaymentAckAndTransition(tenantId: number, client: any, exchange: string, orderNo: string, cs: any, order: any): Promise<void> {
   const underpayMsg = underpaymentCheck(cs, order);
   const ackMsg = underpayMsg || paymentAckMessage(cs.firstName || firstNameFrom(cs.realName), !!cs.isReturning);
-  const sent = await sendThenTransition(client, exchange, orderNo, cs, ackMsg, "payment_made", { paidAt: new Date() });
-  if (sent && !underpayMsg && cs.isCompany) {
-    // Número de WT para factura -- pedido explícito del usuario (ago 2026):
-    // cada tenant tiene su propio número, no se puede mezclar con el de
-    // ONZE. Mismo patrón que isZinpleTenant para la duda del titular.
-    const invoiceWaNumber = (await isZinpleTenant(tenantId)) ? "951333777" : "965117971";
-    await sendAndTrack(client, exchange, orderNo, cs,
-      `Si deseas factura de tu compra, por favor escribe a este WT ${invoiceWaNumber} solicitando la factura — debes enviar tu comprobante de pago + tu E-RUT.`,
-      undefined, shortDelay
-    );
-  }
+  await sendThenTransition(client, exchange, orderNo, cs, ackMsg, "payment_made", { paidAt: new Date() });
 }
 
 async function buildCompletionMessage(cs: any, tenantId: number, exchange: string): Promise<string> {
