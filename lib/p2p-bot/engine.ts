@@ -3821,6 +3821,28 @@ async function runBybitCycle(
 
             if (!removed) {
               await log( "error", "bybit", `Ad ${adId}: no se pudo eliminar, abortando recreación -- el anuncio sigue activo, se intenta actualizar su precio normalmente a continuación.`);
+              // "el bot de bybit ahora se apaga solo" (dic 2026, bug real
+              // reportado por el usuario): sin esto, el único freno entre un
+              // intento de recreación y el siguiente era el lock de 90s de
+              // claimBybitRecreateLock (pensado para evitar 2 ejecuciones en
+              // paralelo, no para espaciar fallos reales) -- si el borrado
+              // seguía fallando, el bot volvía a intentar cada ~90s para
+              // siempre, cada intento con remove + hasta 3 reintentos de
+              // relectura (ver bybitAdStillExists), sumando llamadas a la
+              // cuenta de Bybit sin parar. Confirmado en vivo: eso coincidió
+              // con una ráfaga sostenida de "Bybit error 10006: Too many
+              // visits" en getOnlineAds, que aborta el CICLO COMPLETO ese
+              // tick (nada se actualiza, ni precio ni cantidad) -- percibido
+              // por el usuario como "se apaga solo" aunque botEnabled seguía
+              // en true. Se extiende el mismo lock a 5 minutos (mismo valor
+              // ya probado y confirmado estable del lado de Binance para
+              // 187049, ver AGENTS.md) para dejar de insistir mientras la
+              // cuenta recupera cupo -- el precio sigue actualizándose
+              // normal sobre el anuncio viejo mientras tanto.
+              await prisma.p2PBotAd.updateMany({
+                where: { id: managedAd.id },
+                data: { recreateLockUntil: new Date(Date.now() + 5 * 60 * 1000) },
+              });
             } else {
               let createdId: string | null = null;
               for (let attempt = 0; attempt < 2 && !createdId; attempt++) {
@@ -3969,6 +3991,13 @@ async function runBybitCycle(
               } catch (e3: any) {
                 await log( "warn", "bybit", `Ad ${adId}: no se pudo reactivar tras el aborto (${e3.message}) -- puede que siga online y el aborto haya sido solo cautela.`);
               }
+              // Mismo freno que el otro camino de recreación (9 modificaciones,
+              // más arriba) -- ver ese comentario para el diagnóstico
+              // completo ("el bot de bybit ahora se apaga solo").
+              await prisma.p2PBotAd.updateMany({
+                where: { id: managedAd.id },
+                data: { recreateLockUntil: new Date(Date.now() + 5 * 60 * 1000) },
+              });
             } else {
               let newAdId: string | null = null;
               for (let attempt = 0; attempt < 2 && !newAdId; attempt++) {
