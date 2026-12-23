@@ -19,7 +19,7 @@
         shown = true;
         var el = document.createElement("div");
         el.id = "onzeVersionBanner";
-        el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2000000;display:flex;align-items:center;gap:10px;background:#0f172a;border:1px solid rgba(52,211,153,.35);color:#e2e8f0;padding:10px 12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 13px/1.3 inherit;max-width:calc(100vw - 24px);";
+        el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2000000;display:flex;align-items:center;gap:10px;background:#1c1d24;border:1px solid rgba(52,211,153,.35);color:#e2e8f0;padding:10px 12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 13px/1.3 inherit;max-width:calc(100vw - 24px);";
         el.innerHTML =
           '<span>🆕 Hay una versión nueva del panel.</span>' +
           '<button type="button" id="onzeVersionBannerReload" style="background:#059669;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:800;cursor:pointer;">Actualizar</button>' +

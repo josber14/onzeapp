@@ -242,7 +242,7 @@
       ctx.lineTo(x + 2, y);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = "#1c1d24";
       ctx.font = "700 9px system-ui";
       ctx.textAlign = "center";
       ctx.fillText("•••", x, y - 5);

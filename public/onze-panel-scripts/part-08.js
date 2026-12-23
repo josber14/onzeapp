@@ -84,7 +84,7 @@
         border:1px solid rgba(34,139,34,.22);
         background:
           radial-gradient(circle at top left, rgba(34,139,34,.16), transparent 34%),
-          linear-gradient(135deg, rgba(2,6,23,.98), rgba(8,22,37,.98));
+          linear-gradient(135deg, rgba(10,13,20,.98), rgba(18,19,24,.98));
         border-radius:26px;
         padding:22px;
         box-shadow:0 18px 60px rgba(0,0,0,.28);
@@ -99,14 +99,14 @@
 
       .p2p-block{
         border:1px solid rgba(148,163,184,.16);
-        background:rgba(15,23,42,.62);
+        background:rgba(28,29,36,.62);
         border-radius:22px;
         padding:18px;
       }
 
       .p2p-trade-card{
         border:1px solid rgba(148,163,184,.14);
-        background:linear-gradient(180deg,rgba(15,23,42,.82),rgba(2,6,23,.92));
+        background:linear-gradient(180deg,rgba(28,29,36,.82),rgba(10,13,20,.92));
         border-radius:20px;
         padding:16px;
         margin-bottom:14px;
@@ -134,7 +134,7 @@
       .p2p-select{
         width:100%;
         border:1px solid rgba(148,163,184,.18);
-        background:rgba(2,6,23,.78);
+        background:rgba(10,13,20,.78);
         color:#f8fafc;
         border-radius:14px;
         padding:14px;
@@ -159,7 +159,7 @@
       .p2p-tab{
         border:1px solid rgba(148,163,184,.14);
         padding:12px;
-        background:rgba(2,6,23,.68);
+        background:rgba(10,13,20,.68);
         color:#94a3b8;
         border-radius:14px;
         font-weight:950;
@@ -187,7 +187,7 @@
         gap:8px;
         border:1px solid rgba(34,139,34,.28);
         color:#86efac;
-        background:rgba(15,23,42,.74);
+        background:rgba(28,29,36,.74);
         border-radius:14px;
         padding:10px;
         font-weight:950;
@@ -234,7 +234,7 @@
         border:1px solid rgba(148,163,184,.16);
         background:
           radial-gradient(circle at top left, rgba(34,139,34,.10), transparent 35%),
-          linear-gradient(180deg,rgba(15,23,42,.86),rgba(2,6,23,.94));
+          linear-gradient(180deg,rgba(28,29,36,.86),rgba(10,13,20,.94));
         border-radius:18px;
         padding:16px;
       }
@@ -284,7 +284,7 @@
         border:1px solid rgba(34,139,34,.26);
         background:
           radial-gradient(circle at center, rgba(34,139,34,.14), transparent 42%),
-          linear-gradient(135deg, rgba(2,6,23,.98), rgba(8,22,37,.98));
+          linear-gradient(135deg, rgba(10,13,20,.98), rgba(18,19,24,.98));
         border-radius:22px;
         padding:26px;
         text-align:center;
@@ -320,7 +320,7 @@
 
       .p2p-projection-card{
         border:1px solid rgba(148,163,184,.16);
-        background:linear-gradient(135deg,rgba(15,23,42,.88),rgba(2,6,23,.96));
+        background:linear-gradient(135deg,rgba(28,29,36,.88),rgba(10,13,20,.96));
         border-radius:20px;
         padding:18px;
         min-height:120px;
@@ -328,12 +328,12 @@
 
       .p2p-projection-card.week{
         border-color:rgba(34,197,94,.22);
-        background:linear-gradient(135deg,rgba(34,139,34,.13),rgba(2,6,23,.96));
+        background:linear-gradient(135deg,rgba(34,139,34,.13),rgba(10,13,20,.96));
       }
 
       .p2p-projection-card.month{
         border-color:rgba(34,139,34,.34);
-        background:linear-gradient(135deg,rgba(34,139,34,.18),rgba(2,6,23,.96));
+        background:linear-gradient(135deg,rgba(34,139,34,.18),rgba(10,13,20,.96));
       }
 
       .p2p-projection-top{
@@ -606,7 +606,7 @@
         border-color:rgba(52,211,153,.22) !important;
         background:
           radial-gradient(circle at top left, rgba(52,211,153,.12), transparent 34%),
-          linear-gradient(135deg, rgba(2,6,23,.98), rgba(8,22,37,.98)) !important;
+          linear-gradient(135deg, rgba(10,13,20,.98), rgba(18,19,24,.98)) !important;
       }
 
       #view-p2p-calculator .p2p-block,

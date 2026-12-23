@@ -335,7 +335,7 @@
     backdrop.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);";
 
     backdrop.innerHTML = `
-      <div style="background:linear-gradient(145deg,rgba(15,23,42,.97),rgba(15,23,42,.99));border:1px solid rgba(148,163,184,.1);border-radius:16px;padding:24px;max-width:520px;width:90%;max-height:80vh;overflow-y:auto;">
+      <div style="background:linear-gradient(145deg,rgba(28,29,36,.97),rgba(28,29,36,.99));border:1px solid rgba(148,163,184,.1);border-radius:16px;padding:24px;max-width:520px;width:90%;max-height:80vh;overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
           <h3 style="color:#f8fafc;margin:0;font-size:16px;">📋 Ventas Manuales</h3>
           <button class="btn secondary" type="button" onclick="this.closest('#manualSalesModalBackdrop').remove()" style="padding:4px 10px;font-size:13px;">✕</button>

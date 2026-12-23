@@ -1177,7 +1177,7 @@
 
       .p2p-capacity-card{
         border:1px solid rgba(52,211,153,.22);
-        background:rgba(2,6,23,.46);
+        background:rgba(10,13,20,.46);
         border-radius:16px;
         padding:13px;
       }
@@ -1199,6 +1199,9 @@
         margin-top:16px;
       }
 
+      /* Dic 2026, rediseño DJ: "ya el azul no va" (pedido explícito del
+         usuario) -- misma paleta dark+glow que .bot-pair-btn/.btn en vez
+         del azul plano de antes. */
       .p2p-action-icon-btn{
         width:44px;
         height:44px;
@@ -1206,19 +1209,19 @@
         align-items:center;
         justify-content:center;
         border-radius:14px;
-        border:1px solid rgba(96,165,250,.22);
-        background:linear-gradient(180deg, rgba(30,64,175,.36), rgba(30,58,138,.24));
-        color:#60a5fa;
-        box-shadow:0 10px 24px rgba(15,23,42,.18);
+        border:1.5px solid rgba(148,163,184,.18);
+        background:linear-gradient(145deg, #1c1d24, #121318);
+        color:#94a3b8;
+        box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
         cursor:pointer;
-        transition:transform .16s ease, border-color .16s ease, background .16s ease, color .16s ease;
+        transition:all .16s ease;
       }
 
       .p2p-action-icon-btn:hover{
         transform:translateY(-1px);
-        border-color:rgba(96,165,250,.45);
-        background:linear-gradient(180deg, rgba(37,99,235,.42), rgba(30,64,175,.28));
-        color:#93c5fd;
+        border-color:#34d399;
+        background:linear-gradient(145deg, #06200f, #030f08);
+        color:#aef7d4;
       }
 
       .p2p-action-icon-btn svg{
@@ -1238,19 +1241,19 @@
         align-items:center;
         justify-content:center;
         border-radius:16px;
-        border:1px solid rgba(96,165,250,.22);
-        background:linear-gradient(180deg, rgba(30,64,175,.30), rgba(15,23,42,.28));
-        color:#60a5fa;
-        box-shadow:0 10px 24px rgba(15,23,42,.16);
+        border:1.5px solid rgba(148,163,184,.18);
+        background:linear-gradient(145deg, #1c1d24, #121318);
+        color:#94a3b8;
+        box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
         cursor:pointer;
-        transition:transform .16s ease, border-color .16s ease, background .16s ease, color .16s ease;
+        transition:all .16s ease;
       }
 
       .onze-metric-icon-btn:hover{
         transform:translateY(-1px);
-        border-color:rgba(147,197,253,.42);
-        color:#93c5fd;
-        background:linear-gradient(180deg, rgba(37,99,235,.34), rgba(30,64,175,.24));
+        border-color:#34d399;
+        color:#aef7d4;
+        background:linear-gradient(145deg, #06200f, #030f08);
       }
 
       .onze-metric-icon-btn svg{
@@ -1265,15 +1268,15 @@
 
 
       .p2p-action-icon-btn.danger{
-        border-color:rgba(248,113,113,.20);
-        background:linear-gradient(180deg, rgba(127,29,29,.32), rgba(69,10,10,.22));
+        border-color:rgba(248,113,113,.3);
+        background:linear-gradient(145deg, #2a0a0a, #1a0505);
         color:#f87171;
       }
 
       .p2p-action-icon-btn.danger:hover{
-        border-color:rgba(248,113,113,.42);
+        border-color:rgba(248,113,113,.6);
         color:#fca5a5;
-        background:linear-gradient(180deg, rgba(153,27,27,.38), rgba(127,29,29,.24));
+        background:linear-gradient(145deg, #3a0d0d, #230707);
       }
 
       .p2p-action-main-btn{
@@ -1284,20 +1287,22 @@
         gap:9px;
         padding:0 20px;
         border-radius:14px;
-        border:1px solid rgba(96,165,250,.26);
-        background:linear-gradient(180deg, rgba(37,99,235,.92), rgba(30,64,175,.86));
-        color:#f8fafc;
+        border:1.5px solid rgba(52,211,153,.35);
+        background:linear-gradient(145deg, #0d2b1a, #071a10);
+        color:#aef7d4;
         font-weight:950;
         letter-spacing:.01em;
         cursor:pointer;
-        box-shadow:0 12px 28px rgba(37,99,235,.18);
-        transition:transform .16s ease, border-color .16s ease, filter .16s ease;
+        box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05), 0 0 10px rgba(52,211,153,.25);
+        text-shadow:0 0 6px rgba(52,211,153,.35);
+        transition:all .16s ease;
       }
 
       .p2p-action-main-btn:hover{
         transform:translateY(-1px);
-        border-color:rgba(147,197,253,.45);
-        filter:brightness(1.06);
+        border-color:#34d399;
+        filter:brightness(1.1);
+        box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05), 0 0 16px rgba(52,211,153,.4);
       }
 
       .p2p-action-main-btn svg{
@@ -1341,7 +1346,7 @@
         border:1px solid rgba(148,163,184,.13);
         border-radius:12px;
         padding:9px;
-        background:rgba(15,23,42,.50);
+        background:rgba(28,29,36,.50);
       }
 
       .p2p-capacity-mini span{
@@ -1361,7 +1366,7 @@
         position:fixed;
         inset:0;
         z-index:9999;
-        background:rgba(2,6,23,.76);
+        background:rgba(10,13,20,.76);
         backdrop-filter:blur(8px);
         display:none;
         align-items:flex-start;
@@ -1378,7 +1383,7 @@
         max-height:88dvh;
         overflow-y:auto;
         border:1px solid rgba(52,211,153,.28);
-        background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
+        background:linear-gradient(135deg,rgba(10,13,20,.98),rgba(18,19,24,.98));
         border-radius:24px;
         padding:22px;
         box-shadow:0 30px 80px rgba(0,0,0,.45);
@@ -1393,7 +1398,7 @@
         max-height:88dvh;
         overflow-y:auto;
         border:1px solid rgba(52,211,153,.28);
-        background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
+        background:linear-gradient(135deg,rgba(10,13,20,.98),rgba(18,19,24,.98));
         border-radius:24px;
         padding:22px;
         box-shadow:0 30px 80px rgba(0,0,0,.45);
@@ -1432,7 +1437,7 @@
         width:100%;
         margin-top:7px;
         border:1px solid rgba(148,163,184,.18);
-        background:rgba(2,6,23,.78);
+        background:rgba(10,13,20,.78);
         color:#f8fafc;
         border-radius:13px;
         padding:12px;
@@ -1454,7 +1459,7 @@
         position:fixed;
         inset:0;
         z-index:10000;
-        background:rgba(2,6,23,.78);
+        background:rgba(10,13,20,.78);
         backdrop-filter:blur(8px);
         display:none;
         align-items:flex-start;
@@ -1471,7 +1476,7 @@
         max-height:88dvh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.28);
-        background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
+        background:linear-gradient(135deg,rgba(10,13,20,.98),rgba(18,19,24,.98));
         border-radius:24px;
         padding:22px;
         box-shadow:0 30px 80px rgba(0,0,0,.45);
@@ -1486,7 +1491,7 @@
         max-height:88dvh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.28);
-        background:linear-gradient(135deg,rgba(2,6,23,.98),rgba(8,22,37,.98));
+        background:linear-gradient(135deg,rgba(10,13,20,.98),rgba(18,19,24,.98));
         border-radius:24px;
         padding:22px;
         box-shadow:0 30px 80px rgba(0,0,0,.45);
@@ -1526,7 +1531,7 @@
          (socioBnWithdraw*) -- clases genéricas, no atadas a IDs. ── */
       .p2p-withdraw-card{
         border:1px solid rgba(148,163,184,.14);
-        background:linear-gradient(180deg,rgba(15,23,42,.6),rgba(2,6,23,.5));
+        background:linear-gradient(180deg,rgba(28,29,36,.6),rgba(10,13,20,.5));
         border-radius:18px;
         padding:16px;
       }
@@ -1536,7 +1541,7 @@
         gap:4px;
         padding:4px;
         border-radius:999px;
-        background:rgba(2,6,23,.55);
+        background:rgba(10,13,20,.55);
         border:1px solid rgba(148,163,184,.16);
       }
 
@@ -1582,7 +1587,7 @@
       }
 
       .p2p-withdraw-ppm-btn input[type="month"]{
-        background:rgba(2,6,23,.6);
+        background:rgba(10,13,20,.6);
         border:1px solid rgba(148,163,184,.2);
         border-radius:7px;
         color:#f8fafc;
@@ -1629,7 +1634,7 @@
       .p2p-withdraw-field select{
         width:100%;
         box-sizing:border-box;
-        background:rgba(2,6,23,.55);
+        background:rgba(10,13,20,.55);
         border:1px solid rgba(148,163,184,.18);
         border-radius:10px;
         padding:9px 10px;
@@ -1694,7 +1699,7 @@
       .p2p-collapsible{
         border:1px solid rgba(148,163,184,.14);
         border-radius:14px;
-        background:rgba(15,23,42,.4);
+        background:rgba(28,29,36,.4);
         margin:16px 0 4px;
         overflow:hidden;
       }
@@ -1757,7 +1762,7 @@
         padding:10px 12px;
         border:1px solid rgba(148,163,184,.12);
         border-radius:14px;
-        background:rgba(2,6,23,.4);
+        background:rgba(10,13,20,.4);
       }
 
       .p2p-withdraw-badge{
@@ -2692,7 +2697,7 @@
               Esta acción eliminará el capacity seleccionado.
             </p>
 
-            <div style="margin-top:14px;border:1px solid rgba(148,163,184,.14);background:rgba(15,23,42,.50);border-radius:16px;padding:12px;">
+            <div style="margin-top:14px;border:1px solid rgba(148,163,184,.14);background:rgba(28,29,36,.50);border-radius:16px;padding:12px;">
               <div style="color:#94a3b8;font-size:12px;font-weight:900;margin-bottom:4px;">Capacity seleccionado</div>
               <div id="p2pCapacityDeleteName" style="color:#f8fafc;font-size:15px;font-weight:950;">-</div>
               <div id="p2pCapacityDeleteMeta" style="color:#8aa0ba;font-size:12px;font-weight:800;margin-top:4px;">-</div>
@@ -3919,7 +3924,7 @@
     if(!modal){
       modal = document.createElement("div");
       modal.id = "p2pPersonNetModal";
-      modal.style.cssText = "position:fixed;inset:0;z-index:1000001;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(2,6,23,.72);backdrop-filter:blur(10px);";
+      modal.style.cssText = "position:fixed;inset:0;z-index:1000001;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(10,13,20,.72);backdrop-filter:blur(10px);";
       modal.addEventListener("mousedown", (e) => { if(e.target === modal) modal.remove(); });
       document.body.appendChild(modal);
     }
@@ -3936,7 +3941,7 @@
         </div>`).join("")
       : `<div style="padding:8px 0;font-size:13px;color:#64748b;">${p2pPersonNetEsc(payload.emptyWithdrawalsLabel || "Sin retiros en este rango.")}</div>`;
     modal.innerHTML = `
-      <div style="width:min(420px,100%);border:1px solid rgba(52,211,153,.28);background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));border-radius:20px;padding:22px;position:relative;">
+      <div style="width:min(420px,100%);border:1px solid rgba(52,211,153,.28);background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));border-radius:20px;padding:22px;position:relative;">
         <button type="button" onclick="document.getElementById('p2pPersonNetModal').remove()" title="Cerrar" aria-label="Cerrar" style="position:absolute;top:16px;right:16px;width:28px;height:28px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(148,163,184,.1);color:#cbd5e1;cursor:pointer;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;">✕</button>
         <h3 style="color:#00d4ff;margin-bottom:14px;padding-right:30px;">👤 ${p2pPersonNetEsc(payload.name)}</h3>
         <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px;">
@@ -3971,7 +3976,7 @@
     if(!modal){
       modal = document.createElement("div");
       modal.id = "p2pBankQuotaModal";
-      modal.style.cssText = "position:fixed;inset:0;z-index:1000001;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(2,6,23,.72);backdrop-filter:blur(10px);";
+      modal.style.cssText = "position:fixed;inset:0;z-index:1000001;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(10,13,20,.72);backdrop-filter:blur(10px);";
       modal.addEventListener("mousedown", (e) => { if(e.target === modal) modal.remove(); });
       document.body.appendChild(modal);
     }
@@ -3984,7 +3989,7 @@
     // muestra "Cargando..." como antes.
     const cached = window.__p2pBankQuotaCache;
     modal.innerHTML = `
-      <div style="width:min(480px,100%);border:1px solid rgba(52,211,153,.28);background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));border-radius:20px;padding:22px;position:relative;">
+      <div style="width:min(480px,100%);border:1px solid rgba(52,211,153,.28);background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));border-radius:20px;padding:22px;position:relative;">
         <button type="button" onclick="document.getElementById('p2pBankQuotaModal').remove()" title="Cerrar" aria-label="Cerrar" style="position:absolute;top:16px;right:16px;width:28px;height:28px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(148,163,184,.1);color:#cbd5e1;cursor:pointer;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;">✕</button>
         <h3 style="color:#00d4ff;margin-bottom:4px;padding-right:30px;">🏦 Banco Estado</h3>
         <p style="color:#8aa0ba;font-size:12px;margin-bottom:14px;">Cupo de HOY -- se reinicia solo a las 12 AM del día siguiente.</p>
@@ -4213,7 +4218,7 @@
       align-items:center;
       justify-content:center;
       padding:20px;
-      background:rgba(2,6,23,.72);
+      background:rgba(10,13,20,.72);
       backdrop-filter:blur(10px);
     `;
 
@@ -4221,7 +4226,7 @@
       <div style="
         width:min(460px,100%);
         border:1px solid rgba(52,211,153,.28);
-        background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));
+        background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));
         border-radius:24px;
         padding:24px;
         box-shadow:0 24px 80px rgba(0,0,0,.45);
@@ -4237,7 +4242,7 @@
             height:34px;
             border-radius:999px;
             border:1px solid rgba(148,163,184,.25);
-            background:rgba(15,23,42,.8);
+            background:rgba(28,29,36,.8);
             color:#cbd5e1;
             cursor:pointer;
             font-size:18px;
@@ -4246,7 +4251,7 @@
 
         <div style="
           border:1px solid rgba(96,165,250,.20);
-          background:rgba(15,23,42,.62);
+          background:rgba(28,29,36,.62);
           border-radius:18px;
           padding:14px 16px;
           margin-bottom:14px;
@@ -4258,7 +4263,7 @@
 
         <div style="
           border:1px solid rgba(148,163,184,.15);
-          background:rgba(15,23,42,.45);
+          background:rgba(28,29,36,.45);
           border-radius:18px;
           padding:12px 14px;
           margin-bottom:14px;
@@ -4303,7 +4308,7 @@
           box-sizing:border-box;
           border-radius:16px;
           border:1px solid rgba(52,211,153,.35);
-          background:rgba(2,6,23,.65);
+          background:rgba(10,13,20,.65);
           color:#f8fafc;
           padding:15px 16px;
           font-size:24px;
@@ -4338,7 +4343,7 @@
             border:0;
             border-radius:16px;
             padding:13px 14px;
-            background:rgba(30,41,59,.95);
+            background:rgba(35,36,45,.95);
             color:#e2e8f0;
             font-size:15px;
             font-weight:900;
@@ -5026,7 +5031,7 @@
     return `
       <button type="button" onclick="renderP2PRangeDetailContent('${range}')" style="
         border:1px solid ${active ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
-        background:${active ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+        background:${active ? "rgba(52,211,153,.16)" : "rgba(28,29,36,.82)"};
         color:${active ? "#34d399" : "#cbd5e1"};
         border-radius:999px;
         padding:9px 14px;
@@ -5197,20 +5202,20 @@
           <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
             Desde
             <input type="date" id="p2pCustomFrom" value="${window.__p2pCustomFrom || ""}" style="
-              background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;
+              background:rgba(28,29,36,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;
               color:#e2e8f0;font-size:12px;padding:5px 8px;
             ">
           </label>
           <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
             Hasta
             <input type="date" id="p2pCustomTo" value="${window.__p2pCustomTo || ""}" style="
-              background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;
+              background:rgba(28,29,36,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;
               color:#e2e8f0;font-size:12px;padding:5px 8px;
             ">
           </label>
           <button type="button" onclick="window.applyP2PCustomRange()" style="
             border:1px solid ${range === "custom" ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
-            background:${range === "custom" ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+            background:${range === "custom" ? "rgba(52,211,153,.16)" : "rgba(28,29,36,.82)"};
             color:${range === "custom" ? "#34d399" : "#cbd5e1"};
             border-radius:999px;padding:6px 14px;font-size:12px;font-weight:950;cursor:pointer;
           ">Ver</button>
@@ -5323,7 +5328,7 @@
                 };
                 const payloadAttr = JSON.stringify(payload).replace(/'/g, "&#39;");
                 return `
-                <div style="cursor:pointer;padding:9px 10px;margin-top:8px;border:1px solid rgba(148,163,184,.14);border-radius:12px;background:rgba(15,23,42,.4);transition:border-color .15s ease;" onmouseover="this.style.borderColor='rgba(148,163,184,.32)'" onmouseout="this.style.borderColor='rgba(148,163,184,.14)'" onclick="window.p2pOpenPersonNetModalFromEl(this)" data-detail='${payloadAttr}'>
+                <div style="cursor:pointer;padding:9px 10px;margin-top:8px;border:1px solid rgba(148,163,184,.14);border-radius:12px;background:rgba(28,29,36,.4);transition:border-color .15s ease;" onmouseover="this.style.borderColor='rgba(148,163,184,.32)'" onmouseout="this.style.borderColor='rgba(148,163,184,.14)'" onclick="window.p2pOpenPersonNetModalFromEl(this)" data-detail='${payloadAttr}'>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <span style="color:#cbd5e1;font-weight:800;font-size:12.5px;">${name}${withdrawalsOf.length ? ` <span style="color:#64748b;font-weight:600;">(${countLabel})</span>` : ''}</span>
                     <span style="color:${color};font-weight:800;font-size:12.5px;white-space:nowrap;">${sign}${p2pCapMoney(shareUsdt, 2)} USDT ›</span>
@@ -5502,7 +5507,7 @@
     return `
       <button type="button" onclick="window.renderVesBuyDetailContent('${range}')" style="
         border:1px solid ${active ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
-        background:${active ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+        background:${active ? "rgba(52,211,153,.16)" : "rgba(28,29,36,.82)"};
         color:${active ? "#34d399" : "#cbd5e1"};
         border-radius:999px;
         padding:7px 12px;
@@ -5631,15 +5636,15 @@
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
             Desde
-            <input type="date" id="p2pVesBuyFrom" value="${window.__p2pVesBuyFrom || ""}" style="background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
+            <input type="date" id="p2pVesBuyFrom" value="${window.__p2pVesBuyFrom || ""}" style="background:rgba(28,29,36,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
           </label>
           <label style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
             Hasta
-            <input type="date" id="p2pVesBuyTo" value="${window.__p2pVesBuyTo || ""}" style="background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
+            <input type="date" id="p2pVesBuyTo" value="${window.__p2pVesBuyTo || ""}" style="background:rgba(28,29,36,.85);border:1px solid rgba(148,163,184,.22);border-radius:8px;color:#e2e8f0;font-size:12px;padding:5px 8px;">
           </label>
           <button type="button" onclick="window.applyVesBuyCustomRange()" style="
             border:1px solid ${range === "custom" ? "rgba(52,211,153,.65)" : "rgba(148,163,184,.22)"};
-            background:${range === "custom" ? "rgba(52,211,153,.16)" : "rgba(15,23,42,.82)"};
+            background:${range === "custom" ? "rgba(52,211,153,.16)" : "rgba(28,29,36,.82)"};
             color:${range === "custom" ? "#34d399" : "#cbd5e1"};
             border-radius:999px;padding:6px 14px;font-size:12px;font-weight:950;cursor:pointer;
           ">Ver</button>
@@ -5716,7 +5721,7 @@
                   return rows.map(r => {
                     const sign = r.profitVes >= 0 ? "+" : "";
                     const color = r.profitVes >= 0 ? "#34d399" : "#fb7185";
-                    return `<div style="padding:10px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(15,23,42,.4);">
+                    return `<div style="padding:10px 14px;margin-bottom:8px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(28,29,36,.4);">
                       ${vesRow("Fecha", fmtDate(r.executedAt))}
                       ${vesRow("Orden", r.orderNumber || "(sin número)")}
                       ${vesRow("USDT comprado (neto)", p2pCapMoney(r.assignedUsdt, 2) + " USDT")}
@@ -5763,7 +5768,7 @@
       justify-content:center;
       padding:18px;
       overflow-y:auto;
-      background:rgba(2,6,23,.76);
+      background:rgba(10,13,20,.76);
       backdrop-filter:blur(10px);
     `;
 
@@ -5774,7 +5779,7 @@
         max-height:90vh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.25);
-        background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));
+        background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));
         border-radius:24px;
         padding:22px;
         color:#f8fafc;
@@ -5822,7 +5827,7 @@
       justify-content:center;
       padding:18px;
       overflow-y:auto;
-      background:rgba(2,6,23,.76);
+      background:rgba(10,13,20,.76);
       backdrop-filter:blur(10px);
     `;
 
@@ -5833,7 +5838,7 @@
         max-height:90vh;
         overflow:auto;
         border:1px solid rgba(52,211,153,.25);
-        background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));
+        background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));
         border-radius:24px;
         padding:22px;
         color:#f8fafc;
@@ -5868,7 +5873,7 @@
             height:36px;
             border-radius:999px;
             border:1px solid rgba(148,163,184,.25);
-            background:rgba(15,23,42,.85);
+            background:rgba(28,29,36,.85);
             color:#cbd5e1;
             cursor:pointer;
             font-size:20px;
@@ -6992,7 +6997,7 @@
 
             <label class="full" style="display:flex;flex-direction:column;gap:6px;">
               <span style="color:#a8b3c7;font-weight:900;font-size:13px;">Resumen</span>
-              <div id="manualSaleSummary" style="border:1px solid rgba(148,163,184,.13);border-radius:12px;padding:12px;background:rgba(15,23,42,.5);font-size:13px;color:#c4cdd8;line-height:1.6;">
+              <div id="manualSaleSummary" style="border:1px solid rgba(148,163,184,.13);border-radius:12px;padding:12px;background:rgba(28,29,36,.5);font-size:13px;color:#c4cdd8;line-height:1.6;">
                 Ingresa CLP recibido y precio de venta para ver el resumen.
               </div>
             </label>
@@ -7392,10 +7397,10 @@
 
     const backdrop = document.createElement("div");
     backdrop.id = "p2pResetConfirmModal";
-    backdrop.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,6,23,.76);backdrop-filter:blur(10px);";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,13,20,.76);backdrop-filter:blur(10px);";
 
     backdrop.innerHTML = `
-      <div style="width:min(440px,100%);border:1px solid rgba(239,68,68,.35);background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));border-radius:24px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.45);color:#f8fafc;">
+      <div style="width:min(440px,100%);border:1px solid rgba(239,68,68,.35);background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));border-radius:24px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.45);color:#f8fafc;">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
           <div style="font-size:28px;">⚠️</div>
           <div>
@@ -7413,7 +7418,7 @@
           </ul>
         </div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button type="button" onclick="this.closest('#p2pResetConfirmModal').remove()" style="padding:10px 20px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.8);color:#cbd5e1;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;">Cancelar</button>
+          <button type="button" onclick="this.closest('#p2pResetConfirmModal').remove()" style="padding:10px 20px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.8);color:#cbd5e1;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;">Cancelar</button>
           <button type="button" id="p2pResetConfirmBtn" style="padding:10px 20px;border:none;background:#ef4444;color:#fff;border-radius:10px;cursor:pointer;font-size:14px;font-weight:700;">Sí, resetear todo</button>
         </div>
       </div>

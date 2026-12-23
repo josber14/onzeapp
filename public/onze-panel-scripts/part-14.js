@@ -1966,7 +1966,7 @@
       : navidad
         ? "linear-gradient(160deg,#064e3b 0%,#0f8a45 50%,#b91c1c 100%)"
         : dark
-          ? "linear-gradient(160deg,#020617 0%,#0f172a 52%,#14532d 100%)"
+          ? "linear-gradient(160deg,#0a0d14 0%,#1c1d24 52%,#14532d 100%)"
           : "linear-gradient(160deg,#052e1c 0%,#166534 48%,#22c55e 100%)";
 
     const accent = halloween ? "#fb923c" : navidad ? "#facc15" : "#f5b500";

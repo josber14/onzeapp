@@ -34,7 +34,7 @@
 
       .onze-menu-group-toggle:hover{
         border-color:rgba(52,211,153,.36);
-        background:rgba(15,23,42,.72);
+        background:rgba(28,29,36,.72);
       }
 
       .onze-menu-group-toggle.active{
@@ -67,7 +67,7 @@
       .onze-submenu-btn{
         width:100%;
         border:1px solid rgba(148,163,184,.16);
-        background:rgba(15,23,42,.58);
+        background:rgba(28,29,36,.58);
         color:#a8b3c7;
         border-radius:14px;
         padding:13px 15px;

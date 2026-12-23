@@ -197,13 +197,13 @@
         <div id="usdtTiersList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:24px;">
           <label style="font-size:11px;color:#8aa0ba;">Desde (CLP)
-            <input id="usdtTierMin" type="number" min="0" style="display:block;width:130px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;margin-top:4px;">
+            <input id="usdtTierMin" type="number" min="0" style="display:block;width:130px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;margin-top:4px;">
           </label>
           <label style="font-size:11px;color:#8aa0ba;">Hasta (CLP, vacío = sin techo)
-            <input id="usdtTierMax" type="number" min="0" style="display:block;width:150px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;margin-top:4px;">
+            <input id="usdtTierMax" type="number" min="0" style="display:block;width:150px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;margin-top:4px;">
           </label>
           <label style="font-size:11px;color:#8aa0ba;">Margen (%)
-            <input id="usdtTierPct" type="number" min="0" step="0.01" style="display:block;width:100px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;margin-top:4px;">
+            <input id="usdtTierPct" type="number" min="0" step="0.01" style="display:block;width:100px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;margin-top:4px;">
           </label>
           <button class="btn small" type="button" id="usdtTierSaveBtn" onclick="window.usdtSaveTier()">+ Agregar tramo</button>
           <button class="btn small ghost" type="button" id="usdtTierCancelBtn" style="display:none;" onclick="window.usdtCancelEditTier()">Cancelar</button>
@@ -254,11 +254,11 @@
 
           <div style="background:rgba(0,0,0,.2);border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:12px;margin-bottom:16px;">
             <label style="font-size:11px;color:#8aa0ba;display:block;margin-bottom:4px;">Contacto del proveedor</label>
-            <select id="usdtWithdrawAddrContactSelect" style="width:100%;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.7);color:#e2e8f0;font-size:13px;margin-bottom:10px;" onchange="window.usdtOnWithdrawAddrContactChange()">
+            <select id="usdtWithdrawAddrContactSelect" style="width:100%;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.7);color:#e2e8f0;font-size:13px;margin-bottom:10px;" onchange="window.usdtOnWithdrawAddrContactChange()">
               <option value="">Cargando contactos...</option>
             </select>
             <label style="font-size:11px;color:#8aa0ba;display:block;margin-bottom:4px;">Alias (lo ve el cliente)</label>
-            <input id="usdtWithdrawAddrAlias" type="text" placeholder="Ej: Mi billetera principal" style="width:100%;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.7);color:#e2e8f0;font-size:13px;margin-bottom:10px;">
+            <input id="usdtWithdrawAddrAlias" type="text" placeholder="Ej: Mi billetera principal" style="width:100%;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.7);color:#e2e8f0;font-size:13px;margin-bottom:10px;">
             <div id="usdtWithdrawAddrPreview" style="font-size:11px;color:#64748b;margin-bottom:10px;"></div>
             <button class="btn small" type="button" onclick="window.usdtAddWithdrawAddr()">+ Agregar dirección</button>
             <div id="usdtWithdrawAddrMsg" style="font-size:12px;margin-top:6px;"></div>
@@ -320,7 +320,7 @@
       const rango = t.maxClp === null
         ? usdtMoney(t.minClp) + ' CLP en adelante'
         : usdtMoney(t.minClp) + ' – ' + usdtMoney(t.maxClp) + ' CLP';
-      return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:8px 12px;font-size:13px;">
+      return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:8px 12px;font-size:13px;">
         <span>${rango}</span>
         <span style="display:flex;align-items:center;gap:10px;">
           <strong style="color:#34d399;">${t.marginPct}%</strong>
@@ -382,7 +382,7 @@
   function usdtRenderClientCard(c){
     const date = new Date(c.createdAt).toLocaleString('es-CL', { timeZone: 'America/Santiago' });
     const nameEsc = (c.fullName||'').replace(/'/g,"\\'");
-    return `<div style="background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
+    return `<div style="background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
         <div>
           <strong style="color:#fff;">${c.fullName}</strong>
@@ -404,13 +404,13 @@
           <label style="font-size:12px;color:#c4cdd8;">
             <div style="margin-bottom:3px;">Límite de compra</div>
             <div style="position:relative;">
-              <input id="usdtLimit_${c.id}" type="text" inputmode="numeric" value="${c.purchaseLimitClp ? Number(c.purchaseLimitClp).toLocaleString('es-CL') : ''}" placeholder="Sin límite" oninput="window.usdtFormatClpInput(this)" style="width:150px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.7);color:#e2e8f0;font-size:13px;">
+              <input id="usdtLimit_${c.id}" type="text" inputmode="numeric" value="${c.purchaseLimitClp ? Number(c.purchaseLimitClp).toLocaleString('es-CL') : ''}" placeholder="Sin límite" oninput="window.usdtFormatClpInput(this)" style="width:150px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.7);color:#e2e8f0;font-size:13px;">
             </div>
             <div style="font-size:10px;color:#64748b;margin-top:2px;">CLP</div>
           </label>
           <label style="font-size:12px;color:#c4cdd8;">
             <div style="margin-bottom:3px;">Margen fijo</div>
-            <input id="usdtMargin_${c.id}" type="number" min="0" step="0.01" value="${c.fixedMarginPct ?? ''}" placeholder="Usa tramos" style="width:110px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.7);color:#e2e8f0;font-size:13px;">
+            <input id="usdtMargin_${c.id}" type="number" min="0" step="0.01" value="${c.fixedMarginPct ?? ''}" placeholder="Usa tramos" style="width:110px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.7);color:#e2e8f0;font-size:13px;">
             <div style="font-size:10px;color:#64748b;margin-top:2px;">% — vacío = tramos generales</div>
           </label>
           <button class="btn small secondary" type="button" onclick="window.usdtSaveClientSettings(${c.id})">Guardar</button>
@@ -602,7 +602,7 @@
       return;
     }
     list.innerHTML = addresses.map(a => `
-      <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:8px 10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:8px 10px;">
         <div>
           <strong style="color:#fff;font-size:13px;">${a.alias}</strong>
           <div style="color:#8aa0ba;font-size:11px;margin-top:2px;">${a.assetSymbol}/${a.networkSymbol} — ${a.address}</div>
@@ -637,7 +637,7 @@
       }else{
         openList.innerHTML = window.__usdtOpenIntentsCache.map(function(i){
           const remaining = Number(i.requestedClp) - Number(i.receivedClp || 0);
-          return `<div style="background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
+          return `<div style="background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;">
               <div>
                 <strong style="color:#fff;">${i.referenceCode}</strong>
@@ -672,7 +672,7 @@
       const authBadge = t.authPassed
         ? `<span style="color:#34d399;font-size:11px;">✓ correo verificado</span>`
         : `<span style="color:#fb7185;font-size:11px;">⚠ no se pudo verificar el remitente</span>`;
-      return `<div style="background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
+      return `<div style="background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <input type="checkbox" class="usdtReviewCheckbox" data-transfer-id="${t.id}">
@@ -684,7 +684,7 @@
         ${t.rawComment ? `<div style="color:#8aa0ba;font-size:12px;margin-top:4px;">Comentario: "${t.rawComment}"</div>` : ''}
         ${suggestion}
         <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
-          <select id="usdtReviewSelect_${t.id}" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.7);color:#e2e8f0;font-size:12px;">
+          <select id="usdtReviewSelect_${t.id}" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.7);color:#e2e8f0;font-size:12px;">
             <option value="">Asociar a…</option>
             ${intentOptions}
           </select>
@@ -759,7 +759,7 @@
     }
     list.innerHTML = res.purchases.map(function(p){
       const date = p.executedAt ? new Date(p.executedAt).toLocaleString('es-CL', { timeZone: 'America/Santiago' }) : '';
-      return `<div style="background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
+      return `<div style="background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px 14px;">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div>
             <strong style="color:#fff;">${p.clientName}</strong>

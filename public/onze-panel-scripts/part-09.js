@@ -56,7 +56,7 @@
         border:1px solid var(--p2p-green-border);
         background:
           radial-gradient(circle at top left, rgba(52,211,153,.13), transparent 35%),
-          linear-gradient(135deg, rgba(2,6,23,.98), rgba(8,22,37,.98));
+          linear-gradient(135deg, rgba(10,13,20,.98), rgba(18,19,24,.98));
         border-radius:26px;
         padding:22px;
       }
@@ -70,7 +70,7 @@
 
       .p2p-dashboard-card{
         border:1px solid rgba(148,163,184,.16);
-        background:linear-gradient(180deg,rgba(15,23,42,.86),rgba(2,6,23,.94));
+        background:linear-gradient(180deg,rgba(28,29,36,.86),rgba(10,13,20,.94));
         border-radius:18px;
         padding:16px;
         min-height:118px;
@@ -80,7 +80,7 @@
         border-color:var(--p2p-green-border);
         background:
           radial-gradient(circle at top left, rgba(52,211,153,.12), transparent 40%),
-          linear-gradient(180deg,rgba(15,23,42,.88),rgba(2,6,23,.96));
+          linear-gradient(180deg,rgba(28,29,36,.88),rgba(10,13,20,.96));
       }
 
       .p2p-dashboard-label{
@@ -168,7 +168,7 @@
 
       .p2p-dashboard-panel{
         border:1px solid rgba(148,163,184,.16);
-        background:rgba(15,23,42,.62);
+        background:rgba(28,29,36,.62);
         border-radius:22px;
         padding:18px;
       }
@@ -180,7 +180,7 @@
         color:#8aa0ba;
         font-weight:800;
         text-align:center;
-        background:rgba(2,6,23,.34);
+        background:rgba(10,13,20,.34);
       }
 
       @media(max-width:980px){

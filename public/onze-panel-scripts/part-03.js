@@ -667,7 +667,7 @@
         display:none;
         overflow:auto;
         padding:22px;
-        background:rgba(2,6,23,.88);
+        background:rgba(10,13,20,.88);
         backdrop-filter:blur(14px);
     `;
 
@@ -678,7 +678,7 @@
         margin:0 auto;
         border-radius:28px;
         border:1px solid rgba(148,163,184,.22);
-        background:linear-gradient(135deg,rgba(15,23,42,.98),rgba(2,6,23,.98));
+        background:linear-gradient(135deg,rgba(28,29,36,.98),rgba(10,13,20,.98));
         box-shadow:0 24px 80px rgba(0,0,0,.45);
         padding:18px;
       `;
@@ -3780,7 +3780,7 @@ function loadProviders(){
         badgeBg: isReceived ? "rgba(34,197,94,.14)" : "rgba(239,68,68,.14)",
         badgeColor: isReceived ? "#86efac" : "#fca5a5",
         badgeBorder: isReceived ? "rgba(34,197,94,.28)" : "rgba(239,68,68,.28)",
-        cardBg: isReceived ? "linear-gradient(135deg, rgba(34,197,94,.11), rgba(15,23,42,.94))" : "linear-gradient(135deg, rgba(239,68,68,.11), rgba(15,23,42,.94))",
+        cardBg: isReceived ? "linear-gradient(135deg, rgba(34,197,94,.11), rgba(28,29,36,.94))" : "linear-gradient(135deg, rgba(239,68,68,.11), rgba(28,29,36,.94))",
         cardBorder: isReceived ? "rgba(34,197,94,.24)" : "rgba(239,68,68,.24)"
       };
     }

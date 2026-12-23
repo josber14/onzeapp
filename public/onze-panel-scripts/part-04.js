@@ -94,12 +94,12 @@ function addP2PBotStyles(){
        lado a lado y OKX solo abajo (flex-wrap) -- ahora los 3 van siempre
        en columna, uno debajo del otro. */
     .bot-exchange-tabs{display:flex;flex-direction:column;gap:6px;}
-    .bot-exchange-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#94a3b8;cursor:pointer;font-weight:700;font-size:13px;transition:all .15s;font-family:inherit;backdrop-filter:blur(8px);}
-    .bot-exchange-btn:hover{border-color:rgba(148,163,184,.3);background:rgba(15,23,42,.7);color:#e2e8f0;}
-    .bot-exchange-btn.active{border-color:var(--brand);background:linear-gradient(135deg,rgba(37,99,235,.2),rgba(37,99,235,.08));color:#fff;box-shadow:0 0 20px rgba(37,99,235,.15),inset 0 1px 0 rgba(255,255,255,.06);}
+    .bot-exchange-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#94a3b8;cursor:pointer;font-weight:700;font-size:13px;transition:all .15s;font-family:inherit;backdrop-filter:blur(8px);}
+    .bot-exchange-btn:hover{border-color:rgba(148,163,184,.3);background:rgba(28,29,36,.7);color:#e2e8f0;}
+    .bot-exchange-btn.active{border-color:#34d399;background:linear-gradient(145deg,#06200f,#030f08);color:#aef7d4;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45);text-shadow:0 0 8px rgba(52,211,153,.7);}
     .bot-exchange-btn img,.bot-exchange-btn svg{width:20px;height:20px;flex:0 0 auto;border-radius:3px;}
     .bot-exchange-btn .exchange-label{font-size:12px;}
-    .bot-control-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:rgba(15,23,42,.35);border:1px solid rgba(148,163,184,.08);border-radius:14px;backdrop-filter:blur(8px);}
+    .bot-control-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:rgba(28,29,36,.35);border:1px solid rgba(148,163,184,.08);border-radius:14px;backdrop-filter:blur(8px);}
     .bot-control-row .btn{font-size:12px;padding:8px 18px;border-radius:8px;font-weight:700;letter-spacing:.2px;}
     .bot-buyprice-card{display:inline-flex;align-items:center;gap:12px;padding:6px 16px 6px 14px;border-radius:10px;background:linear-gradient(135deg,rgba(16,185,129,.08),rgba(16,185,129,.02));border:1px solid rgba(16,185,129,.15);margin-left:auto;}
     .bot-buyprice-card .ticker{display:flex;flex-direction:column;gap:1px;}
@@ -246,11 +246,11 @@ function addP2PBotStyles(){
     /* Config Grid */
     .bot-config-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
     .bot-config-grid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:.2px;}
-    .bot-config-grid input,.bot-config-grid select{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;transition:border-color .15s;}
+    .bot-config-grid input,.bot-config-grid select{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;transition:border-color .15s;}
     .bot-config-grid input:focus,.bot-config-grid select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.1);}
     .bot-config-grid input::placeholder{color:#475569;}
     .bot-config-grid .help-text{font-size:9px;color:#475569;margin-top:1px;}
-    .bot-explore-panel{margin-top:12px;padding:14px;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.12);}
+    .bot-explore-panel{margin-top:12px;padding:14px;border-radius:12px;background:rgba(28,29,36,.55);border:1px solid rgba(148,163,184,.12);}
     .bot-explore-sides{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
     .bot-explore-side{border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
     .bot-explore-side.venta{background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.18);}
@@ -260,8 +260,8 @@ function addP2PBotStyles(){
     .bot-explore-side.compra .bot-explore-side-title{color:#fb7185;}
     .bot-explore-side-title span{font-weight:500;color:#64748b;font-size:10px;margin-left:4px;}
     .bot-explore-side label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;}
-    .bot-explore-side input{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;}
-    .bot-explore-result{margin-top:12px;padding:12px;border-radius:10px;background:rgba(15,23,42,.6);border:1px solid rgba(148,163,184,.12);}
+    .bot-explore-side input{padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;outline:none;font-family:inherit;}
+    .bot-explore-result{margin-top:12px;padding:12px;border-radius:10px;background:rgba(28,29,36,.6);border:1px solid rgba(148,163,184,.12);}
     .bot-explore-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
     .bot-explore-result-box{border-radius:8px;padding:8px 10px;}
     .bot-explore-result-box.venta{background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.18);}
@@ -302,7 +302,7 @@ function addP2PBotStyles(){
     .bot-cred-fields input:focus{border-color:#2dd4ff;box-shadow:0 0 0 3px rgba(45,212,255,.12);}
 
     /* Log Container */
-    .bot-log-container{max-height:260px;overflow-y:auto;border:1px solid rgba(148,163,184,.08);border-radius:10px;background:rgba(15,23,42,.25);backdrop-filter:blur(4px);}
+    .bot-log-container{max-height:260px;overflow-y:auto;border:1px solid rgba(148,163,184,.08);border-radius:10px;background:rgba(28,29,36,.25);backdrop-filter:blur(4px);}
     .bot-log-entry{padding:7px 12px;font-size:11px;line-height:1.5;border-bottom:1px solid rgba(148,163,184,.04);display:flex;align-items:flex-start;gap:6px;}
     .bot-log-entry:last-child{border-bottom:none;}
     .bot-log-entry.info{border-left:2px solid var(--brand);}
@@ -469,15 +469,15 @@ function addP2PBotStyles(){
     .bot-orders-main-tab.active{color:#e2e8f0;border-bottom-color:var(--brand);}
     .bot-orders-filter{background:transparent;border:1px solid rgba(148,163,184,.1);color:#94a3b8;padding:3px 10px;font-size:11px;border-radius:14px;cursor:pointer;transition:all .12s;}
     .bot-orders-filter:hover{border-color:rgba(148,163,184,.25);color:#cbd5e1;}
-    .bot-orders-filter.active{background:rgba(37,99,235,.12);border-color:var(--brand);color:var(--brand);}
-    .bot-orders-icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.4);color:#94a3b8;cursor:pointer;transition:all .12s;}
-    .bot-orders-icon-btn:hover{border-color:rgba(148,163,184,.25);color:#cbd5e1;background:rgba(15,23,42,.6);}
+    .bot-orders-filter.active{background:linear-gradient(145deg,#06200f,#030f08);border-color:#34d399;color:#aef7d4;box-shadow:0 0 8px rgba(52,211,153,.4);text-shadow:0 0 6px rgba(52,211,153,.6);}
+    .bot-orders-icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.4);color:#94a3b8;cursor:pointer;transition:all .12s;}
+    .bot-orders-icon-btn:hover{border-color:rgba(148,163,184,.25);color:#cbd5e1;background:rgba(28,29,36,.6);}
     .bot-orders-icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
     .bot-orders-filter-dropdown select:focus,.bot-orders-filter-dropdown input:focus{outline:none;border-color:var(--brand);}
 
     /* Accounts Grid */
     .bot-accounts-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-    .bot-account-card{background:rgba(15,23,42,.35);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:12px;transition:border-color .15s;}
+    .bot-account-card{background:rgba(28,29,36,.35);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:12px;transition:border-color .15s;}
     .bot-account-card:hover{border-color:rgba(148,163,184,.18);}
     .bot-account-card .acct-label{font-weight:700;color:#f1f5f9;font-size:13px;}
     .bot-account-card .acct-detail{font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.5;}
@@ -506,30 +506,30 @@ function addP2PBotStyles(){
     .bot-acct-btn,.bot-pair-btn{border:1.5px solid rgba(148,163,184,.18) !important;background:linear-gradient(145deg,#1c1d24,#121318) !important;color:#94a3b8 !important;cursor:pointer;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05) !important;transition:all .15s;border-radius:8px !important;}
     .bot-acct-btn.active{border-color:#00d4ff !important;background:linear-gradient(145deg,#061820,#030d12) !important;color:#9eecff !important;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(0,212,255,.9), 0 0 16px rgba(0,212,255,.45) !important;transform:translateY(1px);text-shadow:0 0 8px rgba(0,212,255,.7);}
     .bot-pair-btn.active{border-color:#34d399 !important;background:linear-gradient(145deg,#06200f,#030f08) !important;color:#aef7d4 !important;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45) !important;transform:translateY(1px);text-shadow:0 0 8px rgba(52,211,153,.7);}
-    .p2p-resumen-tab{background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.15);color:#94a3b8;cursor:pointer;transition:all .15s;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;}
-    .p2p-resumen-tab.active{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#34d399;}
+    .p2p-resumen-tab{border:1.5px solid rgba(148,163,184,.18);background:linear-gradient(145deg,#1c1d24,#121318);color:#94a3b8;cursor:pointer;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);transition:all .15s;border-radius:8px;padding:5px 14px;font-size:12px;font-weight:700;}
+    .p2p-resumen-tab.active{border-color:#34d399;background:linear-gradient(145deg,#06200f,#030f08);color:#aef7d4;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 4px rgba(52,211,153,.9), 0 0 16px rgba(52,211,153,.45);transform:translateY(1px);text-shadow:0 0 8px rgba(52,211,153,.7);}
     .ajustes-acct-btn{background:transparent;border:none;color:#94a3b8;cursor:pointer;transition:all .15s;}
     .ajustes-acct-btn.active{background:rgba(0,212,255,.12);color:#00d4ff;}
 
     /* Chat */
-    .bot-chat-box{max-height:200px;overflow-y:auto;border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px;background:rgba(15,23,42,.25);}
+    .bot-chat-box{max-height:200px;overflow-y:auto;border:1px solid rgba(148,163,184,.08);border-radius:8px;padding:8px;background:rgba(28,29,36,.25);}
     .bot-chat-msg{padding:5px 10px;border-radius:6px;margin-bottom:4px;font-size:12px;background:rgba(37,99,235,.08);border-left:2px solid var(--brand);}
     .bot-chat-msg .sender{font-weight:700;color:#cbd5e1;}
     .bot-chat-msg .text{color:#e2e8f0;}
     .bot-chat-msg .time{font-size:10px;color:#64748b;margin-left:8px;}
 
     /* Panel Tabs */
-    .bot-panel-tab{padding:8px 18px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.4);color:#94a3b8;cursor:pointer;font-weight:600;font-size:12px;transition:all .15s;font-family:inherit;}
-    .bot-panel-tab:hover{border-color:rgba(148,163,184,.25);color:#e2e8f0;background:rgba(15,23,42,.6);}
-    .bot-panel-tab.active{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 0 20px rgba(37,99,235,.2);}
+    .bot-panel-tab{padding:8px 18px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.4);color:#94a3b8;cursor:pointer;font-weight:600;font-size:12px;transition:all .15s;font-family:inherit;}
+    .bot-panel-tab:hover{border-color:rgba(148,163,184,.25);color:#e2e8f0;background:rgba(28,29,36,.6);}
+    .bot-panel-tab.active{background:linear-gradient(145deg,#06200f,#030f08);border-color:#34d399;color:#aef7d4;box-shadow:inset 2px 2px 5px rgba(0,0,0,.7), inset -1px -1px 2px rgba(255,255,255,.03), 0 0 16px rgba(52,211,153,.45);text-shadow:0 0 8px rgba(52,211,153,.7);}
     .bot-panel-tab-content{animation:fadeIn .2s ease;}
 
     /* Panel Modal - Full screen */
     #botPanelModal .modal-dialog{max-width:1100px;width:95vw;}
-    #botPanelModal .modal-card{max-width:100% !important;background:linear-gradient(145deg,rgba(15,23,42,.97),rgba(15,23,42,.99));border:1px solid rgba(148,163,184,.1);border-radius:16px;backdrop-filter:blur(20px);box-shadow:0 25px 80px rgba(0,0,0,.5);}
+    #botPanelModal .modal-card{max-width:100% !important;background:linear-gradient(145deg,rgba(28,29,36,.97),rgba(28,29,36,.99));border:1px solid rgba(148,163,184,.1);border-radius:16px;backdrop-filter:blur(20px);box-shadow:0 25px 80px rgba(0,0,0,.5);}
     #botPanelModal .modal-head{border-bottom:1px solid rgba(148,163,184,.08);padding:16px 20px;}
     #botPanelModal .modal-head .modal-title{font-size:16px;font-weight:800;color:#f1f5f9;letter-spacing:.2px;}
-    #botPanelModal .modal-head .close-btn{width:32px;height:32px;border-radius:8px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#94a3b8;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;}
+    #botPanelModal .modal-head .close-btn{width:32px;height:32px;border-radius:8px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#94a3b8;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;}
     #botPanelModal .modal-head .close-btn:hover{border-color:rgba(248,113,113,.3);background:rgba(248,113,113,.1);color:#fb7185;}
     #botPanelModal .modal-content{padding:16px 20px;max-height:75vh;overflow-y:auto;}
 
@@ -538,10 +538,10 @@ function addP2PBotStyles(){
     .bot-order-actions .btn{min-height:30px;padding:4px 12px;font-size:11px;border-radius:6px;}
 
     /* Ads / Accounts Panel */
-    .bot-panel-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px;background:rgba(15,23,42,.3);border:1px solid rgba(148,163,184,.08);border-radius:12px;margin-bottom:12px;}
+    .bot-panel-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px;background:rgba(28,29,36,.3);border:1px solid rgba(148,163,184,.08);border-radius:12px;margin-bottom:12px;}
     .bot-panel-form .full{grid-column:1/-1;}
     .bot-panel-form label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#94a3b8;font-weight:600;}
-    .bot-panel-form input,.bot-panel-form select{width:100%;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;font-family:inherit;box-sizing:border-box;transition:border-color .15s;}
+    .bot-panel-form input,.bot-panel-form select{width:100%;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;font-family:inherit;box-sizing:border-box;transition:border-color .15s;}
     .bot-panel-form input:focus,.bot-panel-form select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.1);}
     .bot-panel-form .radio-group{display:flex;gap:12px;align-items:center;padding:4px 0;}
     .bot-panel-form .radio-group label{flex-direction:row;align-items:center;gap:4px;cursor:pointer;font-size:12px;color:#cbd5e1;}
@@ -554,7 +554,7 @@ function addP2PBotStyles(){
     .bot-payment-methods .pm-chip.selected{background:rgba(37,99,235,.3);border-color:var(--brand);color:#fff;}
     .bot-payment-methods .pm-chip .remove{color:#fb7185;font-size:13px;line-height:1;margin-left:2px;}
     .bot-payment-input{display:flex;gap:6px;}
-    .bot-payment-input input{flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;font-family:inherit;}
+    .bot-payment-input input{flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;font-family:inherit;}
     /* Fondo de la sección "Anuncios" de la vista P2P Bot (la grande, "de
        afuera", NO el modal chico -- pedido explícito, sep 2026,
        corrigiendo un primer intento que lo puso en el lugar equivocado).
@@ -616,7 +616,7 @@ function addP2PBotStyles(){
       .onze-ads-bg:before, .onze-ads-bg:after{ animation:none !important; }
     }
     .bot-ads-list{display:flex;flex-direction:column;gap:8px;max-height:400px;overflow-y:auto;}
-    .bot-ad-card{background:rgba(15,23,42,.35);border:1px solid rgba(148,163,184,.08);border-radius:12px;padding:14px;transition:border-color .15s,box-shadow .15s;}
+    .bot-ad-card{background:rgba(28,29,36,.35);border:1px solid rgba(148,163,184,.08);border-radius:12px;padding:14px;transition:border-color .15s,box-shadow .15s;}
     /* dic 2026, pedido explícito del usuario: última capa de padding que
        achicaba el panel en celular (ver comentario grande en .content,
        onze-panel.html). */
@@ -636,7 +636,7 @@ function addP2PBotStyles(){
     .bot-ad-card .ad-status.private{background:rgba(251,191,36,.12);color:#fbbf24;}
     .bot-ad-card .ad-status.offline{background:rgba(148,163,184,.12);color:#94a3b8;}
     .bot-ad-card .ad-actions{display:flex;align-items:center;gap:4px;}
-    .bot-ad-card .ad-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;border:1px solid rgba(148,163,184,.08);background:rgba(15,23,42,.4);color:#94a3b8;cursor:pointer;transition:all .12s;}
+    .bot-ad-card .ad-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;border:1px solid rgba(148,163,184,.08);background:rgba(28,29,36,.4);color:#94a3b8;cursor:pointer;transition:all .12s;}
     .bot-ad-card .ad-icon-btn:hover{background:rgba(148,163,184,.08);color:#e2e8f0;border-color:rgba(148,163,184,.15);}
     .bot-ad-card .ad-icon-btn.danger:hover{background:rgba(248,113,113,.08);color:#fb7185;border-color:rgba(248,113,113,.15);}
     .bot-ad-card .ad-icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
@@ -645,7 +645,7 @@ function addP2PBotStyles(){
        botón de borrar venta manual se veía como un botón grande con borde
        rojo (.btn.small.danger), quería el mismo cuadrito discreto que usan
        los anuncios. */
-    .icon-btn-sm{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;border:1px solid rgba(148,163,184,.08);background:rgba(15,23,42,.4);color:#94a3b8;cursor:pointer;transition:all .12s;flex-shrink:0;}
+    .icon-btn-sm{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;border:1px solid rgba(148,163,184,.08);background:rgba(28,29,36,.4);color:#94a3b8;cursor:pointer;transition:all .12s;flex-shrink:0;}
     .icon-btn-sm:hover{background:rgba(248,113,113,.08);color:#fb7185;border-color:rgba(248,113,113,.15);}
     .icon-btn-sm svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 
@@ -660,7 +660,7 @@ function addP2PBotStyles(){
     .ad-bot-config{margin-top:10px;border-top:1px solid rgba(148,163,184,.1);padding-top:10px;}
     .ad-bot-config-inner{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
     .ad-bot-config-inner label{display:flex;flex-direction:column;font-size:10px;color:#94a3b8;gap:2px;}
-    .ad-bot-config-inner label input,.ad-bot-config-inner label select{padding:4px 6px;border-radius:4px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:11px;outline:none;}
+    .ad-bot-config-inner label input,.ad-bot-config-inner label select{padding:4px 6px;border-radius:4px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:11px;outline:none;}
     .bot-panel-form .tag-list{display:flex;flex-wrap:wrap;gap:4px;}
     .bot-panel-form .tag-list .tag{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;font-size:10px;background:rgba(37,99,235,.12);color:#93c5fd;}
     .bot-panel-form .tag-list .tag .remove{color:#fb7185;cursor:pointer;font-size:12px;line-height:1;}
@@ -676,7 +676,7 @@ function addP2PBotStyles(){
     .bot-panel-form.af-pro .af-grid .af-full{grid-column:1/-1;}
     .bot-panel-form.af-pro .af-field{display:flex;flex-direction:column;gap:4px;}
     .bot-panel-form.af-pro .af-field label{font-size:10px;font-weight:600;color:#94a3b8;letter-spacing:.3px;text-transform:uppercase;}
-    .bot-panel-form.af-pro .af-field input,.bot-panel-form.af-pro .af-field select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;font-family:inherit;box-sizing:border-box;transition:border-color .15s,box-shadow .15s;}
+    .bot-panel-form.af-pro .af-field input,.bot-panel-form.af-pro .af-field select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;font-family:inherit;box-sizing:border-box;transition:border-color .15s,box-shadow .15s;}
     .bot-panel-form.af-pro .af-field input:focus,.bot-panel-form.af-pro .af-field select:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12);}
     .bot-panel-form.af-pro .af-field input::placeholder{color:#475569;}
     .bot-panel-form.af-pro .af-field .af-input-wrap{position:relative;display:flex;align-items:center;}
@@ -685,7 +685,7 @@ function addP2PBotStyles(){
     .bot-panel-form.af-pro .af-field .af-hint{font-size:11px;color:#64748b;margin-top:1px;}
     .bot-panel-form.af-pro .af-max-btn{position:absolute;right:4px;top:4px;bottom:4px;padding:0 10px;border:none;border-radius:5px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;font-size:10px;font-weight:700;cursor:pointer;letter-spacing:.5px;transition:opacity .12s;text-transform:uppercase;}
     .bot-panel-form.af-pro .af-max-btn:hover{opacity:.85;}
-    .bot-panel-form.af-pro .af-toggle{display:flex;gap:4px;padding:2px;background:rgba(15,23,42,.4);border-radius:8px;border:1px solid rgba(148,163,184,.08);}
+    .bot-panel-form.af-pro .af-toggle{display:flex;gap:4px;padding:2px;background:rgba(28,29,36,.4);border-radius:8px;border:1px solid rgba(148,163,184,.08);}
     .bot-panel-form.af-pro .af-toggle .af-toggle-btn{flex:1;padding:6px 0;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all .15s;text-align:center;background:transparent;color:#64748b;}
     .bot-panel-form.af-pro .af-toggle .af-toggle-btn.active-buy{background:rgba(52,211,153,.15);color:#34d399;}
     .bot-panel-form.af-pro .af-toggle .af-toggle-btn.active-sell{background:rgba(251,113,133,.15);color:#fb7185;}
@@ -693,16 +693,16 @@ function addP2PBotStyles(){
 
     .bot-panel-form.af-pro .af-limits{display:flex;gap:8px;}
     .bot-panel-form.af-pro .af-limits .af-limit{flex:1;display:flex;flex-direction:column;gap:4px;}
-    .bot-panel-form.af-pro .af-limits .af-limit input{padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;font-family:inherit;transition:border-color .15s,box-shadow .15s;}
+    .bot-panel-form.af-pro .af-limits .af-limit input{padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;font-family:inherit;transition:border-color .15s,box-shadow .15s;}
     .bot-panel-form.af-pro .af-limits .af-limit input:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12);}
     .bot-panel-form.af-pro .af-limits .af-limit .af-hint{font-size:10px;color:#64748b;}
 
     .bot-panel-form.af-pro .af-pm-wrap{display:flex;flex-wrap:wrap;gap:5px;}
-    .bot-panel-form.af-pro .af-pm-wrap .af-pm-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:20px;font-size:11px;font-weight:500;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);color:#cbd5e1;cursor:pointer;transition:all .12s;}
+    .bot-panel-form.af-pro .af-pm-wrap .af-pm-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:20px;font-size:11px;font-weight:500;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);color:#cbd5e1;cursor:pointer;transition:all .12s;}
     .bot-panel-form.af-pro .af-pm-wrap .af-pm-chip:hover{border-color:rgba(148,163,184,.25);}
     .bot-panel-form.af-pro .af-pm-wrap .af-pm-chip.selected{background:rgba(59,130,246,.15);border-color:#3b82f6;color:#93c5fd;}
     .bot-panel-form.af-pro .af-pm-input{display:flex;gap:6px;margin-top:6px;}
-    .bot-panel-form.af-pro .af-pm-input input{flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;font-family:inherit;transition:border-color .15s;}
+    .bot-panel-form.af-pro .af-pm-input input{flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;font-family:inherit;transition:border-color .15s;}
     .bot-panel-form.af-pro .af-pm-input input:focus{outline:none;border-color:#3b82f6;}
     .bot-panel-form.af-pro .af-pm-input .af-pm-add{padding:7px 14px;border:none;border-radius:8px;background:rgba(59,130,246,.15);color:#93c5fd;font-size:11px;font-weight:600;cursor:pointer;transition:all .12s;white-space:nowrap;}
     .bot-panel-form.af-pro .af-pm-input .af-pm-add:hover{background:rgba(59,130,246,.25);}
@@ -714,7 +714,7 @@ function addP2PBotStyles(){
     .bot-panel-form.af-pro .af-actions .af-btn-cancel:hover{background:rgba(148,163,184,.14);color:#cbd5e1;}
 
     /* Chart container */
-    .bot-chart-wrap{background:rgba(15,23,42,.3);border:1px solid rgba(148,163,184,.06);border-radius:12px;padding:14px;position:relative;}
+    .bot-chart-wrap{background:rgba(28,29,36,.3);border:1px solid rgba(148,163,184,.06);border-radius:12px;padding:14px;position:relative;}
 
     /* Sub-header for panel */
     .bot-panel-sub{padding:0 20px 12px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid rgba(148,163,184,.06);}
@@ -722,7 +722,7 @@ function addP2PBotStyles(){
     /* Two-column layout for main view */
     .bot-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
     .bot-cols-full{grid-column:1/-1;}
-    .bot-card{background:rgba(15,23,42,.3);border:1px solid rgba(148,163,184,.06);border-radius:12px;padding:14px;}
+    .bot-card{background:rgba(28,29,36,.3);border:1px solid rgba(148,163,184,.06);border-radius:12px;padding:14px;}
     /* "vamos a diseñar estas 2 como pantallas de display pero full pro en
        hd 4k que la pantalla tenga un diseño asi como de... ponte unos 40
        grados y tambien pueda acostarse como la opcion de levantar la
@@ -754,7 +754,7 @@ function addP2PBotStyles(){
     .bot-monitor-screen::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0px, rgba(255,255,255,.012) 1px, transparent 1px, transparent 3px);}
     .bot-monitor-screen .bot-log-container,.bot-monitor-screen .bot-orders-container{background:transparent;border-color:rgba(45,212,255,.1);position:relative;z-index:1;}
     .bot-monitor-screen .bot-section-title .badge{background:rgba(34,232,160,.12) !important;color:#4ade80 !important;}
-    .bot-monitor-toggle{position:absolute;top:10px;right:10px;z-index:5;width:26px;height:26px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.65);color:#94a3b8;cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+    .bot-monitor-toggle{position:absolute;top:10px;right:10px;z-index:5;width:26px;height:26px;border-radius:6px;border:1px solid rgba(148,163,184,.2);background:rgba(28,29,36,.65);color:#94a3b8;cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;}
     .bot-monitor-toggle:hover{color:#e2e8f0;border-color:rgba(148,163,184,.4);}
     .bot-monitor-screen.flat ~ .bot-monitor-toggle, .bot-monitor-wrap:has(.bot-monitor-screen.flat) .bot-monitor-toggle{transform:rotate(180deg);}
     @media (max-width:860px){ .bot-monitor-screen{transform:rotateX(0deg) !important;} .bot-monitor-toggle{display:none;} }
@@ -765,7 +765,7 @@ function addP2PBotStyles(){
        Exportar, Contabilidad VES, etc.), así que se deja intacto; solo se
        toca .bot-cycle-tile2 (el usado en el grid principal del ciclo) y
        las tarjetas .bot-combined-card/.bot-cycle-card. */
-    .bot-cycle-tile{background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:9px 12px;min-width:0;}
+    .bot-cycle-tile{background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:9px 12px;min-width:0;}
     .bot-cycle-tile-label{font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;}
     /* Bug visual confirmado (oct 2026): numeros de orden largos (20 digitos)
        se salian del cuadro -- en un hijo flex:1, min-width:auto por defecto
@@ -830,8 +830,8 @@ function addP2PBotStyles(){
     .bot-config-toggle .cfg-count{font-size:9px;background:rgba(148,163,184,.06);color:#64748b;padding:1px 7px;border-radius:4px;font-weight:500;}
     /* Ads row layout */
     .bot-ads-row{display:flex;flex-direction:column;gap:8px;}
-    .bot-ad-pill{display:flex;flex-direction:column;border-radius:14px;background:rgba(15,23,42,.45);border:1px solid rgba(148,163,184,.08);transition:all .15s;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.15);}
-    .bot-ad-pill:hover{border-color:rgba(148,163,184,.16);background:rgba(15,23,42,.55);box-shadow:0 2px 8px rgba(0,0,0,.2);}
+    .bot-ad-pill{display:flex;flex-direction:column;border-radius:14px;background:rgba(28,29,36,.45);border:1px solid rgba(148,163,184,.08);transition:all .15s;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.15);}
+    .bot-ad-pill:hover{border-color:rgba(148,163,184,.16);background:rgba(28,29,36,.55);box-shadow:0 2px 8px rgba(0,0,0,.2);}
     .bot-ad-pill.selected{border-color:var(--brand);background:rgba(37,99,235,.06);box-shadow:0 0 0 1px rgba(37,99,235,.15);}
 
     .bot-ad-card-header{display:flex;align-items:center;gap:10px;row-gap:6px;flex-wrap:wrap;padding:12px 14px 0;font-size:12px;font-weight:600;color:#e2e8f0;}
@@ -1464,7 +1464,7 @@ function addP2PBotStyles(){
               <div class="bot-control-row">
                 <button class="btn" type="button" id="botStartBtn" onclick="window.botStartExchange()" style="background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">▶ Iniciar</button>
                 <button class="btn secondary" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
-                <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()" style="background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.25);color:#93c5fd;">📊 Panel P2P</button>
+                <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()">📊 Panel P2P</button>
                 <!-- "esta pantalla ya no es necesaria tenerla" (dic 2026,
                      pedido explícito del usuario): la tarjeta "COSTO REAL
                      (con comisión)"/"PRECIO MINIMO VENTA" (botBuyPriceCard)
@@ -1619,7 +1619,7 @@ function addP2PBotStyles(){
               <label>
                 Precio fuente
                 <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-                  <select id="botExPriceSource" onchange="window.botSaveExchangeConfig();botUpdateBuyPrice()" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+                  <select id="botExPriceSource" onchange="window.botSaveExchangeConfig();botUpdateBuyPrice()" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                     <option value="capacity">Capacity</option>
                     <option value="manual">Manual</option>
                   </select>
@@ -1995,7 +1995,7 @@ function addP2PBotStyles(){
                 <div id="botOrdersSearchBox" style="display:none;margin-bottom:6px;">
                   <div style="position:relative;">
                     <svg viewBox="0 0 24 24" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);width:14px;height:14px;stroke:#64748b;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.35-4.35"/></svg>
-                    <input id="botOrdersSearchInput" type="text" placeholder="Buscar orden o contraparte..." oninput="window.botApplyOrdersFilters()" onkeydown="if(event.key==='Escape')window.botToggleOrdersSearch()" style="width:100%;padding:6px 10px 6px 28px;border-radius:8px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.4);color:#e2e8f0;font-size:12px;font-family:inherit;outline:none;">
+                    <input id="botOrdersSearchInput" type="text" placeholder="Buscar orden o contraparte..." oninput="window.botApplyOrdersFilters()" onkeydown="if(event.key==='Escape')window.botToggleOrdersSearch()" style="width:100%;padding:6px 10px 6px 28px;border-radius:8px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.4);color:#e2e8f0;font-size:12px;font-family:inherit;outline:none;">
                   </div>
                 </div>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;" id="botOrdersFilterPills">
@@ -2005,11 +2005,11 @@ function addP2PBotStyles(){
                   <button class="bot-orders-filter" data-filter="appealed" onclick="window.botSetOrdersFilter('appealed')">Apelación</button>
                 </div>
                 <!-- Filter dropdown -->
-                <div id="botOrdersFilterDropdown" style="display:none;margin-bottom:8px;background:rgba(15,23,42,.95);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;">
+                <div id="botOrdersFilterDropdown" style="display:none;margin-bottom:8px;background:rgba(28,29,36,.95);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;">
                   <div class="bot-filter-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                     <div>
                       <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Tipo</div>
-                      <select id="botFilterType" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
+                      <select id="botFilterType" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
                         <option value="all">Todo</option>
                         <option value="BUY">Compra</option>
                         <option value="SELL">Venta</option>
@@ -2017,15 +2017,15 @@ function addP2PBotStyles(){
                     </div>
                     <div>
                       <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Divisa</div>
-                      <select id="botFilterFiat" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;"></select>
+                      <select id="botFilterFiat" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;"></select>
                     </div>
                     <div>
                       <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Moneda</div>
-                      <select id="botFilterCoin" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;"></select>
+                      <select id="botFilterCoin" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;"></select>
                     </div>
                     <div>
                       <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Rango de fecha</div>
-                      <select id="botFilterDateRange" onchange="window.botToggleDateRange()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
+                      <select id="botFilterDateRange" onchange="window.botToggleDateRange()" style="width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
                         <option value="all">Todo</option>
                         <option value="month">Mes</option>
                         <option value="quarter">Trimestre</option>
@@ -2036,11 +2036,11 @@ function addP2PBotStyles(){
                   <div id="botFilterDateCustom" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
                     <div>
                       <div style="font-size:10px;color:#64748b;margin-bottom:2px;">Desde</div>
-                      <input id="botFilterDateFrom" type="date" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:4px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
+                      <input id="botFilterDateFrom" type="date" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:4px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
                     </div>
                     <div>
                       <div style="font-size:10px;color:#64748b;margin-bottom:2px;">Hasta</div>
-                      <input id="botFilterDateTo" type="date" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:4px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
+                      <input id="botFilterDateTo" type="date" onchange="window.botApplyOrdersFilters()" style="width:100%;padding:4px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.1);background:rgba(28,29,36,.5);color:#e2e8f0;font-size:11px;font-family:inherit;">
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px;">
@@ -2106,46 +2106,46 @@ function addP2PBotStyles(){
             <div id="botPanelSecurity" class="bot-panel-tab-content" style="display:none;">
               <p class="section-text" style="margin-bottom:14px;">Protege la liberación de órdenes con una clave de 4 dígitos y/o tu huella. Se te pedirá una de las dos cada vez que liberes una orden.</p>
 
-              <div style="background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
+              <div style="background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
                 <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:8px;">Clave de 4 dígitos</div>
                 <div id="botSecPinStatus" style="font-size:12px;color:#94a3b8;margin-bottom:10px;">Cargando...</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
                   <label style="font-size:11px;color:#94a3b8;">Nueva clave
-                    <input id="botSecPinNew" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:80px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:14px;letter-spacing:4px;margin-top:4px;">
+                    <input id="botSecPinNew" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:80px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:14px;letter-spacing:4px;margin-top:4px;">
                   </label>
                   <label style="font-size:11px;color:#94a3b8;">Confirmar
-                    <input id="botSecPinConfirm" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:80px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:14px;letter-spacing:4px;margin-top:4px;">
+                    <input id="botSecPinConfirm" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:80px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:14px;letter-spacing:4px;margin-top:4px;">
                   </label>
                   <button class="btn small" type="button" onclick="window.botPanelSavePin()">Guardar clave</button>
                 </div>
                 <div id="botSecPinMsg" style="font-size:12px;margin-top:8px;"></div>
               </div>
 
-              <div style="background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
+              <div style="background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
                 <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:8px;">Contraseña de fondos de Binance (<span id="botSecFundPwdLabel">ONZE</span>)</div>
                 <div id="botSecFundPwdStatus" style="font-size:12px;color:#94a3b8;margin-bottom:10px;">Cargando...</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
                   <label style="font-size:11px;color:#94a3b8;">Nueva contraseña de fondos
-                    <input id="botSecFundPwdNew" type="password" placeholder="Contraseña de fondos" style="display:block;width:220px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:14px;margin-top:4px;">
+                    <input id="botSecFundPwdNew" type="password" placeholder="Contraseña de fondos" style="display:block;width:220px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:14px;margin-top:4px;">
                   </label>
                   <button class="btn small" type="button" onclick="window.botPanelSaveFundPassword()">Guardar</button>
                 </div>
                 <div id="botSecFundPwdMsg" style="font-size:12px;margin-top:8px;"></div>
               </div>
 
-              <div style="background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
+              <div style="background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;margin-bottom:14px;">
                 <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:8px;">Huella / Face ID</div>
                 <div id="botSecCredsList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"></div>
                 <button class="btn small ghost" type="button" onclick="window.botPanelRegisterFingerprint()">+ Registrar huella en este dispositivo</button>
                 <div id="botSecCredMsg" style="font-size:12px;margin-top:8px;"></div>
               </div>
 
-              <div style="background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;">
+              <div style="background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:14px;">
                 <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:8px;">WhatsApp del dueño de la cuenta (<span id="botSecWhatsappLabel">ONZE</span>)</div>
                 <p class="section-text" style="margin-bottom:10px;">Órdenes sobre $500 USD no se pueden liberar automático -- Binance exige liberarlas manual desde la app. Deja aquí el WhatsApp de quien puede hacerlo, para avisarle rápido desde el chat de la orden.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
                   <label style="font-size:11px;color:#94a3b8;">Número (con código de país, ej: 56912345678)
-                    <input id="botExOperatorWhatsapp" type="text" placeholder="56912345678" onchange="window.botSaveExchangeConfig()" style="display:block;width:220px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:14px;margin-top:4px;">
+                    <input id="botExOperatorWhatsapp" type="text" placeholder="56912345678" onchange="window.botSaveExchangeConfig()" style="display:block;width:220px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:14px;margin-top:4px;">
                   </label>
                 </div>
               </div>
@@ -2155,17 +2155,17 @@ function addP2PBotStyles(){
               <p class="section-text" style="margin-bottom:14px;">Cotiza y compra USDT directo a Skipo con tu saldo en CLP. La compra es real e irreversible.</p>
 
               <div style="display:flex;gap:8px;margin-bottom:14px;">
-                <div style="flex:1;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:12px;">
+                <div style="flex:1;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:12px;">
                   <div style="font-size:11px;color:#94a3b8;">Saldo CLP en Skipo</div>
                   <div id="skipoBalanceClp" style="font-size:16px;font-weight:700;color:#e2e8f0;">—</div>
                 </div>
-                <div style="flex:1;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:12px;">
+                <div style="flex:1;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:12px;padding:12px;">
                   <div style="font-size:11px;color:#94a3b8;">Saldo USDT en Skipo</div>
                   <div id="skipoBalanceUsdt" style="font-size:16px;font-weight:700;color:#e2e8f0;">—</div>
                 </div>
               </div>
 
-              <div id="skipoPriceCard" style="background:linear-gradient(135deg,rgba(52,211,153,.12),rgba(15,23,42,.4));border:1px solid rgba(52,211,153,.25);border-radius:14px;padding:18px;text-align:center;">
+              <div id="skipoPriceCard" style="background:linear-gradient(135deg,rgba(52,211,153,.12),rgba(28,29,36,.4));border:1px solid rgba(52,211,153,.25);border-radius:14px;padding:18px;text-align:center;">
                 <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:4px;">
                   <div style="font-size:11px;color:#94a3b8;">Precio actual USDT/CLP en Skipo</div>
                   <span id="skipoPriceCountdown" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;border:2px solid #fbbf24;color:#fbbf24;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;flex-shrink:0;">5</span>
@@ -2174,13 +2174,13 @@ function addP2PBotStyles(){
               </div>
               <div id="skipoPriceMsg" style="font-size:12px;margin-top:8px;color:#fb7185;"></div>
 
-              <div style="margin-top:16px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:14px;padding:16px;">
+              <div style="margin-top:16px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:14px;padding:16px;">
                 <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:10px;">Monto a pagar (CLP)
-                  <input id="skipoBuyClp" type="text" inputmode="numeric" placeholder="Ej: 100.000" oninput="window.skipoFormatClpInput(this)" style="display:block;width:100%;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:16px;margin-top:4px;">
+                  <input id="skipoBuyClp" type="text" inputmode="numeric" placeholder="Ej: 100.000" oninput="window.skipoFormatClpInput(this)" style="display:block;width:100%;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:16px;margin-top:4px;">
                 </label>
                 <button id="skipoBuyBtn" class="btn small" type="button" style="width:100%;" onclick="window.skipoBuy()">Comprar</button>
 
-                <div id="skipoQuoteBox" style="display:none;background:linear-gradient(180deg,rgba(52,211,153,.08) 0%,rgba(15,23,42,.5) 100%);border:1px solid rgba(52,211,153,.2);border-radius:14px;padding:18px;margin-top:14px;text-align:center;">
+                <div id="skipoQuoteBox" style="display:none;background:linear-gradient(180deg,rgba(52,211,153,.08) 0%,rgba(28,29,36,.5) 100%);border:1px solid rgba(52,211,153,.2);border-radius:14px;padding:18px;margin-top:14px;text-align:center;">
                   <div style="font-size:11px;color:#94a3b8;letter-spacing:.04em;text-transform:uppercase;">Estás comprando</div>
                   <div id="skipoQuoteUsdt" style="font-size:30px;font-weight:800;color:#34d399;margin-top:4px;letter-spacing:-.02em;"></div>
                   <div id="skipoQuoteRate" style="font-size:13px;color:#94a3b8;margin-top:6px;"></div>
@@ -2208,7 +2208,7 @@ function addP2PBotStyles(){
               <p class="section-text" style="margin-bottom:10px;" id="releaseAuthActionText">Confirma con tu clave o tu huella para liberar los activos de esta orden. Esta acción es irreversible.</p>
               <div style="display:flex;gap:8px;align-items:end;margin-bottom:10px;">
                 <label style="font-size:11px;color:#94a3b8;flex:1;">Clave de 4 dígitos
-                  <input id="releaseAuthPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:100%;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.6);color:#e2e8f0;font-size:16px;letter-spacing:6px;margin-top:4px;">
+                  <input id="releaseAuthPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="display:block;width:100%;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.6);color:#e2e8f0;font-size:16px;letter-spacing:6px;margin-top:4px;">
                 </label>
                 <button class="btn small" type="button" onclick="window.botReleaseAuthWithPin()">Confirmar</button>
               </div>
@@ -2731,16 +2731,16 @@ function addP2PBotStyles(){
         <p style="color:#8aa0ba;font-size:12px;margin-bottom:16px;">Si tienes menos anuncios de Venta en Bybit de los que elijas abajo, se van a crear automáticamente (clonando el que ya existe).</p>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <label style="font-size:12px;color:#94a3b8;">Cantidad de anuncios
-            <select id="relevoMaxAdsInput" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;">
+            <select id="relevoMaxAdsInput" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;">
               <option value="2" selected>2 (Leader + Wing2 -- Bybit te limita a 2 por ahora)</option>
               <option value="3">3 (Leader + Wing2 + Wing3 -- con respaldo)</option>
             </select>
           </label>
           <label style="font-size:12px;color:#94a3b8;">Paso ladder (CLP)
-            <input id="relevoTickStepInput" type="number" step="0.01" value="0.01" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;">
+            <input id="relevoTickStepInput" type="number" step="0.01" value="0.01" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;">
           </label>
           <label style="font-size:12px;color:#94a3b8;">Rango de bajada agresiva (CLP)
-            <input id="relevoTickBudgetInput" type="number" step="1" value="20" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;">
+            <input id="relevoTickBudgetInput" type="number" step="1" value="20" style="width:100%;margin-top:4px;padding:8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;">
           </label>
         </div>
         <div style="display:flex;gap:10px;margin-top:18px;">
@@ -2981,7 +2981,7 @@ function addP2PBotStyles(){
           </label>
           <label>Comisión venta
             <div style="display:flex;align-items:center;gap:4px;">
-              <select id="adCalc_${realId}_ComisionVentaTier" onchange="window.botAdCalcTierChange('${realId}','Venta')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCalc_${realId}_ComisionVentaTier" onchange="window.botAdCalcTierChange('${realId}','Venta')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="custom">Personalizado</option>
                 <option value="unverified">No verificado</option>
                 <option value="bronze">Bronce</option>
@@ -2998,7 +2998,7 @@ function addP2PBotStyles(){
           </label>
           <label>Comisión compra
             <div style="display:flex;align-items:center;gap:4px;">
-              <select id="adCalc_${realId}_ComisionCompraTier" onchange="window.botAdCalcTierChange('${realId}','Compra')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCalc_${realId}_ComisionCompraTier" onchange="window.botAdCalcTierChange('${realId}','Compra')" style="flex:0 0 108px;padding:7px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="custom">Personalizado</option>
                 <option value="unverified">No verificado</option>
                 <option value="bronze">Bronce</option>
@@ -3011,7 +3011,7 @@ function addP2PBotStyles(){
             </div>
           </label>
         </div>
-        <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
+        <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);font-size:12px;display:grid;gap:5px;">
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Vendiste</span><span id="adCalc_${realId}_Vendiste" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:#94a3b8;">Recibiste</span><span id="adCalc_${realId}_Recibiste" style="font-weight:700;">-</span></div>
           <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.12);padding-top:5px;margin-top:1px;"><span style="color:#94a3b8;">Ganancia</span><span id="adCalc_${realId}_Ganancia" style="font-weight:700;">-</span></div>
@@ -3056,7 +3056,7 @@ function addP2PBotStyles(){
             <span class="help-text">Cuánto baja el precio cada ciclo (Leader) o cuánto queda por encima del Leader (Wing3)</span>
           </label>` : ''}
           ${isBuy ? `<label>Precio fuente
-            <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);window.botToggleManualRefPriceVisibility('${realId}');window.botUpdateBuyCeilingFromCapacity('${realId}')" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+            <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);window.botToggleManualRefPriceVisibility('${realId}');window.botUpdateBuyCeilingFromCapacity('${realId}')" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
               <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
               <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
             </select>
@@ -3076,7 +3076,7 @@ function addP2PBotStyles(){
             <span class="help-text">Ganancia extra que querés, además de la comisión. En 0%, el techo queda en el costo real (precio Capacity menos comisión)</span>
           </label></form>` : `<label>${priceSource==='competitor'?'Precio inicial':'Precio fuente'}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
+              <select id="adCfg_${realId}_PriceSource" onchange="botSaveAdCfgField('${realId}','botPriceSource',this.value);botUpdateAdCostBadge('${realId}');botAdUpdateSafeMarginHint('${realId}')" style="flex:0 0 100px;padding:7px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:12px;outline:none;font-family:inherit;">
                 <option value="capacity" ${priceSource==='capacity'?'selected':''}>Capacity</option>
                 <option value="manual" ${priceSource==='manual'?'selected':''}>Manual</option>
                 <option value="competitor" ${priceSource==='competitor'?'selected':''}>Competidor</option>
@@ -3472,7 +3472,7 @@ function addP2PBotStyles(){
           badge('up', '📈 SUBE', '#60a5fa') +
         '</div>';
         return (
-          '<div style="flex:1;min-width:220px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.15);border-radius:10px;padding:10px 12px;">' +
+          '<div style="flex:1;min-width:220px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.15);border-radius:10px;padding:10px 12px;">' +
             '<div style="font-weight:800;font-size:13px;color:#e2e8f0;margin-bottom:6px;">' + r.fiat + '</div>' +
             '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-bottom:8px;">' +
               '<div style="width:' + ventaPct + '%;background:#34d399;"></div>' +
@@ -3506,7 +3506,7 @@ function addP2PBotStyles(){
     }
     if(btn && btn.parentElement){
       btn.parentElement.querySelectorAll('.bot-margin-chip').forEach(function(c){
-        c.style.background = 'rgba(15,23,42,.4)';
+        c.style.background = 'rgba(28,29,36,.4)';
         c.style.color = '#cbd5e1';
         c.style.borderColor = 'rgba(148,163,184,.3)';
       });
@@ -3529,7 +3529,7 @@ function addP2PBotStyles(){
     }
     if(btn && btn.parentElement){
       btn.parentElement.querySelectorAll('.bot-points-chip').forEach(function(c){
-        c.style.background = 'rgba(15,23,42,.4)';
+        c.style.background = 'rgba(28,29,36,.4)';
         c.style.color = '#cbd5e1';
         c.style.borderColor = 'rgba(148,163,184,.3)';
       });
@@ -3548,7 +3548,7 @@ function addP2PBotStyles(){
     var selected = btn.getAttribute('data-selected') === '1';
     selected = !selected;
     btn.setAttribute('data-selected', selected ? '1' : '0');
-    btn.style.background = selected ? '#2563eb' : 'rgba(15,23,42,.4)';
+    btn.style.background = selected ? '#2563eb' : 'rgba(28,29,36,.4)';
     btn.style.color = selected ? '#fff' : '#cbd5e1';
     btn.style.borderColor = selected ? '#2563eb' : 'rgba(148,163,184,.3)';
   };
@@ -3785,7 +3785,7 @@ function addP2PBotStyles(){
     }
 
     function tabBtn(group, value, label, active){
-      return '<button type="button" onclick="window.botSetExploreViewTab(\'' + realId + '\', \'' + group + '\', ' + (typeof value === 'string' ? ("'" + value + "'") : value) + ')" style="padding:3px 8px;border-radius:12px;border:1px solid ' + (active ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (active ? '#2563eb' : 'rgba(15,23,42,.4)') + ';color:' + (active ? '#fff' : '#cbd5e1') + ';font-size:10px;cursor:pointer;">' + label + '</button>';
+      return '<button type="button" onclick="window.botSetExploreViewTab(\'' + realId + '\', \'' + group + '\', ' + (typeof value === 'string' ? ("'" + value + "'") : value) + ')" style="padding:3px 8px;border-radius:12px;border:1px solid ' + (active ? '#2563eb' : 'rgba(148,163,184,.3)') + ';background:' + (active ? '#2563eb' : 'rgba(28,29,36,.4)') + ';color:' + (active ? '#fff' : '#cbd5e1') + ';font-size:10px;cursor:pointer;">' + label + '</button>';
     }
 
     var ventaTabsHtml = '<div style="display:flex;gap:4px;margin-bottom:6px;">' +
@@ -7177,10 +7177,10 @@ function addP2PBotStyles(){
     if(backdrop) backdrop.remove();
     backdrop = document.createElement("div");
     backdrop.id = modalId;
-    backdrop.style.cssText = "position:fixed;inset:0;z-index:1000002;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(2,6,23,.72);backdrop-filter:blur(10px);";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:1000002;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;background:rgba(10,13,20,.72);backdrop-filter:blur(10px);";
     backdrop.addEventListener("mousedown", function(e){ if(e.target === backdrop) backdrop.remove(); });
 
-    backdrop.innerHTML = '<div style="width:min(440px,100%);border:1px solid rgba(148,163,184,.18);background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(2,6,23,.98));border-radius:16px;padding:20px;position:relative;">'
+    backdrop.innerHTML = '<div style="width:min(440px,100%);border:1px solid rgba(148,163,184,.18);background:linear-gradient(180deg,rgba(28,29,36,.98),rgba(10,13,20,.98));border-radius:16px;padding:20px;position:relative;">'
       + '<button type="button" onclick="document.getElementById(\'' + modalId + '\').remove()" style="position:absolute;top:14px;right:14px;width:26px;height:26px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(148,163,184,.1);color:#cbd5e1;cursor:pointer;font-size:15px;line-height:1;">✕</button>'
       + '<h3 style="color:#f8fafc;margin-bottom:4px;padding-right:30px;font-size:16px;">' + titleText + '</h3>'
       + '<p style="color:#8aa0ba;font-size:12px;margin-bottom:14px;">' + introText + ' Lista tomada del último ciclo del bot' + (adPayType === 'match' ? ' — filtrada al mismo método de pago de este anuncio' : ' — mercado completo') + '.</p>'
@@ -8560,7 +8560,7 @@ function addP2PBotStyles(){
     const dateStr = o.createdAt ? new Date(Number(o.createdAt)).toLocaleDateString("es-CL", { day:"2-digit", month:"short", year:"numeric" }) : "";
     const timeStr = o.createdAt ? new Date(Number(o.createdAt)).toLocaleTimeString("es-CL", { hour:"2-digit", minute:"2-digit" }) : "";
     return `
-    <div class="bot-order-card" style="background:rgba(15,23,42,.5);border-radius:10px;padding:0;margin-bottom:8px;border:1px solid ${o.status === "appealed" ? "rgba(245,158,11,.3)" : "rgba(148,163,184,.06)"};${o.status === "appealed" ? "border-left:3px solid #f59e0b;" : ""}overflow:hidden;">
+    <div class="bot-order-card" style="background:rgba(28,29,36,.5);border-radius:10px;padding:0;margin-bottom:8px;border:1px solid ${o.status === "appealed" ? "rgba(245,158,11,.3)" : "rgba(148,163,184,.06)"};${o.status === "appealed" ? "border-left:3px solid #f59e0b;" : ""}overflow:hidden;">
       <!-- Row 1: Trade type + Status -->
       <div style="display:flex;align-items:center;padding:10px 12px 6px;">
         <span style="font-size:13px;font-weight:700;color:${isSell ? "#ef4444" : "#34d399"};">${isSell ? "↗ Venta" : "↙ Compra"}</span>
@@ -8766,7 +8766,7 @@ function addP2PBotStyles(){
     if(document.getElementById("botOrderChatOverlay")) return;
     const div = document.createElement("div");
     div.id = "botOrderChatOverlay";
-    div.style.cssText = "display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(2,6,23,.85);backdrop-filter:blur(8px);z-index:999999;border-radius:0;overflow:hidden;";
+    div.style.cssText = "display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(10,13,20,.85);backdrop-filter:blur(8px);z-index:999999;border-radius:0;overflow:hidden;";
     div.innerHTML = '<div style="display:flex;flex-direction:column;height:100%;max-width:900px;margin:0 auto;">' +
       // Bug real confirmado en vivo (dic 2026): en el chat acoplado de
       // escritorio (400px, ver @media min-width:701px más arriba) esta fila
@@ -8816,7 +8816,7 @@ function addP2PBotStyles(){
       '</div>' +
       '<div style="display:flex;align-items:flex-end;gap:10px;padding:12px 20px;background:linear-gradient(0deg,rgba(20,28,48,.97),rgba(13,19,35,.97));border-top:1px solid rgba(148,163,184,.1);">' +
         '<input type="file" id="botOrderChatImageInput" accept="image/*" style="display:none;" onchange="window.botPanelSendChatImage(this)">' +
-        '<textarea id="botOrderChatInput" rows="1" placeholder="Escribe un mensaje..." onkeydown="if(event.key===\'Enter\' && !event.shiftKey){event.preventDefault();window.botPanelSendChatMessage();}" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\';" style="flex:1;padding:10px 14px;border-radius:20px;border:1px solid rgba(148,163,184,.15);background:rgba(15,23,42,.5);color:#f8fafc;font-size:14px;font-family:inherit;outline:none;resize:none;overflow-y:auto;min-height:0;max-height:120px;height:42px;line-height:1.4;"></textarea>' +
+        '<textarea id="botOrderChatInput" rows="1" placeholder="Escribe un mensaje..." onkeydown="if(event.key===\'Enter\' && !event.shiftKey){event.preventDefault();window.botPanelSendChatMessage();}" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\';" style="flex:1;padding:10px 14px;border-radius:20px;border:1px solid rgba(148,163,184,.15);background:rgba(28,29,36,.5);color:#f8fafc;font-size:14px;font-family:inherit;outline:none;resize:none;overflow-y:auto;min-height:0;max-height:120px;height:42px;line-height:1.4;"></textarea>' +
         // Adjuntar/enviar imagen (ej. captura de un pago ya guardado) --
         // pedido explícito del usuario (dic 2026), ubicado justo al lado de
         // "Enviar" (no al lado del campo de texto) para que ambos botones
@@ -8824,7 +8824,7 @@ function addP2PBotStyles(){
         '<button type="button" onclick="document.getElementById(\'botOrderChatImageInput\').click()" title="Enviar imagen" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:8px;width:40px;height:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
           '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' +
         '</button>' +
-        '<button class="btn" type="button" onclick="window.botPanelSendChatMessage()" style="border-radius:20px;padding:10px 18px;box-shadow:0 2px 10px rgba(37,99,235,.35);">Enviar</button>' +
+        '<button class="btn" type="button" onclick="window.botPanelSendChatMessage()" style="border-radius:20px;padding:10px 18px;">Enviar</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(div);
@@ -9462,7 +9462,7 @@ function addP2PBotStyles(){
           <div class="af-field">
             <label>Estado</label>
             <div class="af-input-wrap">
-              <select id="p2pAdStatus" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;font-family:inherit;width:100%;">
+              <select id="p2pAdStatus" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;font-family:inherit;width:100%;">
                 <option value="online" ${status === 'online' ? 'selected' : ''}>Online (Publico)</option>
                 <option value="private" ${status === 'private' ? 'selected' : ''}>Privado</option>
                 <option value="offline" ${status === 'offline' ? 'selected' : ''}>Desconectado</option>
@@ -9529,7 +9529,7 @@ function addP2PBotStyles(){
           <div class="af-field">
             <label>Duraci\u00F3n de pago</label>
             <div class="af-input-wrap">
-              <select id="p2pAdPayTime" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(15,23,42,.5);color:#f8fafc;font-size:13px;font-family:inherit;width:100%;">
+              <select id="p2pAdPayTime" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.12);background:rgba(28,29,36,.5);color:#f8fafc;font-size:13px;font-family:inherit;width:100%;">
                 <option value="15" ${payTime == 15 ? 'selected' : ''}>15 minutos</option>
                 <option value="30" ${payTime == 30 ? 'selected' : ''}>30 minutos</option>
                 <option value="45" ${payTime == 45 ? 'selected' : ''}>45 minutos</option>
@@ -10679,7 +10679,7 @@ function addP2PBotStyles(){
         } else {
           credsList.innerHTML = d2.credentials.map(c => {
             const date = new Date(c.createdAt).toLocaleString("es-CL");
-            return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:6px 10px;font-size:12px;">
+            return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:8px;padding:6px 10px;font-size:12px;">
               <span>${c.deviceLabel || "Dispositivo"} <span style="color:#64748b;">— ${date}</span></span>
               <button class="btn small danger" type="button" style="font-size:10px;padding:2px 8px;" onclick="window.botPanelDeleteFingerprint(${c.id})">Eliminar</button>
             </div>`;
@@ -11482,7 +11482,7 @@ function addP2PBotStyles(){
     if (!closedOnes.length) { wrap.innerHTML = ""; return; }
     const rows = closedOnes.map(a => {
       const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
-      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
+      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" class="botCycleStartAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
         <span style="flex:1;font-size:13px;color:#e2e8f0;">${name} · ${escHtml(a.label)}</span>
       </label>`;
@@ -11793,7 +11793,7 @@ function addP2PBotStyles(){
     const rows = activeWithClp.map(a => {
       const name = a.exchange.charAt(0).toUpperCase() + a.exchange.slice(1);
       const clp = a.clpNum.toLocaleString();
-      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
+      return `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.12);border-radius:8px;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" class="botCycleCloseAlsoCheck" value="${a.exchange}" data-label="${escHtml(a.label)}" style="width:16px;height:16px;">
         <span style="flex:1;font-size:13px;color:#e2e8f0;">${name} · ${escHtml(a.label)}</span>
         <span style="font-size:12px;color:#00d4ff;font-weight:700;">$${clp}</span>
@@ -11897,7 +11897,7 @@ function addP2PBotStyles(){
       const heading = entries.length > 1
         ? `<div style="font-size:12px;font-weight:700;color:#00ff88;text-transform:uppercase;letter-spacing:.3px;margin-bottom:8px;">${name} · ${escHtml(label)}</div>`
         : "";
-      return `<div style="${entries.length > 1 ? "padding:12px;background:rgba(15,23,42,.4);border:1px solid rgba(148,163,184,.1);border-radius:10px;margin-bottom:10px;" : ""}">
+      return `<div style="${entries.length > 1 ? "padding:12px;background:rgba(28,29,36,.4);border:1px solid rgba(148,163,184,.1);border-radius:10px;margin-bottom:10px;" : ""}">
         ${heading}
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <div class="bot-cycle-tile" style="flex:1;"><div class="bot-cycle-tile-label">USDT vendidos</div><div class="bot-cycle-tile-value">${totalUsdt}</div></div>
@@ -11950,7 +11950,7 @@ function addP2PBotStyles(){
       const dateRangeLabel = sameDay
         ? `${dateFmt(c.startTime)} · ${timeFmt(c.startTime)} → ${timeFmt(c.endTime)}`
         : `${dateFmt(c.startTime)} ${timeFmt(c.startTime)} → ${dateFmt(c.endTime)} ${timeFmt(c.endTime)}`;
-      return `<div style="background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px;margin-bottom:10px;">
+      return `<div style="background:rgba(28,29,36,.5);border:1px solid rgba(148,163,184,.1);border-radius:10px;padding:12px;margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
           <div>
             <div style="font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.3px;">Ciclo #${c.displayNumber ?? c.id}</div>
@@ -12670,7 +12670,7 @@ function addP2PBotStyles(){
           "<span style='color:#e2e8f0;'>" + Number(o.amount || 0).toFixed(2) + " USDT</span>" +
           "<span style='color:#fbbf24;font-weight:700;'>$" + Math.round(Number(o.totalPrice || 0)).toLocaleString() + "</span>" +
           "<span style='display:flex;gap:5px;'>" +
-          "<button onclick=\"window.botCycleReturnSetAside(" + o.id + ")\" title='Devolver al ciclo activo' style='background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);color:#93c5fd;border-radius:6px;padding:2px 7px;font-size:10px;cursor:pointer;'>Devolver</button>" +
+          "<button onclick=\"window.botCycleReturnSetAside(" + o.id + ")\" title='Devolver al ciclo activo' style='background:linear-gradient(145deg,#06200f,#030f08);border:1px solid rgba(52,211,153,.35);color:#aef7d4;border-radius:6px;padding:2px 7px;font-size:10px;cursor:pointer;'>Devolver</button>" +
           "<button onclick=\"window.botCycleDiscardSetAside(" + o.id + ")\" title='Eliminar (no la reclama ningún ciclo)' style='background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fca5a5;border-radius:6px;padding:2px 7px;font-size:10px;cursor:pointer;'>🗑️</button>" +
           "</span>" +
         "</div>";
