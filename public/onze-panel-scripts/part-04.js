@@ -1463,8 +1463,8 @@ function addP2PBotStyles(){
               <div class="dj-box-label">Control</div>
               <div class="bot-control-row">
                 <button class="btn" type="button" id="botStartBtn" onclick="window.botStartExchange()" style="background:linear-gradient(135deg,#059669,#047857);border:none;color:#fff;">▶ Iniciar</button>
-                <button class="btn secondary" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
-                <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()">📊 Panel P2P</button>
+                <button class="btn danger" type="button" id="botStopBtn" onclick="window.botStopExchange()">■ Detener</button>
+                <button class="btn" type="button" id="botPanelBtn" onclick="window.botOpenPanel()" style="border-color:rgba(59,130,246,.4);background:linear-gradient(145deg,#0a1628,#050d1a);color:#bfdbfe;box-shadow:1px 1px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05), 0 0 10px rgba(59,130,246,.25);text-shadow:0 0 6px rgba(59,130,246,.35);">📊 Panel P2P</button>
                 <!-- "esta pantalla ya no es necesaria tenerla" (dic 2026,
                      pedido explícito del usuario): la tarjeta "COSTO REAL
                      (con comisión)"/"PRECIO MINIMO VENTA" (botBuyPriceCard)
