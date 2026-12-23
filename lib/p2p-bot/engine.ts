@@ -3127,10 +3127,24 @@ async function bybitAdStillExists(client: BybitP2PClient, adId: string): Promise
   try {
     const myAdsRes = await client.getMyAds(1, 50);
     const items: any[] = myAdsRes?.result?.items || [];
-    return items.some((a: any) => String(a.id) === String(adId));
+    const match = items.find((a: any) => String(a.id) === String(adId));
+    // dic 2026, bug real confirmado en vivo (plata real afectada): Bybit
+    // NUNCA borra un anuncio de /v5/p2p/item/personal/list -- cancelar solo
+    // lo pasa a status 20 (offline), pero el id se queda ahí para siempre.
+    // Confirmado contra la cuenta real: tiene 1017 anuncios históricos, y los
+    // 3 que el bot creía que "no se pudo eliminar" en los últimos 2 días
+    // estaban los tres con status:20/isOnline:false -- es decir, la
+    // cancelación SÍ había funcionado, pero este chequeo preguntaba "¿el id
+    // sigue en la lista?" en vez de "¿sigue online?", y esa primera pregunta
+    // jamás puede dar que no -- Bybit no borra nada de esa lista. Resultado
+    // real: 24 de 24 intentos de recrear abortaron (ver logs), el bot se
+    // desactivó solo cada vez. Lo que de verdad hay que confirmar es si
+    // quedó offline (cancelación exitosa), no si desapareció (eso no pasa).
+    if (!match) return false;
+    return Number(match.status) === 10 || match.isOnline === true;
   } catch {
-    // Si ni siquiera se pudo consultar, no hay forma de confirmar el borrado
-    // -- más seguro asumir que SIGUE existiendo (evita crear un duplicado).
+    // Si ni siquiera se pudo consultar, no hay forma de confirmar el estado
+    // -- más seguro asumir que SIGUE online (evita crear un duplicado).
     return true;
   }
 }
@@ -3805,17 +3819,18 @@ async function runBybitCycle(
             for (let retry = 0; retry < 3; retry++) {
               try {
                 await client.removeAd(adId);
-                // removeAd() puede responder "éxito" sin borrar de verdad un
-                // anuncio offline (ver comentario en bybitAdStillExists) --
-                // no se confía en la ausencia de excepción, se re-consulta.
-                await new Promise(r => setTimeout(r, 1500));
-                const stillThere = await bybitAdStillExists(client, adId);
-                if (!stillThere) { removed = true; break; }
-                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} respondió "éxito" pero el anuncio sigue en Bybit -- no se confía, reintentando`);
+              } catch (removeErr: any) {
+                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1}, la llamada de cancelar falló (${removeErr.message}) -- se revisa el estado real de todos modos`);
               }
-              catch (removeErr: any) {
-                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} falló: ${removeErr.message}`);
-              }
+              // dic 2026: lo que importa es si el anuncio terminó OFFLINE, no
+              // si la llamada de cancelar devolvió éxito -- a veces cancela
+              // igual aunque la llamada tire un error, y a veces "responde
+              // éxito" sin cambiar nada. Se revisa el estado real siempre,
+              // haya tirado error o no (ver bybitAdStillExists).
+              await new Promise(r => setTimeout(r, 1500));
+              const stillOnline = await bybitAdStillExists(client, adId);
+              if (!stillOnline) { removed = true; break; }
+              await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1}, el anuncio sigue online -- reintentando`);
               if (retry < 2) await new Promise(r => setTimeout(r, 2000));
             }
 
@@ -3911,9 +3926,20 @@ async function runBybitCycle(
                 recreatedThisCycle = true;
                 // Skip normal update below — ya recreamos
               } else {
-                await prisma.p2PBotAd.update({ where: { id: managedAd.id }, data: { botEnabled: false } });
-                await log( "error", "bybit", `🚫 Ad ${adId}: se borró para recrearlo pero los 2 intentos de crear el reemplazo fallaron -- se desactivó el bot en este anuncio para no quedar en un limbo. Publicarlo a mano en Bybit y reactivarlo desde el panel cuando exista.`);
-                recreatedThisCycle = true; // el ad ya no existe, no intentar el update normal de abajo
+                // dic 2026, pedido explícito del usuario: ni el anuncio puede
+                // quedar sin reemplazo ni el bot se puede desactivar solo --
+                // antes, si los 2 intentos de crear fallaban, se apagaba el
+                // bot en este anuncio (botEnabled:false) y había que entrar
+                // al panel a mano. Ahora se deja el bot activo, con un
+                // cooldown de 5 min (mismo mecanismo ya usado para otros
+                // frenos) para que el próximo ciclo intente crear el
+                // reemplazo de nuevo en vez de rendirse.
+                await prisma.p2PBotAd.updateMany({
+                  where: { id: managedAd.id },
+                  data: { recreateLockUntil: new Date(Date.now() + 5 * 60 * 1000) },
+                });
+                await log( "error", "bybit", `Ad ${adId}: se borró para recrearlo pero los 2 intentos de crear el reemplazo fallaron -- el bot sigue activo, va a reintentar crear un anuncio nuevo en ~5 min.`);
+                recreatedThisCycle = true; // el ad viejo ya no existe, no intentar el update normal de abajo
               }
             }
           }
@@ -3958,17 +3984,18 @@ async function runBybitCycle(
             for (let retry = 0; retry < 3; retry++) {
               try {
                 await client.removeAd(adId);
-                // removeAd() puede responder "éxito" sin borrar de verdad un
-                // anuncio offline (ver comentario en bybitAdStillExists) --
-                // no se confía en la ausencia de excepción, se re-consulta.
-                await new Promise(r => setTimeout(r, 1500));
-                const stillThere = await bybitAdStillExists(client, adId);
-                if (!stillThere) { removed = true; break; }
-                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} respondió "éxito" pero el anuncio sigue en Bybit -- no se confía, reintentando`);
+              } catch (removeErr: any) {
+                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1}, la llamada de cancelar falló (${removeErr.message}) -- se revisa el estado real de todos modos`);
               }
-              catch (removeErr: any) {
-                await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1} falló: ${removeErr.message}`);
-              }
+              // dic 2026: lo que importa es si el anuncio terminó OFFLINE, no
+              // si la llamada de cancelar devolvió éxito -- a veces cancela
+              // igual aunque la llamada tire un error, y a veces "responde
+              // éxito" sin cambiar nada. Se revisa el estado real siempre,
+              // haya tirado error o no (ver bybitAdStillExists).
+              await new Promise(r => setTimeout(r, 1500));
+              const stillOnline = await bybitAdStillExists(client, adId);
+              if (!stillOnline) { removed = true; break; }
+              await log( "warn", "bybit", `Ad ${adId}: remove intento ${retry + 1}, el anuncio sigue online -- reintentando`);
               if (retry < 2) await new Promise(r => setTimeout(r, 2000));
             }
 
@@ -4053,8 +4080,14 @@ async function runBybitCycle(
                   }
                 }
               } else {
-                await prisma.p2PBotAd.update({ where: { id: managedAd.id }, data: { botEnabled: false } });
-                await log( "error", "bybit", `🚫 Ad ${adId}: se borró para recrearlo tras rate-limit pero los 2 intentos de crear el reemplazo fallaron -- se desactivó el bot en este anuncio para no quedar en un limbo. Publicarlo a mano en Bybit y reactivarlo desde el panel cuando exista.`);
+                // Mismo cambio y mismo motivo que el otro camino de
+                // recreación (mod 9) más arriba: nunca desactivar el bot,
+                // solo esperar el cooldown y reintentar crear el reemplazo.
+                await prisma.p2PBotAd.updateMany({
+                  where: { id: managedAd.id },
+                  data: { recreateLockUntil: new Date(Date.now() + 5 * 60 * 1000) },
+                });
+                await log( "error", "bybit", `Ad ${adId}: se borró para recrearlo tras rate-limit pero los 2 intentos de crear el reemplazo fallaron -- el bot sigue activo, va a reintentar crear un anuncio nuevo en ~5 min.`);
               }
             }
           } else if (e.message?.includes("912120031") || e.message?.includes("912300121")) {
