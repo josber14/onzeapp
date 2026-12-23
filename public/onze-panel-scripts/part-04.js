@@ -5170,7 +5170,7 @@ function addP2PBotStyles(){
     // reales que usa son muchísimo más chicos que en CLP (0.001/0.005/0.01
     // puntos, no 0.05+) -- mismo campo real (botTop1Diff), solo cambian los
     // atajos de un toque según el fiat del anuncio.
-    var presets = fiat === 'VES' ? [0.001, 0.005, 0.01] : [0.05, 0.1, 0.2, 0.5];
+    var presets = fiat === 'VES' ? [0.001, 0.005, 0.01] : [0.01, 0.05, 0.1, 0.2, 0.5];
     var chipsHtml = presets.map(function(v){
       var active = currentDiff != null && Math.abs(currentDiff - v) < 0.0001;
       return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorTop1Diff(\'' + realId + '\', ' + v + ')">' + v + '</button>';
