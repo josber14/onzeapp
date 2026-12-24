@@ -231,31 +231,46 @@ export async function GET(req: NextRequest) {
           // online al mismo tiempo de verdad, así que los 3 siguen pasando
           // este filtro sin problema.
           const onlineAdIdSet = new Set(onlineItems.map((a: any) => String(a.id)));
-          // Bug real confirmado en vivo (dic 2026, plata real afectada): un
-          // anuncio que solo está offline un momento por un problema pasajero
-          // de Bybit ("Too many visits" durante una renovación de precio, ver
-          // AGENTS.md) también desaparece de onlineAdIdSet -- esta limpieza lo
-          // apagaba igual que a uno de verdad reemplazado/abandonado, cortando
-          // la gestión de precio del bot por minutos hasta que alguien lo
-          // reactivara a mano. Bybit solo expone status 10 (online) / 20
-          // (offline) -- no hay forma de distinguir "offline de un rato" de
-          // "reemplazado hace días" por el status solo. Se reusa
-          // recreateLockUntil (el mismo cooldown de 5 min que engine.ts ya le
-          // pone a un anuncio justo tras un fallo real de borrado/reactivación)
-          // como la señal de "tuvo un problema hace poco, dale el mismo
-          // respiro antes de concluir que está abandonado" -- un anuncio
-          // fantasma de verdad no tiene este lock activo (nada lo tocó en
-          // mucho tiempo), así que sigue apagándose normal.
-          const staleManagedBybitAds = ads.filter(
+          // dic 2026, SEGUNDO intento sobre este mismo bug (el primero, el
+          // cooldown de recreateLockUntil solo, no alcanzó -- confirmado en
+          // vivo: un rate-limit real de Bybit, error 10006 "Too many visits",
+          // puede dejar un anuncio offline por varios minutos SIN que ese
+          // cooldown esté activo todo ese tiempo, y esta limpieza lo apagaba
+          // igual que a uno de verdad abandonado). Pedido explícito del
+          // usuario: el bot NUNCA se puede desactivar solo, bajo ninguna
+          // circunstancia -- ni acá ni en la recreación de engine.ts (ya
+          // arreglado ahí). Esta limpieza YA NO APAGA el bot en ningún caso.
+          // Solo deja un aviso VISIBLE (antes era silencioso, por eso el
+          // apagado parecía "mágico") cuando un anuncio gestionado no
+          // aparece online Y además el motor no registró ninguna actividad
+          // sobre ese adId en los últimos 20 min -- la señal real de
+          // "esto quedó abandonado de verdad", no un bache pasajero de una
+          // recreación/reactivación en curso. Decidir si hay que limpiarlo
+          // de verdad queda en manos del usuario, nunca en automático.
+          const staleCandidates = ads.filter(
             (la) => la.exchange === "bybit" && la.botEnabled && la.adId && !onlineAdIdSet.has(String(la.adId))
               && !(la.recreateLockUntil && new Date(la.recreateLockUntil) > new Date())
           );
-          if (staleManagedBybitAds.length) {
-            await prisma.p2PBotAd.updateMany({
-              where: { id: { in: staleManagedBybitAds.map((la) => la.id) } },
-              data: { botEnabled: false },
-            });
-            for (const la of staleManagedBybitAds) la.botEnabled = false;
+          if (staleCandidates.length) {
+            const since = new Date(Date.now() - 20 * 60 * 1000);
+            for (const la of staleCandidates) {
+              const recentActivity = await prisma.p2PBotLog.findFirst({
+                where: {
+                  tenantId: session.tenantId, exchange: "bybit", label,
+                  message: { contains: String(la.adId) },
+                  createdAt: { gte: since },
+                },
+                select: { id: true },
+              });
+              if (!recentActivity) {
+                await prisma.p2PBotLog.create({
+                  data: {
+                    tenantId: session.tenantId, level: "warn", exchange: "bybit", label,
+                    message: `Ad ${la.adId}: no aparece online en Bybit y el motor no registró actividad en los últimos 20 min -- revisar manualmente si quedó abandonado. El bot sigue activo, no se desactivó solo.`,
+                  },
+                });
+              }
+            }
           }
 
           // Pedido explícito del usuario (jul 2026): un anuncio de Bybit
