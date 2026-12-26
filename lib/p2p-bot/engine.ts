@@ -4072,7 +4072,17 @@ async function runBybitCycle(
               bybitModCount.set(modKey, currentMods + 1);
               actions.push({ action: "update_price", exchange: "bybit", adId, currentPrice, suggestedPrice: adjustPrice, reason: `Ad ${adId} forzado a ${adjustPrice.toFixed(2)}`, timestamp: Date.now() });
             } catch(e2: any) {
-              await log( "warn", "bybit", `Ad ${adId}: error post-90043: ${e2.message}`);
+              // dic 2026, bug real confirmado en vivo: este catch no ponía
+              // NINGÚN cooldown -- el anuncio volvía a intentar lo mismo en
+              // el ciclo siguiente (cada 1-2s), sin parar nunca, manteniendo
+              // ocupado el límite de velocidad de la cuenta de forma
+              // permanente (confirmado: ni siquiera pausar el bot 10 min
+              // alcanzaba, porque al reactivar volvía a martillar al toque).
+              // Mismo mecanismo de cooldown que ya usa el resto del archivo
+              // (bybitLastUpdateAt + el chequeo que ya existe más arriba,
+              // línea ~3598) -- 5 min, igual que el cooldown de cantidad.
+              bybitLastUpdateAt.set(lastUpdateKey, Date.now() + 5 * 60 * 1000);
+              await log( "warn", "bybit", `Ad ${adId}: error post-90043: ${e2.message} -- en cooldown 5 min`);
             }
           } else {
             await log( "warn", "bybit", `Ad ${adId}: error actualización: ${e.message}`);
