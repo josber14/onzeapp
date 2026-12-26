@@ -5236,7 +5236,7 @@ function addP2PBotStyles(){
   // campo real botMinAdPriceDiffPct (Binance exige ≥0.1% de distancia entre
   // los propios anuncios).
   function botDjMinAdDiffBlock(realId, currentValue){
-    var presets = [0.1, 0.11, 0.15, 0.2];
+    var presets = [0, 0.1, 0.11, 0.15, 0.2];
     var chipsHtml = presets.map(function(v){
       var active = currentValue != null && Math.abs(currentValue - v) < 0.0001;
       return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorMinAdDiff(\'' + realId + '\', ' + v + ')">' + v + '</button>';
