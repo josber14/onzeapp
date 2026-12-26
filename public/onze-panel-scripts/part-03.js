@@ -972,13 +972,24 @@
 
     function countDecimalsFromText(str){
       if(!str) return 0;
-      const s = String(str).trim();
+      // El Sheet guarda esta celda con signo de peso ("$1.008") -- sin
+      // sacarlo, el patron de "punto agrupando de a 3" de abajo nunca
+      // calzaba (empezaba con "$", no con un digito), y quedaba sin
+      // arreglar pese al fix de abajo. Mismo "replace($)" que ya hace
+      // parseRate antes de leer el numero.
+      const s = String(str).trim().replace(/\$/g, "").replace(/\s+/g, "");
       if(!s) return 0;
       const useComma = s.includes(",") && (s.lastIndexOf(",") > s.lastIndexOf("."));
       if(useComma){
         const i = s.lastIndexOf(",");
         return i >= 0 ? (s.length - i - 1) : 0;
       }
+      // Mismo criterio que el fix de parseRate (dic 2026): sin coma, un
+      // punto agrupando de a 3 digitos ("1.008") es separador de MILES, no
+      // decimal -- esto tenia 0 decimales reales, no 3. Sin esto, el
+      // simulador mostraba "1008,000" (contaba el "008" del agrupado como
+      // si fueran decimales de verdad).
+      if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) return 0;
       const i = s.lastIndexOf(".");
       return i >= 0 ? (s.length - i - 1) : 0;
     }

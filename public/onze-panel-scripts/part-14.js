@@ -337,7 +337,11 @@
   }
 
   function detectDecimalsFromRawRate(rawValue) {
-    const str = String(rawValue ?? "").trim();
+    // La celda del Sheet puede traer signo de peso ("$1.008") -- sin
+    // sacarlo antes, el patrón de "punto agrupando de a 3" de abajo nunca
+    // calzaba (empezaba con "$", no con un dígito), y el bug seguía sin
+    // arreglarse pese al fix de abajo.
+    const str = String(rawValue ?? "").trim().replace(/\$/g, "").replace(/\s+/g, "");
     if (!str) return 2;
 
     if (str.includes(",")) {
@@ -346,6 +350,11 @@
     }
 
     if (str.includes(".")) {
+      // Mismo criterio que el fix de parseNumberLoose (dic 2026): sin coma,
+      // un punto agrupando de a 3 dígitos ("1.008") es separador de MILES,
+      // no decimal -- acá tenía 0 decimales reales, no 3 ("008" contado
+      // como si fueran decimales de verdad).
+      if (/^-?\d{1,3}(\.\d{3})+$/.test(str)) return 0;
       const decPart = str.split(".").pop() || "";
       return Math.min(decPart.replace(/[^0-9]/g, "").length, 6);
     }
