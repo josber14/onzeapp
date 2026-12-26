@@ -15,7 +15,13 @@ type SellerInput = {
 };
 
 const lastSnapshotAt = new Map<string, number>();
-const SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000; // una foto cada 5 min por mercado
+// Antes 5 min -- bajado a 1 min (dic 2026, pedido explícito del usuario):
+// un vendedor que repone su anuncio rápido después de vender puede "curar"
+// la baja de USDT antes de la siguiente foto, perdiendo esa venta del todo
+// en el estimado (ver computeSellerLedger). Con fotos más seguidas se
+// pierden menos casos -- no es una solución perfecta (ningún exchange
+// expone el historial real de otra cuenta), pero sí una mejora real.
+const SNAPSHOT_INTERVAL_MS = 1 * 60 * 1000; // una foto cada 1 min por mercado
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000; // intento de poda cada 1h
 const RETENTION_MS = 3 * 24 * 60 * 60 * 1000; // guarda 3 días de fotos
 let lastPruneAt = 0;
@@ -166,6 +172,38 @@ export async function computeSellerLedger(
       sharePct: 0,
       isSelf: rows.some((r) => r.isOwner),
     });
+  }
+
+  // Bug real confirmado en vivo (dic 2026): para NUESTRA propia cuenta, el
+  // estimado por fotos (arriba) casi siempre da 0 vendido -- el bot repone
+  // el anuncio al saldo completo de la wallet apenas entra una orden (ver
+  // "sync de cantidad" en engine.ts), muchas veces en menos de los 5
+  // minutos que separan dos fotos, así que la baja real nunca llega a
+  // verse. Para nuestra cuenta SÍ tenemos el dato exacto (P2PBotOrder, las
+  // órdenes reales ya sincronizadas) -- se usa ese en vez del estimado.
+  // Para el resto de los vendedores no hay forma de tener este dato real
+  // (ningún exchange expone el historial de otra cuenta), así que ahí sigue
+  // el estimado por fotos -- que por el mismo motivo (reposición rápida)
+  // puede quedar CORTO si ese vendedor también repone rápido, nunca de más.
+  if (result.some((r) => r.isSelf)) {
+    const ourOrders = await prisma.p2PBotOrder.findMany({
+      where: {
+        tenantId,
+        label,
+        exchange,
+        tradeType: "SELL",
+        status: "completed",
+        executedAt: { gte: new Date(sinceMs) },
+      },
+      select: { amount: true },
+    });
+    const realSoldUsdt = ourOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    for (const r of result) {
+      if (r.isSelf) {
+        r.usdtSoldInWindow = Math.round(realSoldUsdt * 100) / 100;
+        r.ordersInWindow = ourOrders.length;
+      }
+    }
   }
 
   // "Parte" (%) = qué proporción del USDT disponible AHORA MISMO (entre

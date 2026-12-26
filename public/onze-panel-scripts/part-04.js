@@ -8450,7 +8450,7 @@ function addP2PBotStyles(){
           </tbody>
         </table>
         </div>
-        <div style="margin-top:10px;font-size:11px;color:#64748b;">USDT/Parte/Anuncios/Precio medio = foto en vivo del mercado (como aparece ahora). Vendido/Órdenes = dato real de la ventana elegida (baja real de saldo disponible justo cuando le subió el conteo de órdenes -- no estimado). Se va llenando solo con el tiempo.</div>
+        <div style="margin-top:10px;font-size:11px;color:#64748b;">USDT/Parte/Anuncios/Precio medio = foto en vivo del mercado (como aparece ahora). Vendido/Órdenes en TU fila = dato 100% real (tus órdenes reales). En el resto = estimado por fotos del mercado cada 5 min -- puede quedar por debajo de lo real si ese vendedor repone su anuncio rápido (ningún exchange expone el historial real de otra cuenta). Se va llenando solo con el tiempo.</div>
       `;
     }catch(e){
       body.innerHTML = `<div style="color:#f87171;font-size:13px;text-align:center;padding:20px 0;">${e.message}</div>`;
