@@ -3467,120 +3467,24 @@ async function runBybitCycle(
 
       const adRelevoRole = (managedAd as any).botRelevoRole as string | null;
       const relevoKey = `${tenantId}:${label}`;
-      // Paso/rango SIEMPRE se leen del anuncio con la etiqueta fija "leader"
-      // (pedido explícito del usuario: un solo lugar de configuración para
-      // el par, sin importar cuál de los 2 esté jugando el rol activo en
-      // este momento).
-      const leaderIdentityAd = managedAds.find((a: any) => a.botRelevoRole === "leader");
-      const adRelevoTickStep = leaderIdentityAd?.botRelevoTickStep != null ? Number(leaderIdentityAd.botRelevoTickStep) : 0.01;
-      const adRelevoTickBudget = leaderIdentityAd?.botRelevoTickBudget != null ? Number(leaderIdentityAd.botRelevoTickBudget) : 20;
 
-      if (adRelevoRole === "leader" || adRelevoRole === "wing3") {
-        safeFloor = minSellPrice * (1 + adSafeMarginPct / 100);
-        const relevoState = bybitRelevoState.get(relevoKey) ?? {
-          activeRole: "leader" as const, ladderPrice: currentPrice, anchorPrice: currentPrice, aggressive: false, lastCompetitorPrice: null, wing2Price: null,
-        };
-
-        if (adRelevoRole !== relevoState.activeRole) {
-          // "Estrategia Relevo" (relevo real, oct 2026): este anuncio está
-          // "de respaldo" ahora mismo -- NO le toca jugar el rol activo, se
-          // deja quieto, sin tocar su precio para nada. Única excepción de
-          // seguridad: si quedó con un precio viejo por debajo del piso de
-          // seguridad VIGENTE (pudo subir el costo real mientras estaba
-          // quieto), se actualiza una sola vez al piso -- nunca se deja un
-          // anuncio vendiendo bajo costo solo por estar "de respaldo".
-          if (currentPrice < safeFloor) {
-            targetPrice = safeFloor;
-            await log("info", "bybit", `Ad ${adId} (de respaldo): su precio quedó bajo el piso de seguridad, se ajusta a ${safeFloor.toFixed(2)}`);
-          } else {
-            await log("debug", "bybit", `Ad ${adId}: de respaldo este ciclo, sin cambios`);
-            continue;
-          }
-        } else {
-          // Este anuncio es el que está jugando el rol ACTIVO ahora mismo.
-          const competitors = rawCompetitors.filter((c: any) => {
-            if (Number(c.price) < minSellPrice) return false;
-            if (adMinCapital > 0) {
-              const cap = Number(c.lastQuantity ?? c.surplusAmount ?? c.tradableQuantity ?? c.quantity ?? 0);
-              if (cap < adMinCapital) return false;
-            }
-            if (adExcludedMerchants.size > 0 && adExcludedMerchants.has(String(c.nickName || "").trim().toLowerCase())) return false;
-            return true;
-          }).sort((a: any, b: any) => Number(a.price) - Number(b.price));
-          const myAdIds = new Set(myAds.map((a: any) => a.id));
-          const sortedCompetitors = competitors.filter((c: any) => !myAdIds.has(c.id));
-          const cheapestExternal = sortedCompetitors.length > 0 ? Number(sortedCompetitors[0].price) : null;
-          const wing2Price = relevoState.wing2Price;
-
-          // Pedido explícito del usuario (oct 2026): el modo "segundero"
-          // (bajar 0,01 por ciclo sin parar) NO se prende solo porque exista
-          // un competidor real cerca -- se prende específicamente cuando ese
-          // competidor BAJÓ su precio de verdad respecto al ciclo anterior
-          // (evidencia de que está compitiendo activamente). Mientras el
-          // rival esté quieto, no tiene sentido gastar margen bajando solo.
-          const competitorDropped = cheapestExternal != null && relevoState.lastCompetitorPrice != null && cheapestExternal < relevoState.lastCompetitorPrice;
-          if (competitorDropped && !relevoState.aggressive) {
-            relevoState.aggressive = true;
-            relevoState.anchorPrice = cheapestExternal as number;
-            await log("info", "bybit", `Ad ${adId} (activo): el competidor real bajó de precio (${cheapestExternal!.toFixed(2)}) -- entra en modo segundero continuo`);
-          }
-
-          // "Ya ganó, aflojar": no hay competencia real cerca, o wing2 ya
-          // aseguró el 2do puesto (está por debajo de todo competidor real
-          // -- en la práctica es la misma señal). Solo aplica si estábamos en
-          // modo agresivo -- en modo simple no hay nada que aflojar.
-          const noRealThreat = cheapestExternal == null || (wing2Price != null && wing2Price < cheapestExternal);
-
-          if (!relevoState.aggressive) {
-            // Modo simple (por defecto, o tras aflojar): un solo descuento
-            // del competidor real, SIN seguir bajando solo -- se recalcula
-            // cada ciclo, pero si el rival no se movió, da el mismo número
-            // (y el envío a Bybit se salta más abajo por "sin cambios").
-            targetPrice = cheapestExternal != null ? cheapestExternal - adRelevoTickStep : relevoState.ladderPrice;
-          } else if (noRealThreat) {
-            relevoState.aggressive = false;
-            targetPrice = wing2Price != null ? wing2Price - adRelevoTickStep : relevoState.ladderPrice;
-            await log("info", "bybit", `Ad ${adId} (activo): ya no hay competencia real / wing2 aseguró el 2do puesto -- se afloja a ${targetPrice.toFixed(2)}`);
-          } else {
-            // Modo agresivo: baja un paso por ciclo, se auto-corrige contra
-            // el mercado real (sortedCompetitors ya excluye todos nuestros
-            // propios anuncios):
-            //  - si alguien real nos superó por debajo del ladder, re-ancla
-            //    inmediatamente ahí.
-            //  - si el mercado se alejó hacia arriba, sube también para no
-            //    regalar margen de más.
-            let anchorPrice = relevoState.anchorPrice;
-            let nextLadder = relevoState.ladderPrice - adRelevoTickStep;
-            if (cheapestExternal != null && cheapestExternal < relevoState.ladderPrice) {
-              anchorPrice = cheapestExternal;
-              nextLadder = cheapestExternal - adRelevoTickStep;
-              await log("info", "bybit", `Ad ${adId} (activo): competidor real bajo nuestro ladder (${cheapestExternal.toFixed(2)}), re-anclando a ${nextLadder.toFixed(2)}`);
-            } else if (cheapestExternal != null && (cheapestExternal - adRelevoTickStep) > relevoState.ladderPrice) {
-              anchorPrice = cheapestExternal;
-              nextLadder = cheapestExternal - adRelevoTickStep;
-              await log("info", "bybit", `Ad ${adId} (activo): mercado se alejó, recuperando margen a ${nextLadder.toFixed(2)}`);
-            }
-
-            // Rango configurado (botRelevoTickBudget): si se agota, cuenta
-            // IGUAL que "ya ganó, aflojar" -- mismo ajuste a wing2 - paso.
-            const rangeFloor = anchorPrice - adRelevoTickBudget;
-            if (nextLadder < rangeFloor) {
-              relevoState.aggressive = false;
-              targetPrice = wing2Price != null ? wing2Price - adRelevoTickStep : rangeFloor;
-              await log("info", "bybit", `Ad ${adId} (activo): se agotó el rango configurado (${adRelevoTickBudget} CLP bajo ${anchorPrice.toFixed(2)}), se afloja a ${targetPrice.toFixed(2)}`);
-            } else {
-              targetPrice = nextLadder;
-            }
-            relevoState.anchorPrice = anchorPrice;
-          }
-
-          relevoState.lastCompetitorPrice = cheapestExternal;
-          if (targetPrice < safeFloor) targetPrice = safeFloor;
-          relevoState.ladderPrice = targetPrice;
-        }
-        bybitRelevoState.set(relevoKey, relevoState);
-
-      } else if (adStrategy === "spread") {
+      // dic 2026, pedido explícito del usuario: "3 anuncios de zinple
+      // peleando según la configuración que yo tengo agregada" -- se sacó
+      // el diseño anterior de "relevo" (solo 1 de leader/wing3 activo, el
+      // otro quieto de respaldo) porque dejaba a uno de los 3 sin competir
+      // de verdad. Ahora leader/wing3/wing2 NO tienen ninguna lógica de
+      // precio especial -- los 3 caen al mismo bloque de abajo (top1/top2/
+      // top3 normal) y cada uno usa su PROPIA configuración guardada
+      // (Dif. Top 1, margen, capital mínimo, etc.), exactamente como
+      // cualquier anuncio sin Estrategia Relevo. Para que los 3 queden
+      // SIEMPRE escalonados (y no empatados en el mismo precio, lo que no
+      // garantizaría que aparezcan 3 seguidos en Bybit), cada uno debe
+      // tener su propio Dif. Top 1 distinto -- confirmado con el usuario.
+      // El traspaso de "activeRole" al recrear (más abajo, en el bloque de
+      // recreación) queda sin efecto real ahora -- no se borró porque es
+      // inofensivo (nada vuelve a leer `activeRole` para fijar precio), no
+      // porque todavía haga falta.
+      if (adStrategy === "spread") {
         // Precio fijo sobre el costo real, sin comisión (Bybit no cobra) --
         // no mira competidores para nada.
         targetPrice = minSellPrice * (1 + adSpreadPct / 100);

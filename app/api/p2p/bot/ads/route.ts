@@ -373,51 +373,26 @@ export async function GET(req: NextRequest) {
             }
           }
 
-          // Pedido explícito del usuario (sep 2026): al agregar el botón
-          // "Anuncio" (prender/apagar directo, igual que Binance) para
-          // Bybit, un anuncio apagado a mano con ese botón quedaba con
-          // status 20 -- EL MISMO código que usan los anuncios cancelados
-          // para siempre (los "fantasma" que el filtro de arriba excluye a
-          // propósito). Sin distinción posible por status, se muestra
-          // igual un anuncio si YA lo gestionamos (fila en nuestra base con
-          // botEnabled true), sin importar si está online ahora mismo --
-          // así el botón nuevo no hace que el anuncio desaparezca sin
-          // forma de volver a prenderlo desde el panel.
-          const managedBybitAdIds = new Set(
-            ads.filter(la => la.exchange === "bybit" && la.botEnabled && la.adId).map(la => la.adId)
-          );
-          // dic 2026, pedido explícito del usuario ("no quiero que me
-          // aparezcan anuncios que no tengo activos"): cuando el anuncio
-          // real está offline en el momento exacto de este request (algo
-          // normal, pasa seguido entre una venta y la siguiente), su
-          // `status` es 20 -- EXACTAMENTE el mismo valor que usan los
-          // anuncios fantasma acumulados por meses (ver bug de "recrear
-          // anuncio" en engine.ts). El status solo, en un instante dado, NO
-          // alcanza para distinguir "el real, de pura casualidad offline
-          // ahora" de "un fantasma muerto que nunca va a vender nada". La
-          // señal que sí distingue, confirmada en vivo: el anuncio real
-          // tiene `lastQuantity` != `quantity` (vendió una parte real en
-          // algún momento) -- los fantasmas nunca vendieron ni un centavo,
-          // así que esos dos campos siempre son IGUALES en ellos.
-          // dic 2026, pedido explícito del usuario: un anuncio real (con
-          // ventas de verdad, no fantasma) puede quedar retirado para
-          // siempre -- reemplazado por uno más nuevo, ya sin saldo propio --
-          // y el usuario puede querer que deje de aparecer en el panel aunque
-          // Bybit lo siga devolviendo (su `lastQuantity != quantity` real lo
-          // salvaría del filtro de fantasmas de arriba). `isActive:false` en
-          // nuestra base es la señal explícita de "el usuario ya lo ocultó a
-          // propósito" -- distinto de los fantasmas (que nunca llegan a tener
-          // fila nuestra, o la tienen con isActive:true por defecto) y
-          // distinto de apagar el switch "Bot" (botEnabled, no toca isActive).
+          // `isActive:false` en nuestra base es la señal explícita de "el
+          // usuario ya ocultó este anuncio a propósito" (botón de ocultar),
+          // distinto de apagar el switch "Bot" (botEnabled, no toca
+          // isActive) -- se sigue respetando aunque el anuncio esté online.
           const hiddenBybitAdIds = new Set(
             ads.filter(la => la.exchange === "bybit" && la.isActive === false && la.adId).map(la => la.adId)
           );
+          // dic 2026, pedido explícito del usuario: "los anuncios que esten
+          // en off o q se hayan eliminado de bybit no se queden a la vista
+          // de la web que solo se vea el q este activo en la app" --
+          // confirmado con AskUserQuestion: esto incluye TAMBIÉN un anuncio
+          // apagado a mano con el switch "Anuncio" del propio panel (antes
+          // -- sep 2026 -- se mantenía visible a propósito para poder
+          // reactivarlo; el usuario decidió ahora que prefiere que la lista
+          // sea un espejo fiel de lo que está online DE VERDAD en Bybit en
+          // este instante, sin ninguna excepción). Mismo motivo se aplica a
+          // los "fantasmas" con ventas reales (lastQuantity != quantity):
+          // si ya no están online, tampoco se muestran más.
           const items = rawItems.filter((a: any) =>
-            !hiddenBybitAdIds.has(String(a.id)) && (
-              Number(a.status) === 10 ||
-              managedBybitAdIds.has(String(a.id)) ||
-              Number(a.lastQuantity ?? a.quantity) !== Number(a.quantity)
-            )
+            !hiddenBybitAdIds.has(String(a.id)) && Number(a.status) === 10
           );
 
           bybitAds = items.map((a: any) => {

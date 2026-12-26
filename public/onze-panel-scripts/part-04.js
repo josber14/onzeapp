@@ -2723,7 +2723,15 @@ function addP2PBotStyles(){
     // z-index subido (dic 2026): el panel de "Órdenes" y el overlay del chat
     // usan 999998/999999 -- con 9999 este modal (ej. "Datos de pago del
     // vendedor") quedaba tapado detrás de ellos, confirmado en vivo.
-    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
+    // dic 2026, bug real confirmado en vivo: se puso un "9" de más (9999999
+    // en vez de 999999) -- quedó POR ENCIMA de #onzeConfirmModal (z-index
+    // 1000000, ver onze-panel.html), el diálogo compartido de confirmar que
+    // window.onzeConfirm()/onzeAlert() dispara. Cualquier modal que llame a
+    // onzeConfirm() desde acá (ej. "Activar Estrategia Relevo") dejaba el
+    // diálogo de confirmar tapado DETRÁS de sí mismo, invisible -- fácil
+    // terminar tocando algo sin querer. 999999 queda igual de arriba que el
+    // overlay del chat, pero por debajo de #onzeConfirmModal.
+    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
     modal.addEventListener("click", function(e){ if(e.target === modal) modal.remove(); });
     modal.innerHTML = `
       <div style="background:#0d2137;border:1px solid #2a4a6a;border-radius:16px;padding:24px;max-width:420px;width:90%;">
@@ -5170,7 +5178,7 @@ function addP2PBotStyles(){
     // reales que usa son muchísimo más chicos que en CLP (0.001/0.005/0.01
     // puntos, no 0.05+) -- mismo campo real (botTop1Diff), solo cambian los
     // atajos de un toque según el fiat del anuncio.
-    var presets = fiat === 'VES' ? [0.001, 0.005, 0.01] : [0.01, 0.05, 0.1, 0.2, 0.5];
+    var presets = fiat === 'VES' ? [0, 0.001, 0.005, 0.01] : [0, 0.01, 0.05, 0.1, 0.2, 0.5];
     var chipsHtml = presets.map(function(v){
       var active = currentDiff != null && Math.abs(currentDiff - v) < 0.0001;
       return '<button type="button" class="dj-limit-chip' + (active ? ' active' : '') + '" onclick="window.botSetLiveMonitorTop1Diff(\'' + realId + '\', ' + v + ')">' + v + '</button>';
@@ -11390,7 +11398,15 @@ function addP2PBotStyles(){
     // z-index subido (dic 2026): el panel de "Órdenes" y el overlay del chat
     // usan 999998/999999 -- con 9999 este modal (ej. "Datos de pago del
     // vendedor") quedaba tapado detrás de ellos, confirmado en vivo.
-    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
+    // dic 2026, bug real confirmado en vivo: se puso un "9" de más (9999999
+    // en vez de 999999) -- quedó POR ENCIMA de #onzeConfirmModal (z-index
+    // 1000000, ver onze-panel.html), el diálogo compartido de confirmar que
+    // window.onzeConfirm()/onzeAlert() dispara. Cualquier modal que llame a
+    // onzeConfirm() desde acá (ej. "Activar Estrategia Relevo") dejaba el
+    // diálogo de confirmar tapado DETRÁS de sí mismo, invisible -- fácil
+    // terminar tocando algo sin querer. 999999 queda igual de arriba que el
+    // overlay del chat, pero por debajo de #onzeConfirmModal.
+    modal.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;";
     modal.innerHTML = `
       <div style="background:#0d2137;border:1px solid #2a4a6a;border-radius:16px;padding:24px;max-width:420px;width:90%;">
         <h3 style="color:#00d4ff;margin-bottom:8px;">${titleHtml}</h3>
