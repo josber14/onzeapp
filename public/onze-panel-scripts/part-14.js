@@ -193,6 +193,17 @@
       }
     } else if (s.includes(",")) {
       s = s.replace(",", ".");
+    } else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+      // Bug real confirmado en vivo (dic 2026): en el Sheet, los decimales
+      // van con COMA ("1008,2"), así que un punto SOLO (sin coma) en una
+      // celda es separador de MILES, no decimal -- ej. "1.008" quiere decir
+      // 1008, no 1,008. Antes esta rama no existía y "1.008" se leía como
+      // 1,008 (Number() interpreta el punto como decimal), lo que hacía
+      // que la tasa USA-VENEZUELA (regla de 0 decimales) se redondeara a
+      // "1" en la imagen descargable. El patrón exige grupos de EXACTAMENTE
+      // 3 dígitos tras el punto -- así "935.75" o "0.000359" (decimales
+      // reales de otras tasas) no caen acá y siguen leyéndose como antes.
+      s = s.replace(/\./g, "");
     }
 
     const n = Number(s);
