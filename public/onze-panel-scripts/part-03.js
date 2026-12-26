@@ -1088,8 +1088,20 @@
 
       if(s.includes(",") && (s.lastIndexOf(",") > s.lastIndexOf("."))){
         s = s.replace(/\./g, "").replace(",", ".");
-      }else{
+      }else if(s.includes(",")){
         s = s.replace(/,/g, "");
+      }else if(/^-?\d{1,3}(\.\d{3})+$/.test(s)){
+        // Bug real confirmado en vivo (dic 2026): el Sheet usa COMA para
+        // decimales ("1008,2"), asi que un punto SOLO (sin coma) en una
+        // celda es separador de MILES, no decimal -- "1.008" quiere decir
+        // 1008, no 1,008. Antes esta rama no existia y el punto quedaba
+        // intacto, haciendo que la Calculadora leyera la tasa USA-VENEZUELA
+        // como ~1 en vez de ~1008 (mismo bug ya arreglado en
+        // part-14.js/parseNumberLoose para "Tasa del dia" -- esta es la
+        // copia separada que usa la Calculadora). El patron exige grupos de
+        // EXACTAMENTE 3 digitos tras el punto, asi que decimales reales
+        // como "935.75" no caen aca.
+        s = s.replace(/\./g, "");
       }
 
       const n = Number(s);
