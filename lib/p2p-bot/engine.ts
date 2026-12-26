@@ -7,6 +7,7 @@ import { computeCycleOrderStats, computeLocalCycleStats, mapCycleOrdersForDispla
 import { processChats } from "./chat-agent";
 import { processVesKycAutoSend, processVesClosingMessage, processVesBuyClosingMessage, processVesPaymentAck } from "./ves-kyc-chat";
 import { triggerCapacityEngineNow } from "../p2p-capacity-engine";
+import { recordSellerSnapshot } from "./seller-ledger";
 import type {
   P2PBotConfigData,
   P2PBotExchangeConfigData,
@@ -3358,6 +3359,32 @@ async function runBybitCycle(
     }
     await log( "info", "bybit", `OnlineAds: ${rawCompetitors.length} items`);
 
+    // "Libro de ventas" -- foto del mercado completo (no solo lo que
+    // compite con nuestros anuncios), para el ranking de quién vende y
+    // cuánto. No agrega llamadas nuevas a Bybit, reusa rawCompetitors.
+    {
+      const ourAdIds = new Set(ourSellAds.map((a: any) => String(a.id)));
+      recordSellerSnapshot(
+        tenantId,
+        label,
+        "bybit",
+        "CLP",
+        rawCompetitors.map((c: any) => ({
+          // dic 2026, bug real confirmado en vivo: Bybit devuelve userId=0
+          // para TODOS los anuncios en este listado público (no lo expone
+          // por privacidad) -- usar eso como clave mezclaba a TODOS los
+          // vendedores en un solo "vendedor" fantasma. El nickName SÍ es
+          // único por cuenta en Bybit -- se usa como clave en su lugar.
+          sellerKey: String(c.nickName ?? c.id ?? "").trim().toLowerCase(),
+          nickName: String(c.nickName ?? ""),
+          orderCount: Number(c.finishNum ?? c.orderNum ?? 0),
+          availableUsdt: Number(c.lastQuantity ?? c.quantity ?? 0),
+          price: Number(c.price ?? 0),
+          isOwner: ourAdIds.has(String(c.id)),
+        }))
+      ).catch(() => {});
+    }
+
     // Get active capacity (initial read)
     let activeCapacityBuyPrice: number | null = null;
     try {
@@ -4297,6 +4324,24 @@ async function runOkxCycle(
         await log( "error", "okx", `Error marketplace-list: ${e.message}`);
       }
       competitorCache.set(key, all);
+
+      // "Libro de ventas" -- misma idea que en Bybit (ver ese comentario),
+      // reusando esta misma llamada.
+      recordSellerSnapshot(
+        tenantId,
+        label,
+        "okx",
+        fiat,
+        all.map((c: any) => ({
+          sellerKey: String(c.creator?.userId ?? c.creator?.nickName ?? ""),
+          nickName: String(c.creator?.nickName ?? ""),
+          orderCount: Number(c.creator?.completedOrders ?? 0),
+          availableUsdt: Number(c.availableAmount ?? 0),
+          price: Number(c.unitPrice ?? 0),
+          isOwner: String(c.isOwner) === "true",
+        }))
+      ).catch(() => {});
+
       return all;
     };
 

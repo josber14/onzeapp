@@ -86,6 +86,7 @@ model Tenant {
   p2pVesOrderStates       P2PVesOrderState[]
   p2pVesBuyerCounts       P2PVesBuyerCount[]
   p2pVesSellerCounts      P2PVesSellerCount[]
+  p2pSellerSnapshots      P2PSellerSnapshot[]
   p2pWithdrawals          P2PWithdrawal[]
   p2pWebAuthnCredentials  P2PWebAuthnCredential[]
   p2pWebAuthnChallenges   P2PWebAuthnChallenge[]
@@ -1538,6 +1539,32 @@ model P2PVesSellerCount {
   Tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, label, nickName])
+}
+
+// "Libro de ventas" (Bybit/OKX): fotos periódicas del contador acumulado de
+// órdenes completadas + USDT disponible de CADA vendedor visible en el
+// mercado (no solo los nuestros). Comparando dos fotos consecutivas de un
+// mismo vendedor: si orderCount subió Y availableUsdt bajó, esa baja es lo
+// que vendió realmente en ese lapso (dato real, no estimado) -- ver
+// lib/p2p-bot/seller-ledger.ts. No reconstruye el pasado: solo acumula desde
+// que se activó. Se podan solas las fotos de más de unos días.
+model P2PSellerSnapshot {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int
+  label         String   @default("ZINPLE")
+  exchange      String
+  fiat          String
+  sellerKey     String
+  nickName      String
+  orderCount    Int
+  availableUsdt Float
+  avgPrice      Float    @default(0)
+  adsCount      Int      @default(1)
+  isOwner       Boolean  @default(false)
+  capturedAt    DateTime @default(now())
+  Tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, exchange, fiat, sellerKey, capturedAt])
 }
 
 model P2PBotExchangeConfig {

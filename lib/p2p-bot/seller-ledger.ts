@@ -1,0 +1,183 @@
+import { prisma } from "@/lib/prisma";
+
+// "Libro de ventas": ver el comentario del modelo P2PSellerSnapshot en
+// schema.prisma. Esta foto se toma reusando la MISMA llamada de mercado que
+// el bot ya hace cada ciclo para competir -- no agrega ninguna llamada nueva
+// a Bybit/OKX, solo guarda lo que ya llegó.
+
+type SellerInput = {
+  sellerKey: string;
+  nickName: string;
+  orderCount: number;
+  availableUsdt: number;
+  price?: number;
+  isOwner?: boolean;
+};
+
+const lastSnapshotAt = new Map<string, number>();
+const SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000; // una foto cada 5 min por mercado
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000; // intento de poda cada 1h
+const RETENTION_MS = 3 * 24 * 60 * 60 * 1000; // guarda 3 días de fotos
+let lastPruneAt = 0;
+
+export async function recordSellerSnapshot(
+  tenantId: number,
+  label: string,
+  exchange: "bybit" | "okx",
+  fiat: string,
+  sellers: SellerInput[]
+) {
+  const throttleKey = `${tenantId}:${label}:${exchange}:${fiat}`;
+  const now = Date.now();
+  const last = lastSnapshotAt.get(throttleKey);
+  if (last && now - last < SNAPSHOT_INTERVAL_MS) return;
+  lastSnapshotAt.set(throttleKey, now);
+
+  // Un mismo vendedor puede tener varios anuncios activos a la vez -- se
+  // agrupan ANTES de guardar para que cada foto tenga una sola fila por
+  // vendedor (si no, "última fila gana" al leer se vuelve ambiguo entre
+  // varios anuncios de la misma cuenta en la misma foto).
+  const grouped = new Map<
+    string,
+    { nickName: string; orderCount: number; availableUsdt: number; priceWeighted: number; adsCount: number; isOwner: boolean }
+  >();
+  for (const s of sellers) {
+    if (!s.sellerKey) continue;
+    const usdt = Number(s.availableUsdt) || 0;
+    const price = Number(s.price) || 0;
+    const existing = grouped.get(s.sellerKey);
+    if (existing) {
+      existing.availableUsdt += usdt;
+      existing.priceWeighted += price * usdt;
+      existing.adsCount += 1;
+      existing.orderCount = Math.max(existing.orderCount, Math.round(s.orderCount) || 0);
+      existing.isOwner = existing.isOwner || !!s.isOwner;
+    } else {
+      grouped.set(s.sellerKey, {
+        nickName: s.nickName || s.sellerKey,
+        orderCount: Math.max(0, Math.round(s.orderCount) || 0),
+        availableUsdt: usdt,
+        priceWeighted: price * usdt,
+        adsCount: 1,
+        isOwner: !!s.isOwner,
+      });
+    }
+  }
+
+  const rows = Array.from(grouped.entries()).map(([sellerKey, g]) => ({
+    tenantId,
+    label,
+    exchange,
+    fiat: fiat.toUpperCase(),
+    sellerKey,
+    nickName: g.nickName,
+    orderCount: g.orderCount,
+    availableUsdt: g.availableUsdt,
+    avgPrice: g.availableUsdt > 0 ? g.priceWeighted / g.availableUsdt : 0,
+    adsCount: g.adsCount,
+    isOwner: g.isOwner,
+  }));
+  if (rows.length === 0) return;
+
+  try {
+    await prisma.p2PSellerSnapshot.createMany({ data: rows });
+  } catch (e) {
+    // no debe romper el ciclo de precio por esto
+  }
+
+  if (now - lastPruneAt > PRUNE_INTERVAL_MS) {
+    lastPruneAt = now;
+    prisma.p2PSellerSnapshot
+      .deleteMany({ where: { tenantId, exchange, fiat: fiat.toUpperCase(), capturedAt: { lt: new Date(now - RETENTION_MS) } } })
+      .catch(() => {});
+  }
+}
+
+export type SellerLedgerRow = {
+  sellerKey: string;
+  nickName: string;
+  ordersInWindow: number;
+  usdtSoldInWindow: number;
+  currentAvailableUsdt: number;
+  currentAvgPrice: number;
+  currentAdsCount: number;
+  sharePct: number;
+  isSelf: boolean;
+};
+
+// Recorre TODAS las fotos de la ventana en orden y por cada vendedor suma:
+// - cuántas órdenes nuevas completó (orderCount subió)
+// - cuánto USDT bajó su disponible EN LOS MISMOS pasos donde subieron
+//   órdenes (eso es lo que realmente vendió -- una baja de USDT sin que
+//   suban las órdenes es reposición/retiro de inventario, no una venta, y
+//   no se cuenta).
+export async function computeSellerLedger(
+  tenantId: number,
+  label: string,
+  exchange: "bybit" | "okx",
+  fiat: string,
+  sinceMs: number
+): Promise<SellerLedgerRow[]> {
+  const snapshots = await prisma.p2PSellerSnapshot.findMany({
+    where: { tenantId, label, exchange, fiat: fiat.toUpperCase(), capturedAt: { gte: new Date(sinceMs) } },
+    orderBy: { capturedAt: "asc" },
+    select: {
+      sellerKey: true,
+      nickName: true,
+      orderCount: true,
+      availableUsdt: true,
+      avgPrice: true,
+      adsCount: true,
+      capturedAt: true,
+      isOwner: true,
+    },
+  });
+
+  const bySeller = new Map<string, typeof snapshots>();
+  for (const row of snapshots) {
+    const arr = bySeller.get(row.sellerKey);
+    if (arr) arr.push(row);
+    else bySeller.set(row.sellerKey, [row]);
+  }
+
+  const result: SellerLedgerRow[] = [];
+  for (const [sellerKey, rows] of bySeller) {
+    let ordersInWindow = 0;
+    let usdtSoldInWindow = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const prev = rows[i - 1];
+      const cur = rows[i];
+      const orderDelta = cur.orderCount - prev.orderCount;
+      if (orderDelta > 0) {
+        ordersInWindow += orderDelta;
+        const usdtDelta = prev.availableUsdt - cur.availableUsdt;
+        if (usdtDelta > 0) usdtSoldInWindow += usdtDelta;
+      }
+    }
+    const last = rows[rows.length - 1];
+    result.push({
+      sellerKey,
+      nickName: last.nickName,
+      ordersInWindow,
+      usdtSoldInWindow: Math.round(usdtSoldInWindow * 100) / 100,
+      currentAvailableUsdt: last.availableUsdt,
+      currentAvgPrice: last.avgPrice,
+      currentAdsCount: last.adsCount,
+      sharePct: 0,
+      isSelf: rows.some((r) => r.isOwner),
+    });
+  }
+
+  // "Parte" (%) = qué proporción del USDT disponible AHORA MISMO (entre
+  // todos los vendedores visibles en esta ventana) tiene cada uno -- es un
+  // dato "en vivo", no de la ventana de tiempo elegida.
+  const totalAvailable = result.reduce((sum, r) => sum + r.currentAvailableUsdt, 0);
+  if (totalAvailable > 0) {
+    for (const r of result) r.sharePct = Math.round((r.currentAvailableUsdt / totalAvailable) * 1000) / 10;
+  }
+
+  // Ranking por lo que REALMENTE vendió en la ventana (dato real, no por
+  // cuánto tiene disponible ahora) -- pedido explícito del usuario, dic 2026.
+  result.sort((a, b) => b.usdtSoldInWindow - a.usdtSoldInWindow || b.currentAvailableUsdt - a.currentAvailableUsdt);
+  return result;
+}

@@ -1922,9 +1922,30 @@ function addP2PBotStyles(){
           </div>
         </div>
 
+        <!-- Libro de ventas (dic 2026, pedido explícito del usuario): pantalla
+             propia de ancho completo, arriba de Credenciales -- solo visible
+             en Bybit/OKX (ver botSelectExchange). -->
+        <div class="bot-cols">
+          <div id="botSellerLedgerSection" class="bot-card" style="grid-column:1/-1;display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:13px;font-weight:700;color:#e2e8f0;">📒 Libro de ventas</span>
+                <span class="badge">en vivo</span>
+              </div>
+              <div style="display:flex;gap:4px;">
+                ${["2h","12h","24h","hoy"].map(w => `<button type="button" class="seller-ledger-window-btn" data-window="${w}" onclick="window.botSellerLedgerSetWindow('${w}')" style="padding:3px 9px;border-radius:7px;border:1px solid rgba(168,85,247,.35);background:transparent;color:#e9d5ff;font-size:11px;cursor:pointer;">${w === "hoy" ? "Hoy" : w}</button>`).join("")}
+              </div>
+            </div>
+            <div id="sellerLedgerBody" style="margin-top:10px;max-height:320px;overflow-y:auto;">
+              <div style="color:#64748b;font-size:11px;text-align:center;padding:16px 0;">Cargando...</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Credenciales -- pedido explícito del usuario (sep 2026): que
              vaya de última, debajo de Actividad y Órdenes (antes estaba
-             entre Anuncios y Ciclo de Ventas). -->
+             entre Anuncios y Ciclo de Ventas). dic 2026: vuelve a ir sola,
+             ancho completo, debajo del Libro de ventas. -->
         <div class="bot-cols">
           <div id="botCredentialsSection" class="bot-card" style="grid-column:1/-1;">
             <div style="display:flex;align-items:center;gap:8px;">
@@ -2481,6 +2502,16 @@ function addP2PBotStyles(){
     });
     document.getElementById("botCredExchangeLabel").textContent = exchange.charAt(0).toUpperCase() + exchange.slice(1);
     document.getElementById("botAdsExchangeLabel").textContent = exchange.charAt(0).toUpperCase() + exchange.slice(1);
+
+    // "Libro de ventas" solo existe para Bybit/OKX (el "quién vende" en vivo
+    // del mercado completo) -- no aplica a Binance, no se construyó esa
+    // parte del libro para ese exchange. Pedido explícito del usuario (dic
+    // 2026): va como pantalla fija al lado de Credenciales, con la misma
+    // separación que Actividad/Ordenes -- no un modal.
+    const sellerLedgerSection = document.getElementById("botSellerLedgerSection");
+    const showLedger = exchange === "bybit" || exchange === "okx";
+    if(sellerLedgerSection) sellerLedgerSection.style.display = showLedger ? "" : "none";
+    if(showLedger) window.botRefreshSellerLedgerIfVisible(true);
 
     // Pedido explícito del usuario (dic 2026): el switcher ONZE/ZINPLE ahora
     // aplica a los 3 exchanges, no solo a Binance.
@@ -7789,6 +7820,7 @@ function addP2PBotStyles(){
     try{
       fetch("/api/p2p/bot/orders?limit=20&live=true&exchange=" + ex + lbl, { credentials:"include" }).then(r=>r.json()).then(d=>{ if(d?.ok) renderBotOrders(d.orders); }).catch(()=>{});
     }catch(e){}
+    if(typeof window.botRefreshSellerLedgerIfVisible === "function") window.botRefreshSellerLedgerIfVisible(false);
 
     fetch("/api/p2p/bot/exchange-config?_=" + Math.random().toString(36).slice(2) + lbl, { credentials:"include" })
       .then(r=>r.json()).then(exData=>{
@@ -8345,6 +8377,123 @@ function addP2PBotStyles(){
     });
   }
   window.botUpdateBuyPrice = botUpdateBuyPrice;
+
+  // "Libro de ventas" -- ranking en vivo de quién vende más en Bybit/OKX
+  // (dic 2026, pedido explícito del usuario, ver AGENTS.md). Solo lectura:
+  // lee /api/p2p/bot/seller-ledger, que a su vez lee las fotos que el ciclo
+  // del bot ya viene guardando solo (lib/p2p-bot/seller-ledger.ts). No
+  // existe reconstrucción del pasado -- la ventana elegida solo tiene datos
+  // desde que esto se activó hacia adelante.
+  async function botLoadSellerLedger(windowSel){
+    const body = document.getElementById("sellerLedgerBody");
+    if(!body) return;
+    // Bug real confirmado en vivo (dic 2026): acá se borraba todo el
+    // contenido y se ponía "Cargando..." en CADA refresco automático (cada
+    // ~20s, ver botRefreshSellerLedgerIfVisible), aunque ya hubiera una
+    // tabla con datos reales en pantalla -- el fetch es rápido (milisegundos),
+    // así que el usuario veía la tabla completa desaparecer y volver a
+    // aparecer de golpe en cada ciclo, un parpadeo constante. Ahora
+    // "Cargando..." solo se muestra la PRIMERA vez (cuando todavía no hay
+    // nada en pantalla); en los refrescos siguientes la tabla vieja se queda
+    // visible tal cual hasta que la nueva está lista para reemplazarla.
+    if(!body.dataset.loadedOnce) body.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Cargando...</div>';
+    body.dataset.loadedOnce = "1";
+    try{
+      const exchange = botSelectedExchange;
+      const label = botActiveLabel || "ZINPLE";
+      const res = await fetch(`/api/p2p/bot/seller-ledger?exchange=${encodeURIComponent(exchange)}&label=${encodeURIComponent(label)}&fiat=CLP&window=${encodeURIComponent(windowSel)}`);
+      const data = await res.json();
+      if(!data.ok){
+        body.innerHTML = `<div style="color:#f87171;font-size:13px;text-align:center;padding:20px 0;">${data.error || "Error cargando libro de ventas"}</div>`;
+        return;
+      }
+      const rows = data.rows || [];
+      if(rows.length === 0){
+        body.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:20px 0;">Todavía no hay suficientes fotos del mercado en esta ventana -- se va llenando solo con el tiempo.</div>';
+        return;
+      }
+      const maxSold = Math.max(...rows.map(r => r.usdtSoldInWindow), 1);
+      body.innerHTML = `
+        <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap;background:transparent;">
+          <thead>
+            <tr style="color:#94a3b8;text-transform:uppercase;letter-spacing:.04em;font-size:10px;">
+              <th style="text-align:left;padding:0 6px 6px 4px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Vendedor</th>
+              <th style="text-align:right;padding:0 6px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">USDT</th>
+              <th style="text-align:right;padding:0 6px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Parte</th>
+              <th style="text-align:right;padding:0 6px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Anuncios</th>
+              <th style="text-align:right;padding:0 6px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Precio medio</th>
+              <th style="text-align:right;padding:0 6px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Vendido</th>
+              <th style="text-align:right;padding:0 4px 6px;background:transparent;color:#94a3b8;font-weight:600;border-bottom:1px solid rgba(148,163,184,.15);">Órdenes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r, i) => {
+              const barPct = r.usdtSoldInWindow > 0 ? Math.max(2, Math.round((r.usdtSoldInWindow / maxSold) * 100)) : 0;
+              return `
+                <tr style="${i > 0 ? 'border-top:1px solid rgba(148,163,184,.1);' : ''}">
+                  <td style="padding:6px 6px 6px 4px;max-width:120px;overflow:hidden;text-overflow:ellipsis;background:transparent;border-bottom:none;">
+                    <span style="color:${r.isSelf ? '#4ade80' : '#e2e8f0'};font-weight:${r.isSelf ? '700' : '500'};">${i + 1}. ${r.nickName || r.sellerKey}</span>
+                    ${r.isSelf ? '<span style="background:#166534;color:#bbf7d0;font-size:9px;padding:1px 5px;border-radius:4px;margin-left:4px;">TÚ</span>' : ''}
+                    <div style="background:rgba(148,163,184,.12);border-radius:3px;height:3px;overflow:hidden;margin-top:3px;">
+                      <div style="width:${barPct}%;height:100%;background:${r.isSelf ? '#22c55e' : '#60a5fa'};"></div>
+                    </div>
+                  </td>
+                  <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:#e2e8f0;background:transparent;border-bottom:none;">${r.currentAvailableUsdt.toLocaleString('es-CL', {maximumFractionDigits:0})}</td>
+                  <td style="text-align:right;padding:6px;color:#94a3b8;background:transparent;border-bottom:none;">${r.sharePct}%</td>
+                  <td style="text-align:right;padding:6px;color:#94a3b8;background:transparent;border-bottom:none;">${r.currentAdsCount}</td>
+                  <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:#94a3b8;background:transparent;border-bottom:none;">${r.currentAvgPrice ? r.currentAvgPrice.toLocaleString('es-CL', {maximumFractionDigits:2}) : '—'}</td>
+                  <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:#e2e8f0;background:transparent;border-bottom:none;">${r.usdtSoldInWindow > 0 ? r.usdtSoldInWindow.toLocaleString('es-CL') : '—'}</td>
+                  <td style="text-align:right;padding:6px 4px;color:#94a3b8;background:transparent;border-bottom:none;">${r.ordersInWindow || '—'}</td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:#64748b;">USDT/Parte/Anuncios/Precio medio = foto en vivo del mercado (como aparece ahora). Vendido/Órdenes = dato real de la ventana elegida (baja real de saldo disponible justo cuando le subió el conteo de órdenes -- no estimado). Se va llenando solo con el tiempo.</div>
+      `;
+    }catch(e){
+      body.innerHTML = `<div style="color:#f87171;font-size:13px;text-align:center;padding:20px 0;">${e.message}</div>`;
+    }
+  }
+
+  // Pantalla fija (no modal) al lado de Credenciales -- ver botSelectExchange
+  // y el markup de #botSellerLedgerSection. Se refresca sola mientras está
+  // visible, mismo patrón que Actividad/Ordenes (ver botRefreshExchange),
+  // pero con un freno propio de 20s -- las fotos del mercado solo cambian
+  // cada 5 min (ver lib/p2p-bot/seller-ledger.ts), no hace falta pedir más
+  // seguido que eso.
+  window.__sellerLedgerWindow = window.__sellerLedgerWindow || "24h";
+  let __sellerLedgerLastFetchAt = 0;
+  const SELLER_LEDGER_REFRESH_MS = 20000;
+
+  window.botSellerLedgerSetWindow = function(w){
+    window.__sellerLedgerWindow = w;
+    document.querySelectorAll(".seller-ledger-window-btn").forEach(b => {
+      const active = b.dataset.window === w;
+      b.style.background = active ? "rgba(168,85,247,.25)" : "transparent";
+      b.style.borderColor = active ? "rgba(168,85,247,.8)" : "rgba(168,85,247,.35)";
+    });
+    __sellerLedgerLastFetchAt = Date.now();
+    botLoadSellerLedger(w);
+  };
+
+  window.botRefreshSellerLedgerIfVisible = function(force){
+    const section = document.getElementById("botSellerLedgerSection");
+    if(!section || section.style.display === "none") return;
+    const now = Date.now();
+    if(!force && now - __sellerLedgerLastFetchAt < SELLER_LEDGER_REFRESH_MS) return;
+    __sellerLedgerLastFetchAt = now;
+    if(force){
+      // Repinta los botones activos (recién se hizo visible la sección).
+      document.querySelectorAll(".seller-ledger-window-btn").forEach(b => {
+        const active = b.dataset.window === window.__sellerLedgerWindow;
+        b.style.background = active ? "rgba(168,85,247,.25)" : "transparent";
+        b.style.borderColor = active ? "rgba(168,85,247,.8)" : "rgba(168,85,247,.35)";
+      });
+    }
+    botLoadSellerLedger(window.__sellerLedgerWindow);
+  };
 
   window.botOpenPanel = function(){
     const modal = document.getElementById("botPanelModal");
@@ -11483,39 +11632,21 @@ function addP2PBotStyles(){
     // desde el que se apretó "Iniciar Ciclo" -- igual que antes. Solo aplica
     // a Venta, igual que el cierre múltiple.
     //
-    // Mismo bug real que ya se arregló en "Cerrar ciclo" (dic 2026): acá
-    // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
-    // ONZE/ZINPLE seleccionada en ESE MOMENTO, sin relación con cuál
-    // exchange se está iniciando). Si el usuario abría este cartel desde
-    // OKX mientras la pestaña de Binance había quedado en "ONZE", pero el
-    // que de verdad necesitaba iniciarse era Binance "ZINPLE", esa cuenta
-    // nunca aparecía como casilla -- Binance "desaparecía" del todo del
-    // cartel. Binance tiene 2 cuentas (ONZE y ZINPLE, ver engine.ts) -- hay
-    // que chequear LAS DOS.
-    //
-    // Bybit/OKX NO llevan el mismo criterio (dic 2026, confirmado por el
-    // usuario en vivo): para "Cerrar ciclo" sí hay que chequear ambas
-    // etiquetas (ahí se busca un ciclo real que puede haber quedado
-    // relabeleado a ZINPLE, para no dejar plata huérfana sin ofrecer
-    // cerrarla). Pero para "Iniciar ciclo" es al revés -- acá se ofrece
-    // ABRIR un ciclo nuevo, y el usuario espera que solo aparezcan las
-    // opciones de la cuenta que está mirando ahora mismo (ONZE o ZINPLE):
-    // "cuando estoy en zinple solo se ve lo de zinple y cuando estoy en
-    // onze solo muestra lo de onze". Mostrar la otra etiqueta acá mezclaba
-    // cuentas en un cartel que se supone que respeta la pestaña activa.
-    // Bybit/OKX no tienen credenciales separadas por cuenta (a diferencia
-    // de Binance) -- un solo ciclo real a la vez, bajo la etiqueta que el
-    // usuario tenga seleccionada.
+    // dic 2026, pedido explícito del usuario (de nuevo): antes Binance se
+    // chequeaba SIEMPRE bajo las 2 etiquetas (ONZE y ZINPLE) sin importar la
+    // pestaña activa -- esto hacía que, mirando ZINPLE desde Bybit u OKX,
+    // apareciera igual una casilla de "Binance · ONZE" mezclada en el
+    // cartel. El usuario confirmó que esto NO es lo que quiere: en ZINPLE
+    // solo debe aparecer ZINPLE, para TODOS los exchanges (Binance incluido),
+    // tanto acá como en "Cerrar ciclo" (ver botCycleLoadCloseExtraChecks,
+    // mismo cambio). Si de verdad hace falta iniciar el ciclo de Binance
+    // ONZE, se hace directo desde la pestaña Binance/ONZE -- esa cuenta
+    // sigue ahí, solo que ya no aparece mezclada bajo la pestaña ZINPLE.
     const activeTabLabel = botActiveLabel || "ONZE";
     const candidates = [];
     ["binance", "bybit", "okx"].forEach(ex => {
       if (ex === currentExchange) return;
-      if (ex === "binance") {
-        candidates.push({ exchange: "binance", label: "ONZE" });
-        candidates.push({ exchange: "binance", label: "ZINPLE" });
-      } else {
-        candidates.push({ exchange: ex, label: activeTabLabel });
-      }
+      candidates.push({ exchange: ex, label: activeTabLabel });
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
@@ -11786,34 +11917,22 @@ function addP2PBotStyles(){
   // adentro del modal una vez que las respuestas llegan, solo si el modal
   // sigue abierto (el usuario pudo haberlo cerrado mientras tanto).
   async function botCycleLoadCloseExtraChecks(currentExchange){
-    // Bug real confirmado en vivo (dic 2026, plata real afectada): acá
-    // solo se chequeaba Binance bajo `lbl` (botActiveLabel, la pestaña
-    // ONZE/ZINPLE que esté seleccionada EN ESE MOMENTO en la UI -- una
-    // variable sin relación con cuál exchange se está cerrando). Si el
-    // usuario cerraba el ciclo desde OKX/Bybit mientras la pestaña de
-    // Binance había quedado en "ONZE" (el default), y la venta real
-    // estaba corriendo en el ciclo de Binance "ZINPLE", esa plata real
-    // nunca aparecía como opción para cerrar junto -- quedaba huérfana en
-    // un ciclo activo sin que el usuario se enterara. Binance sí tiene 2
-    // cuentas (ONZE y ZINPLE, ver engine.ts) -- hay que chequear LAS DOS.
-    //
-    // Segundo bug real confirmado en vivo (dic 2026, plata real afectada):
-    // Bybit y OKX todavía NO tienen credenciales propias por cuenta (son
-    // "cuenta única" del lado de Binance/API, ver combined-totals/route.ts),
-    // pero sus P2PCycle SÍ llevan el label que les puso el usuario al
-    // relabelearlos a ZINPLE (separación ONZE/ZINPLE pedida explícitamente
-    // por el usuario, dic 2026 -- ver AGENTS.md). Acá se seguía asumiendo
-    // que el ciclo de Bybit/OKX siempre vive bajo "ONZE" a secas -- desde el
-    // relabel, el ciclo real vive bajo "ZINPLE", así que cerrando desde
-    // Bybit nunca se encontraba el de OKX (y viceversa): cada uno buscaba al
-    // otro con el label equivocado y la llamada volvía vacía, sin error
-    // visible. Mismo arreglo que Binance: chequear LAS DOS etiquetas para
-    // Bybit y OKX también, no asumir una sola a ciegas.
+    // dic 2026, pedido explícito del usuario (reemplaza el criterio
+    // anterior): antes acá se chequeaban LAS DOS etiquetas (ONZE y ZINPLE)
+    // para cada exchange, a propósito, para no dejar plata huérfana sin
+    // ofrecer cerrarla junto. El usuario confirmó en vivo que esto no es lo
+    // que quiere: mirando la pestaña ZINPLE (desde Bybit u OKX), aparecía
+    // igual una opción de "Binance · ONZE" mezclada en el cartel de cierre.
+    // Ahora se respeta SOLO la pestaña activa (botActiveLabel), para TODOS
+    // los exchanges -- igual que "Iniciar ciclo" (ver
+    // botCycleLoadStartExtraChecks, mismo cambio). Un ciclo de Binance ONZE
+    // que necesite cerrarse se cierra directo desde su propia pestaña
+    // Binance/ONZE -- sigue existiendo, solo que ya no aparece mezclado acá.
+    const activeTabLabel = botActiveLabel || "ONZE";
     const candidates = [];
     ["binance", "bybit", "okx"].forEach(ex => {
       if (ex === currentExchange) return;
-      candidates.push({ exchange: ex, label: "ONZE" });
-      candidates.push({ exchange: ex, label: "ZINPLE" });
+      candidates.push({ exchange: ex, label: activeTabLabel });
     });
     const checks = await Promise.all(candidates.map(async ({ exchange: ex, label: exLabel }) => {
       try{
