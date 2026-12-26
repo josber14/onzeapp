@@ -5867,12 +5867,30 @@ function addP2PBotStyles(){
     var compraCompetitorPrice = (top5Data && top5Data.compra && top5Data.compra[0]) ? Number(top5Data.compra[0].price) : null;
     var compraCompetitorNick = (top5Data && top5Data.compra && top5Data.compra[0]) ? (top5Data.compra[0].nickName || null) : null;
 
-    // Margen en vivo: venta actual vs. el mejor competidor de Compra ya
-    // encontrado. Ya no hay "piso elegido" (no hay más Aplicar) -- sin un
-    // competidor de Compra todavía cargado, el margen queda "sin datos" en
-    // vez de estimarse con un valor viejo.
+    // "el precio que tiene el anuncio es viejo... necesito que se muestre el
+    // margen segun donde nos vamos a posicionar... a medida q cambio el
+    // precio el margen deberia ir cambiando" (dic 2026, pedido explícito del
+    // usuario): ventaLive es el precio GUARDADO del anuncio (el último que
+    // aplicó el bot -- puede quedar viejo si el bot está apagado o el
+    // mercado se movió desde el último ciclo real). Para el margen "en
+    // vivo" (badge Margen, tabla Top 5 Compra, "Ya estás logrando X%") se
+    // usa en cambio dónde el bot SE POSICIONARÍA ahora mismo con la
+    // estrategia Top 1 ya configurada: el #1 real de Top 5 Venta (targetPrice,
+    // ya se refresca solo) menos tu Dif. Top 1 -- así el margen se mueve
+    // solo cada vez que cambia cualquiera de los dos Top 1, sin esperar a
+    // que el bot realmente cicle y guarde un precio nuevo. Aproximado solo
+    // si la estrategia configurada es otra distinta de Top 1 (Top 3,
+    // Competidor, etc.) -- la celda "Venta actual" (más abajo) sigue
+    // mostrando el precio real guardado del anuncio, sin tocar.
+    var top1DiffForMargin = adState.botTop1Diff != null ? Number(adState.botTop1Diff) : 0;
+    var ventaProspectivePrice = (targetPrice != null && !isNaN(targetPrice)) ? (targetPrice - top1DiffForMargin) : ventaLive;
+
+    // Margen en vivo: dónde me posicionaría en Venta vs. el mejor competidor
+    // de Compra ya encontrado. Ya no hay "piso elegido" (no hay más Aplicar)
+    // -- sin un competidor de Compra todavía cargado, el margen queda "sin
+    // datos" en vez de estimarse con un valor viejo.
     var marginRef = compraCompetitorPrice;
-    var margin = (ventaLive != null && !isNaN(ventaLive) && marginRef) ? (ventaLive - marginRef) / marginRef * 100 : null;
+    var margin = (ventaProspectivePrice != null && !isNaN(ventaProspectivePrice) && marginRef) ? (ventaProspectivePrice - marginRef) / marginRef * 100 : null;
 
     // "Margen deseado" (dic 2026, pedido explícito del usuario): reusa el
     // mismo `margin`/`marginRef` de arriba (ya es contra el MEJOR
@@ -5970,7 +5988,21 @@ function addP2PBotStyles(){
     // abajo y en la columna "Margen ganancia" de la tabla Top 5 Venta: tu
     // precio de venta contra Capacity/Manual + comisión (el mismo precio
     // que ya muestra la tarjeta "Costo real + comisión").
-    var marginVsCost = (ventaLive != null && !isNaN(ventaLive) && realCostPlusComm) ? (ventaLive - realCostPlusComm) / realCostPlusComm * 100 : null;
+    // dic 2026, pedido explícito del usuario, corrección de regla de negocio
+    // confirmada: "en onze ves venta no necesita estar conectado a ningun
+    // capacity... el margen en venta se mide por los parametros que coloque
+    // segun donde me posicione para competir... y segun tambien los
+    // parametros que coloque para la compra. la diferencia entre ambos es
+    // el margen" -- Capacity solo aplica a Compra VES y a Venta CLP, NUNCA
+    // a Venta VES (el motor de Capacity es exclusivo de esos dos casos, ver
+    // AGENTS.md). Para VES, el margen de Venta no se mide contra ningún
+    // costo guardado -- se mide contra dónde me posicionaría en Compra (el
+    // mismo compraCompetitorPrice que ya alimenta "Ya estás logrando X%" un
+    // poco más abajo, calculado con los parámetros YA configurados en el
+    // cuadro Compra: límite, capital, banco, filtrar pago). CLP sigue
+    // exactamente igual que siempre (contra Capacity + comisión).
+    var ventaMarginRefPrice = (fiat === 'VES') ? compraCompetitorPrice : realCostPlusComm;
+    var marginVsCost = (ventaLive != null && !isNaN(ventaLive) && ventaMarginRefPrice) ? (ventaLive - ventaMarginRefPrice) / ventaMarginRefPrice * 100 : null;
     var marginVsCostClass = marginVsCost == null ? '' : (marginVsCost >= 0 ? 'dj-pos' : 'dj-neg');
     var realCostCellVenta = '<div class="dj-cell dj-cell-realcost"><div class="dj-cell-label">Costo real + comisión</div>' +
       (realCostPlusComm != null
@@ -6093,7 +6125,7 @@ function addP2PBotStyles(){
           botDjMerchantsPadBlock(realId, 'Excluir', 'exclude', 'dj-pad-exclude', excludedMerchantsCount) +
           botDjMerchantsPadBlock(realId, 'Igualar precio', 'match', 'dj-pad-matchallowed', matchAllowedMerchantsCount) +
         '</div>' +
-        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', realCostPlusComm, realId) + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#2dd4ff;">Top 5 venta</div>' + botDjTop5Rows(top5Data ? top5Data.venta : null, dec, '#2dd4ff', null, fiat, 'venta', ventaMarginRefPrice, realId) + '</div>' +
       '</div>';
 
     // "Margen deseado" -- línea informativa (dic 2026, pedido explícito del
@@ -6129,7 +6161,7 @@ function addP2PBotStyles(){
           botDjMarginBlock(realId, compraMarginPct) +
         '</div>' +
         marginInfoLine +
-        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaLive, marginPct: compraMarginPct } : null, fiat, 'compra', ventaLive) + '</div>' +
+        '<div class="dj-top5" style="margin-top:8px;"><div class="dj-cell-label" style="color:#ffb627;">Top 5 compra</div>' + botDjTop5Rows(top5Data ? top5Data.compra : null, dec, '#ffb627', compraMarginPct != null ? { ventaLive: ventaProspectivePrice, marginPct: compraMarginPct } : null, fiat, 'compra', ventaProspectivePrice) + '</div>' +
         guardRow +
       '</div>';
 
