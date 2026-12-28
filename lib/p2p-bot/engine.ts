@@ -1612,8 +1612,19 @@ async function runBinanceCycle(
       const adMinAdPriceDiffPct = (managedAd as any).botMinAdPriceDiffPct != null ? Number((managedAd as any).botMinAdPriceDiffPct) : exchangeMinAdPriceDiffPct;
 
       let minSellPrice = 0;
-      // 1) Per-ad price floor override (solo si source es manual)
-      if (adPriceSource === "manual" && adPriceFloorPct != null && adPriceFloorPct > 0) minSellPrice = adPriceFloorPct;
+      // 1) Per-ad price floor override (solo si source es manual). Usa
+      // botManualRefPrice -- el mismo campo que ya guarda el input "Capacity
+      // - Manual" del panel (ver botManualRefPrice en schema.prisma, y su uso
+      // ya correcto del lado de Compra más abajo en este archivo) -- NO
+      // adPriceFloorPct/botPriceFloorPct, que es un campo distinto usado
+      // como "Precio inicial" del modo "competidor" y puede quedar con un
+      // valor viejo de cuando el anuncio estuvo en ese otro modo (bug real
+      // confirmado en vivo, dic 2026: el panel mostraba el costo calculado
+      // con el valor nuevo de "Capacity - Manual", pero el bot competía
+      // con el valor viejo de botPriceFloorPct, mucho más alto -- rechazaba
+      // competidores viables de verdad).
+      const adManualRefPrice = (managedAd as any).botManualRefPrice != null ? Number((managedAd as any).botManualRefPrice) : null;
+      if (adPriceSource === "manual" && adManualRefPrice != null && adManualRefPrice > 0) minSellPrice = adManualRefPrice;
       // 2) Si no hay manual, usar la capacity activa de LA MONEDA DE ESTE
       // ANUNCIO (soporte Venezuela, dic 2026) -- antes siempre usaba la de
       // CLP sin mirar managedAd.fiat.
@@ -3481,7 +3492,12 @@ async function runBybitCycle(
 
       // Min sell price
       let minSellPrice = 0;
-      if (adPriceSource === "manual" && adPriceFloorPct != null && adPriceFloorPct > 0) minSellPrice = adPriceFloorPct;
+      // dic 2026: mismo bug y mismo arreglo que runBinanceCycle -- "manual"
+      // debe leer botManualRefPrice (el campo que guarda el input "Capacity
+      // - Manual" del panel), no botPriceFloorPct (que es el "Precio
+      // inicial" del modo "competidor" y puede quedar con un valor viejo).
+      const adManualRefPrice = (managedAd as any).botManualRefPrice != null ? Number((managedAd as any).botManualRefPrice) : null;
+      if (adPriceSource === "manual" && adManualRefPrice != null && adManualRefPrice > 0) minSellPrice = adManualRefPrice;
       if (minSellPrice <= 0 && activeCapacityBuyPrice) minSellPrice = activeCapacityBuyPrice;
       if (minSellPrice <= 0) {
         await log( "warn", "bybit", `Ad ${adId}: sin precio mínimo`);
@@ -4447,7 +4463,12 @@ async function runOkxCycle(
       const adSpreadPct = managedAd.botSpreadPct != null ? Number(managedAd.botSpreadPct) : 0;
 
       let minSellPrice = 0;
-      if (adPriceSource === "manual" && adPriceFloorPct != null && adPriceFloorPct > 0) minSellPrice = adPriceFloorPct;
+      // dic 2026: mismo bug y mismo arreglo que runBinanceCycle -- "manual"
+      // debe leer botManualRefPrice (el campo que guarda el input "Capacity
+      // - Manual" del panel), no botPriceFloorPct (que es el "Precio
+      // inicial" del modo "competidor" y puede quedar con un valor viejo).
+      const adManualRefPrice = (managedAd as any).botManualRefPrice != null ? Number((managedAd as any).botManualRefPrice) : null;
+      if (adPriceSource === "manual" && adManualRefPrice != null && adManualRefPrice > 0) minSellPrice = adManualRefPrice;
       if (minSellPrice <= 0 && activeCapacityBuyPrice) minSellPrice = activeCapacityBuyPrice;
       if (minSellPrice <= 0) {
         await log( "warn", "okx", `Ad ${adId}: sin precio mínimo`);
