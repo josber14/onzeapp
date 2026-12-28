@@ -893,6 +893,62 @@ export async function handleVerified(
   const name = known?.firstName || (known?.realName ? firstNameFrom(known.realName) : null) || bybitFirstTimeName;
   const hello = name ? `¡Hola ${name}!` : "¡Hola!";
 
+  // ONZE CLP (dic 2026, pedido explícito del usuario): esta cuenta fue de
+  // Héctor antes -- mucha gente puede tener guardada SU cuenta vieja como
+  // contacto frecuente en su propio banco. Para no arriesgarse a que
+  // transfieran ahí por costumbre, acá NUNCA se pregunta "personal o
+  // empresa" -- se manda la cuenta de una, pegada al saludo, en UN SOLO
+  // mensaje (para que la persona pueda copiar y pegar todo junto). Si la
+  // transferencia resulta ser de empresa, el ERUT se pide más adelante,
+  // reactivamente -- el estado "account_sent" más abajo ya sabe reconocer
+  // "es empresa"/ERUT en cualquier momento de la conversación.
+  // Un comprador YA CONOCIDO (misma cuenta de la vez pasada) sigue
+  // preguntándose igual que siempre (ver más abajo, sin cambios) -- esa
+  // pregunta no es la de personal/empresa, y como esta cuenta es nueva
+  // (post-Héctor), "la vez pasada" ya es siempre una cuenta nuestra
+  // correcta, no la vieja.
+  // ZINPLE CLP no entra acá a propósito -- se mantiene exactamente igual.
+  if (label === "ONZE" && !(known && known.orderCount >= 1)) {
+    const ad = findMatchingAd(activeAds, order);
+    const allAccounts = await getAccountsForAd(tenantId, exchange, ad, label, { includeHidden: true });
+    const accounts = pickDefaultAccountsPerBank(allAccounts);
+
+    if (accounts.length > 0) {
+      const wantsMultiple = firstMsg && matchWantsMultipleAccounts(firstMsg);
+      let chosenAccounts: any[];
+      let body: string;
+      if (wantsMultiple && accounts.length > 1) {
+        await markSplitPaymentDeclared(cs);
+        chosenAccounts = accounts;
+        body = accountsIntroLine() + "\n\n" +
+          accounts.map((a: any, i: number) => `--- Cuenta ${i + 1} ---\n${formatSingleAccount(a)}`).join("\n\n") +
+          "\n\n" + multiPaymentInstructions();
+      } else {
+        chosenAccounts = [accounts[0]];
+        body = `Para esta operación transfiere a la siguiente cuenta:\n\n${formatSingleAccount(accounts[0])}`;
+      }
+
+      const oldAccountWarning = "⚠️ Esta es la única cuenta válida para este anuncio. Si tienes alguna cuenta nuestra guardada de una operación anterior, por favor no la uses -- puede estar desactualizada.";
+
+      const greeting = [hello, body, oldAccountWarning, emergencyWarning].filter(Boolean).join("\n\n");
+      const sent = await sendAndTrack(client, exchange, order.orderNumber, cs, greeting, createdAtTs);
+      if (sent) {
+        await updateState(cs.id, "account_sent", {
+          isCompany: false,
+          isReturning,
+          chosenBank: chosenAccounts.map((a: any) => a.bank).join(", "),
+          chosenAccountIds: chosenAccounts.map((a: any) => a.id),
+          retryCount: 0,
+          pendingFirstMsg: null,
+        });
+      }
+      return;
+    }
+    // Sin ninguna cuenta configurada para este anuncio (no debería pasar
+    // -- red de seguridad): sigue el flujo normal de abajo en vez de
+    // mandar un mensaje roto.
+  }
+
   // A propósito NO se guarda `realName: known.realName` en cs acá (bug real
   // confirmado en vivo, jul 2026): eso hacía que `!cs.realName` en
   // processOrderLocked (el guardia que captura seller_payed UNA vez por
