@@ -257,6 +257,7 @@
             <div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(148,163,184,.12);text-align:left;">
               <div>
                 <strong style="color:#f8fafc;">Venta ${p2pMoney(o.amount, 2)} ${o.asset || "USDT"}</strong>
+                ${o.label ? `<span style="background:${o.label === 'ONZE' ? '#1e3a5f' : '#166534'};color:${o.label === 'ONZE' ? '#7dd3fc' : '#bbf7d0'};font-size:9px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle;">${o.label}</span>` : ""}
                 <div style="color:#00d4ff;font-size:11px;margin-top:3px;font-family:monospace;word-break:break-all;">Orden: ${o.orderNumber || ""}</div>
                 <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">${date} · ${o.payMethodName || "Método no disponible"}</div>
                 <div style="color:#8aa0ba;font-size:12px;margin-top:3px;">Comisión: ${p2pMoney(o.commission, 4)} USDT</div>

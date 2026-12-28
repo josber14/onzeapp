@@ -73,6 +73,13 @@ export async function GET(req: NextRequest) {
       counterPartNickName: o.counterparty || "",
       createTime: o.executedAt.getTime(),
       createdAt: o.executedAt.toISOString(),
+      // dic 2026, pedido explícito del usuario: antes se perdía acá --
+      // syncAllLabelsBinanceSalesForCapacity() ya pide ONZE y ZINPLE por
+      // separado, pero al mezclarlas en una sola lista (saveBinanceSales)
+      // no quedaba forma de saber cuál era cuál en la tabla "Ventas
+      // Binance". No afecta el cálculo de Capacity/Dashboard -- eso ya
+      // suma ambas cuentas igual, esto es solo para mostrarlo.
+      label,
     }));
 
     // tenantId incluido a propósito (sep 2026): el panel usa esto para
