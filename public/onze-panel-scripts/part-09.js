@@ -304,6 +304,16 @@
                 <button type="button" id="p2pVentasVesBtnSell" class="p2p-resumen-tab active" onclick="window.setP2PVentasVesDirection('SELL')">Venta</button>
                 <button type="button" id="p2pVentasVesBtnBuy" class="p2p-resumen-tab" onclick="window.setP2PVentasVesDirection('BUY')">Compra</button>
               </div>
+              <!-- Filtro ONZE/ZINPLE (dic 2026), pedido explícito del usuario: la
+                   lista de "Ventas Binance" mezclaba ambas cuentas con solo una
+                   etiqueta de color para distinguirlas -- esto deja elegir ver
+                   solo una cuenta a la vez. Solo tiene sentido en Binance (Bybit
+                   y OKX son siempre ZINPLE, ver setP2PVentasExchange). -->
+              <div id="p2pVentasLabelFilter" style="display:flex;gap:6px;">
+                <button type="button" id="p2pVentasLabelBtnAll" class="p2p-resumen-tab active" onclick="window.setP2PVentasLabelFilter('all')">Todos</button>
+                <button type="button" id="p2pVentasLabelBtnOnze" class="p2p-resumen-tab" onclick="window.setP2PVentasLabelFilter('ONZE')">ONZE</button>
+                <button type="button" id="p2pVentasLabelBtnZinple" class="p2p-resumen-tab" onclick="window.setP2PVentasLabelFilter('ZINPLE')">ZINPLE</button>
+              </div>
               <div id="p2pVentasBinanceControls" style="margin-left:auto;display:flex;gap:6px;align-items:center;">
                 <button id="btn-sync-binance-sales" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;" title="Sincronizar Binance P2P">🔄</button>
                 <button id="btn-manual-sale" class="btn secondary" type="button" style="padding:4px 8px;font-size:12px;line-height:1.2;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.25);color:#fbbf24;">✚ manual</button>

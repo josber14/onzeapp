@@ -6896,12 +6896,16 @@
     const binanceControls = document.getElementById("p2pVentasBinanceControls");
     const bybitControls = document.getElementById("p2pVentasBybitControls");
     const okxControls = document.getElementById("p2pVentasOkxControls");
+    const labelFilter = document.getElementById("p2pVentasLabelFilter");
     if(binanceContainer) binanceContainer.style.display = exchange === "binance" ? "" : "none";
     if(bybitContainer) bybitContainer.style.display = exchange === "bybit" ? "" : "none";
     if(okxContainer) okxContainer.style.display = exchange === "okx" ? "" : "none";
     if(binanceControls) binanceControls.style.display = exchange === "binance" ? "flex" : "none";
     if(bybitControls) bybitControls.style.display = exchange === "bybit" ? "flex" : "none";
     if(okxControls) okxControls.style.display = exchange === "okx" ? "flex" : "none";
+    // Bybit y OKX son siempre ZINPLE (ver onze_account_exchange_scope) -- el
+    // filtro ONZE/ZINPLE solo aplica a Binance, donde sí se mezclan ambas.
+    if(labelFilter) labelFilter.style.display = exchange === "binance" ? "flex" : "none";
   };
 
   window.showManualSaleModal = function showManualSaleModal(presetExchange){

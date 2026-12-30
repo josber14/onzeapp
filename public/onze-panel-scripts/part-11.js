@@ -165,6 +165,20 @@
     if(typeof renderP2PDashboardFromBinance === 'function') renderP2PDashboardFromBinance();
   };
 
+  // Filtro ONZE/ZINPLE para "Ventas Binance" (dic 2026), pedido explícito del
+  // usuario: antes la lista mezclaba ambas cuentas (solo distinguibles por la
+  // etiqueta de color de cada fila) sin forma de ver una sola a la vez.
+  window.__p2pVentasLabelFilter = 'all'; // 'all' | 'ONZE' | 'ZINPLE'
+  window.setP2PVentasLabelFilter = function setP2PVentasLabelFilter(label){
+    window.__p2pVentasLabelFilter = label;
+    document.getElementById('p2pVentasLabelBtnAll')?.classList.toggle('active', label === 'all');
+    document.getElementById('p2pVentasLabelBtnOnze')?.classList.toggle('active', label === 'ONZE');
+    document.getElementById('p2pVentasLabelBtnZinple')?.classList.toggle('active', label === 'ZINPLE');
+    window.__p2pBinancePage = 1;
+    window.__p2pManualPage = 1;
+    if(typeof renderP2PDashboardFromBinance === 'function') renderP2PDashboardFromBinance();
+  };
+
   window.renderP2PDashboardFromBinance = function renderP2PDashboardFromBinance(){
     const orders = loadP2PBinanceOrders();
 
@@ -185,13 +199,17 @@
     const vesDirectionEl = document.getElementById('p2pVentasVesDirection');
     if(vesDirectionEl) vesDirectionEl.style.display = activeFiat === "VES" ? "flex" : "none";
     const wantedType = activeFiat === "VES" ? String(window.__p2pVentasVesDirection || "SELL") : "SELL";
+    const labelFilter = window.__p2pVentasLabelFilter || "all";
 
     const completedSales = orders.filter(o => {
       const status = String(o.orderStatus || "").toUpperCase();
       const type = String(o.tradeType || "").toUpperCase();
       const fiat = String(o.fiat || "").toUpperCase();
       const isManual = o._manual || String(o.orderNumber || '').startsWith('manual_');
-      return status === "COMPLETED" && type === wantedType && fiat === activeFiat && (showManual ? isManual : !isManual);
+      // Registros viejos sin label guardado son de ONZE (la cuenta original
+      // antes de que existiera ZINPLE, ver "WORK COMPLETED Jul 6" en AGENTS.md).
+      const saleLabel = o.label || "ONZE";
+      return status === "COMPLETED" && type === wantedType && fiat === activeFiat && (showManual ? isManual : !isManual) && (labelFilter === "all" || saleLabel === labelFilter);
     });
 
     const totalUsdtSold = completedSales.reduce((sum, o) => sum + Number(o.amount || 0), 0);
@@ -228,8 +246,8 @@
         historyEmpty.innerHTML = showManual
           ? '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="color:#8aa0ba;">Sin ventas manuales registradas.</span><button class="btn secondary" style="padding:6px 14px;font-size:13px;" onclick="window.__p2pSalesView=\'binance\';renderP2PDashboardFromBinance();">← Volver a Ventas Binance</button></div>'
           : (activeFiat === "VES"
-              ? `Sin ${wantedType === "BUY" ? "compras" : "ventas"} Binance sincronizadas todavía.`
-              : "Sin ventas Binance sincronizadas todavía.");
+              ? `Sin ${wantedType === "BUY" ? "compras" : "ventas"} Binance${labelFilter !== "all" ? " de " + labelFilter : ""} sincronizadas todavía.`
+              : `Sin ventas Binance${labelFilter !== "all" ? " de " + labelFilter : ""} sincronizadas todavía.`);
       }else{
         const pageSize = showManual ? __p2pManualPageSize : __p2pBinancePageSize;
         const pageKey = showManual ? '__p2pManualPage' : '__p2pBinancePage';
