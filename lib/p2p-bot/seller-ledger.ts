@@ -12,6 +12,7 @@ type SellerInput = {
   availableUsdt: number;
   price?: number;
   isOwner?: boolean;
+  orderSizeEstimate?: number;
 };
 
 const lastSnapshotAt = new Map<string, number>();
@@ -45,12 +46,13 @@ export async function recordSellerSnapshot(
   // varios anuncios de la misma cuenta en la misma foto).
   const grouped = new Map<
     string,
-    { nickName: string; orderCount: number; availableUsdt: number; priceWeighted: number; adsCount: number; isOwner: boolean }
+    { nickName: string; orderCount: number; availableUsdt: number; priceWeighted: number; adsCount: number; isOwner: boolean; orderSizeSum: number }
   >();
   for (const s of sellers) {
     if (!s.sellerKey) continue;
     const usdt = Number(s.availableUsdt) || 0;
     const price = Number(s.price) || 0;
+    const orderSize = Number(s.orderSizeEstimate) || 0;
     const existing = grouped.get(s.sellerKey);
     if (existing) {
       existing.availableUsdt += usdt;
@@ -58,6 +60,7 @@ export async function recordSellerSnapshot(
       existing.adsCount += 1;
       existing.orderCount = Math.max(existing.orderCount, Math.round(s.orderCount) || 0);
       existing.isOwner = existing.isOwner || !!s.isOwner;
+      existing.orderSizeSum += orderSize;
     } else {
       grouped.set(s.sellerKey, {
         nickName: s.nickName || s.sellerKey,
@@ -66,6 +69,7 @@ export async function recordSellerSnapshot(
         priceWeighted: price * usdt,
         adsCount: 1,
         isOwner: !!s.isOwner,
+        orderSizeSum: orderSize,
       });
     }
   }
@@ -82,6 +86,7 @@ export async function recordSellerSnapshot(
     avgPrice: g.availableUsdt > 0 ? g.priceWeighted / g.availableUsdt : 0,
     adsCount: g.adsCount,
     isOwner: g.isOwner,
+    avgOrderSizeEstimate: g.adsCount > 0 ? g.orderSizeSum / g.adsCount : 0,
   }));
   if (rows.length === 0) return;
 
@@ -109,6 +114,7 @@ export type SellerLedgerRow = {
   currentAdsCount: number;
   sharePct: number;
   isSelf: boolean;
+  isRoughEstimate: boolean;
 };
 
 // Recorre TODAS las fotos de la ventana en orden y por cada vendedor suma:
@@ -136,6 +142,7 @@ export async function computeSellerLedger(
       adsCount: true,
       capturedAt: true,
       isOwner: true,
+      avgOrderSizeEstimate: true,
     },
   });
 
@@ -161,6 +168,22 @@ export async function computeSellerLedger(
       }
     }
     const last = rows[rows.length - 1];
+    let isRoughEstimate = false;
+    // OKX cancela y recrea el anuncio en cada update (confirmado contra su
+    // API oficial) -- el disponible puede saltar para arriba justo después
+    // de una venta real en vez de bajar, así que el estimado por diferencia
+    // de fotos de arriba NUNCA detecta esa venta ahí, sin importar qué tan
+    // seguido se saque la foto (a diferencia de Bybit, que sí actualiza el
+    // mismo anuncio en el lugar). Para terceros (no nosotros) en OKX, si el
+    // estimado por fotos quedó en 0 pero sí hubo órdenes nuevas (dato
+    // confiable, es un contador de por vida), se usa un piso estimado:
+    // órdenes nuevas * tamaño de orden típico del anuncio (promedio de
+    // min/max que ya publica el vendedor). Sigue siendo un estimado, no el
+    // monto real -- se marca con isRoughEstimate para que la UI lo aclare.
+    if (exchange === "okx" && !rows.some((r) => r.isOwner) && ordersInWindow > 0 && usdtSoldInWindow === 0 && last.avgOrderSizeEstimate > 0) {
+      usdtSoldInWindow = ordersInWindow * last.avgOrderSizeEstimate;
+      isRoughEstimate = true;
+    }
     result.push({
       sellerKey,
       nickName: last.nickName,
@@ -171,6 +194,7 @@ export async function computeSellerLedger(
       currentAdsCount: last.adsCount,
       sharePct: 0,
       isSelf: rows.some((r) => r.isOwner),
+      isRoughEstimate,
     });
   }
 

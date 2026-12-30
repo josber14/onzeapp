@@ -4348,14 +4348,30 @@ async function runOkxCycle(
         label,
         "okx",
         fiat,
-        all.map((c: any) => ({
-          sellerKey: String(c.creator?.userId ?? c.creator?.nickName ?? ""),
-          nickName: String(c.creator?.nickName ?? ""),
-          orderCount: Number(c.creator?.completedOrders ?? 0),
-          availableUsdt: Number(c.availableAmount ?? 0),
-          price: Number(c.unitPrice ?? 0),
-          isOwner: String(c.isOwner) === "true",
-        }))
+        all.map((c: any) => {
+          // minOrderSize/maxOrderSize vienen en FIAT (confirmado más abajo
+          // en este archivo, donde se compara precio*cantidadUSDT contra
+          // minOrderSize para saldo insuficiente) -- hay que pasarlos a
+          // USDT dividiendo por el precio del anuncio para que el estimado
+          // de "Vendido" (en USDT) tenga sentido.
+          const price = Number(c.unitPrice ?? 0);
+          const minOrder = Number(c.minOrderSize ?? 0);
+          const maxOrder = Number(c.maxOrderSize ?? 0);
+          const avgOrderFiat = minOrder > 0 && maxOrder > 0 ? (minOrder + maxOrder) / 2 : 0;
+          return {
+            sellerKey: String(c.creator?.userId ?? c.creator?.nickName ?? ""),
+            nickName: String(c.creator?.nickName ?? ""),
+            orderCount: Number(c.creator?.completedOrders ?? 0),
+            availableUsdt: Number(c.availableAmount ?? 0),
+            price,
+            isOwner: String(c.isOwner) === "true",
+            // Promedio simple min/max del anuncio (ya en USDT) -- usado
+            // como piso estimado de "Vendido" para terceros cuando OKX
+            // recrea su anuncio y el estimado por fotos queda en 0 (ver
+            // seller-ledger.ts).
+            orderSizeEstimate: avgOrderFiat > 0 && price > 0 ? avgOrderFiat / price : 0,
+          };
+        })
       ).catch(() => {});
 
       return all;

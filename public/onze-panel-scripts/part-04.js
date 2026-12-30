@@ -8443,14 +8443,14 @@ function addP2PBotStyles(){
                   <td style="text-align:right;padding:6px;color:#94a3b8;background:transparent;border-bottom:none;">${r.sharePct}%</td>
                   <td style="text-align:right;padding:6px;color:#94a3b8;background:transparent;border-bottom:none;">${r.currentAdsCount}</td>
                   <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:#94a3b8;background:transparent;border-bottom:none;">${r.currentAvgPrice ? r.currentAvgPrice.toLocaleString('es-CL', {maximumFractionDigits:2}) : '—'}</td>
-                  <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:#e2e8f0;background:transparent;border-bottom:none;">${r.usdtSoldInWindow > 0 ? r.usdtSoldInWindow.toLocaleString('es-CL') : '—'}</td>
+                  <td style="text-align:right;padding:6px;font-family:ui-monospace,monospace;color:${r.isRoughEstimate ? '#94a3b8' : '#e2e8f0'};background:transparent;border-bottom:none;" title="${r.isRoughEstimate ? 'Estimado aproximado: OKX recrea el anuncio al venderse, así que no se ve la baja real de USDT -- se calcula como órdenes nuevas × tamaño típico de orden del anuncio.' : ''}">${r.usdtSoldInWindow > 0 ? (r.isRoughEstimate ? '~' : '') + r.usdtSoldInWindow.toLocaleString('es-CL') : '—'}</td>
                   <td style="text-align:right;padding:6px 4px;color:#94a3b8;background:transparent;border-bottom:none;">${r.ordersInWindow || '—'}</td>
                 </tr>`;
             }).join("")}
           </tbody>
         </table>
         </div>
-        <div style="margin-top:10px;font-size:11px;color:#64748b;">USDT/Parte/Anuncios/Precio medio = foto en vivo del mercado (como aparece ahora). Vendido/Órdenes en TU fila = dato 100% real (tus órdenes reales). En el resto = estimado por fotos del mercado cada 5 min -- puede quedar por debajo de lo real si ese vendedor repone su anuncio rápido (ningún exchange expone el historial real de otra cuenta). Se va llenando solo con el tiempo.</div>
+        <div style="margin-top:10px;font-size:11px;color:#64748b;">USDT/Parte/Anuncios/Precio medio = foto en vivo del mercado (como aparece ahora). Vendido/Órdenes en TU fila = dato 100% real (tus órdenes reales). En el resto = estimado por fotos del mercado cada 1 min -- puede quedar por debajo de lo real si ese vendedor repone su anuncio rápido (ningún exchange expone el historial real de otra cuenta). Los valores con "~" (solo en OKX) son un estimado más aproximado: OKX recrea el anuncio en cada venta, así que ahí se calcula como órdenes nuevas × tamaño típico de orden del anuncio. Se va llenando solo con el tiempo.</div>
       `;
     }catch(e){
       body.innerHTML = `<div style="color:#f87171;font-size:13px;text-align:center;padding:20px 0;">${e.message}</div>`;

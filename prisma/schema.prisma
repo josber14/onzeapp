@@ -1567,6 +1567,14 @@ model P2PSellerSnapshot {
   avgPrice      Float    @default(0)
   adsCount      Int      @default(1)
   isOwner       Boolean  @default(false)
+  // Promedio de (minOrderSize+maxOrderSize)/2 de los anuncios del vendedor
+  // en esta foto -- solo se usa en OKX (dic 2026): ese exchange cancela y
+  // recrea el anuncio en cada update, así que el disponible puede saltar
+  // para arriba justo después de una venta real -- el estimado por
+  // diferencia de fotos (ver computeSellerLedger) nunca detecta esa venta,
+  // sin importar qué tan seguido se saque la foto. Para terceros en OKX se
+  // usa esto * ordenes nuevas (dato SÍ confiable) como piso estimado.
+  avgOrderSizeEstimate Float @default(0)
   capturedAt    DateTime @default(now())
   Tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
