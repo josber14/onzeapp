@@ -5124,10 +5124,13 @@
 
     const modalExchange = window.__p2pModalExchange || window.__p2pResumenExchange || "binance";
     const modalFiat = window.__p2pModalFiat || window.botActivePair || "CLP";
-    // La vista "Total" combinada solo muestra el resumen de HOY -- no tiene
-    // sentido comparar semana/mes/histórico mezclando los 3 exchanges acá,
-    // cada uno se revisa por separado si hace falta más detalle.
-    if(modalExchange === "all") range = "today";
+    // Pedido explícito del usuario (dic 2026): la vista "Total" combinada
+    // (los 3 exchanges juntos) ahora también puede filtrarse por Mes/Hoy/
+    // Ayer/7 días/rango personalizado, igual que una sola cuenta -- antes
+    // se forzaba siempre a "Hoy". getP2PRangeStatsFromCapacity/
+    // getP2PDailyBreakdownFromCapacity ya suman los 3 exchanges sin filtrar
+    // cuando exchange es "all" para CUALQUIER rango (no es exclusivo de
+    // "today"), así que no hacía falta ningún otro cambio de cómputo.
     // Cacheado para poder re-renderizar con el mismo rango después de
     // registrar/borrar un retiro o gasto (ver p2pWithdrawRegister/Delete).
     window.__p2pLastRange = range;
@@ -5165,6 +5168,14 @@
     const p2pPpmClp = p2pHasPpmPct ? Number(dataAll.clpReceived || 0) * (p2pPpmPct / 100) : null;
     const p2pPpmUsdt = (p2pHasPpmPct && dataAll.avgSellPrice > 0) ? p2pPpmClp / dataAll.avgSellPrice : null;
 
+    // Comisión operadora (dic 2026, pedido explícito del usuario): % editable
+    // (default 10, ver /api/p2p/commission-config) sobre la Ganancia (ya con
+    // comisión descontada) de ESTE exchange/cuenta en particular (usa `data`,
+    // no `dataAll`) -- "el 10% de la ganancia total que hace cada exchange".
+    const p2pCommissionPct = window.__p2pCommissionPct !== null && window.__p2pCommissionPct !== undefined ? window.__p2pCommissionPct : 10;
+    const p2pCommissionClp = Number(data.profitClp || 0) * (p2pCommissionPct / 100);
+    const p2pCommissionUsdt = Number(data.profitUsdt || 0) * (p2pCommissionPct / 100);
+
     const p2pTodayStr = p2pChileDayKey(new Date());
     const p2pPrevMonthDate = new Date(p2pTodayStr + "T12:00:00");
     p2pPrevMonthDate.setMonth(p2pPrevMonthDate.getMonth() - 1);
@@ -5187,12 +5198,8 @@
 
     content.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
-        ${modalExchange === "all" ? `
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <span style="border:1px solid rgba(52,211,153,.65);background:rgba(52,211,153,.16);color:#34d399;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:950;">Hoy · Total combinado</span>
-        </div>
-        ` : `
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${modalExchange === "all" ? `<span style="display:flex;align-items:center;border:1px solid rgba(52,211,153,.65);background:rgba(52,211,153,.16);color:#34d399;border-radius:999px;padding:0 14px;font-size:13px;font-weight:950;">Total combinado</span>` : ""}
           ${p2pDetailFilterButton("month", range)}
           ${p2pDetailFilterButton("today", range)}
           ${p2pDetailFilterButton("yesterday", range)}
@@ -5220,7 +5227,6 @@
             border-radius:999px;padding:6px 14px;font-size:12px;font-weight:950;cursor:pointer;
           ">Ver</button>
         </div>
-        `}
       </div>
 
       <div class="p2p-dashboard-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
@@ -5262,6 +5268,15 @@
                   ? `${p2pPpmUsdt !== null ? p2pCapMoney(p2pPpmUsdt, 2) + " USDT · " : ""}${p2pCapMoney(p2pPpmPct, 2)}% del ${fiat} recibido — click para editar`
                   : "Click para definir el % (pendiente con tu contadora)",
                 onClick: "window.p2pOpenPpmModal()", title: "Click para editar el % de PPM",
+              }
+            ),
+            p2pDashCard(
+              "Comisión operadora",
+              sign + p2pCapMoney(Math.abs(p2pCommissionUsdt), 2) + " USDT",
+              {
+                color: "#38bdf8",
+                sub: `${p2pCapMoney(p2pCommissionPct, 2)}% de la ganancia ${exLabel} — click para editar`,
+                onClick: "window.p2pOpenCommissionModal()", title: "Click para editar el % de comisión operadora",
               }
             ),
           ];
@@ -5891,9 +5906,11 @@
     // Estadísticas del socio.
     Promise.all([
       fetch('/api/p2p/ppm-config').then(r => r.json()).catch(() => ({ ok: false })),
+      fetch('/api/p2p/commission-config').then(r => r.json()).catch(() => ({ ok: false })),
       fetch('/api/p2p/withdrawals?fiat=' + window.__p2pModalFiat).then(r => r.json()).catch(() => ({ ok: false })),
-    ]).then(([ppmRes, wRes]) => {
+    ]).then(([ppmRes, commissionRes, wRes]) => {
       window.__p2pPpmPct = (ppmRes.ok && ppmRes.value !== null && ppmRes.value !== undefined) ? Number(ppmRes.value) : null;
+      window.__p2pCommissionPct = (commissionRes.ok && commissionRes.value !== null && commissionRes.value !== undefined) ? Number(commissionRes.value) : 10;
       if(wRes.ok){
         window.__p2pWithdrawalsRawByFiat[window.__p2pModalFiat] = wRes.withdrawals || [];
         window.recomputeP2PTotalWithdrawn(window.__p2pModalFiat);
@@ -6112,6 +6129,59 @@
       document.getElementById('p2pPpmModal')?.remove();
       if(typeof renderP2PRangeDetailContent === 'function') renderP2PRangeDetailContent(window.__p2pLastRange || 'today');
       if(typeof showToast === 'function') showToast('% de PPM guardado');
+    } else if(error){
+      error.textContent = r.error || 'Error al guardar';
+    }
+  };
+
+  // % de Comisión operadora (dic 2026) -- espejo exacto de p2pOpenPpmModal/
+  // p2pSavePpm, guardado en Tenant.p2pCommissionPct (ver
+  // /api/p2p/commission-config). Default 10% si nunca se configuró.
+  window.p2pOpenCommissionModal = function(){
+    let modal = document.getElementById('p2pCommissionModal');
+    if(modal) modal.remove();
+
+    modal = document.createElement('div');
+    modal.id = 'p2pCommissionModal';
+    modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:1000002;display:flex;align-items:center;justify-content:center;padding:20px;';
+
+    const current = window.__p2pCommissionPct !== null && window.__p2pCommissionPct !== undefined ? window.__p2pCommissionPct : 10;
+    modal.innerHTML = `
+      <div style="background:#071828;border:1px solid #1a3a5a;border-radius:16px;padding:24px;max-width:420px;width:100%;">
+        <h3 style="color:#00d4ff;margin-bottom:8px;">% de Comisión operadora</h3>
+        <p style="color:#aaa;font-size:13px;margin-bottom:16px;">Porcentaje a aplicar sobre la Ganancia (ya con comisión descontada) de cada exchange/cuenta.</p>
+        <input id="p2pCommissionInput" type="number" step="0.01" min="0" max="100" placeholder="Ej: 10" value="${current}" style="
+          width:100%;padding:10px;border-radius:8px;border:1px solid #2a4a6a;background:#0a1929;color:#fff;font-size:14px;margin-bottom:8px;
+        ">
+        <div id="p2pCommissionError" style="color:#fca5a5;font-size:12px;min-height:16px;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" onclick="document.getElementById('p2pCommissionModal')?.remove()" style="padding:8px 16px;background:#2a4a6a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Cancelar</button>
+          <button type="button" onclick="window.p2pSaveCommission()" style="padding:8px 16px;background:#00d4ff;color:#001824;border:none;border-radius:6px;cursor:pointer;font-weight:800;">Guardar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  };
+
+  window.p2pSaveCommission = async function(){
+    const input = document.getElementById('p2pCommissionInput');
+    const error = document.getElementById('p2pCommissionError');
+    const value = Number(input?.value);
+    if(!isFinite(value) || value < 0 || value > 100){
+      if(error) error.textContent = 'Ingresa un porcentaje válido (0-100).';
+      return;
+    }
+    const res = await fetch('/api/p2p/commission-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value }),
+    });
+    const r = await res.json();
+    if(r.ok){
+      window.__p2pCommissionPct = r.value;
+      document.getElementById('p2pCommissionModal')?.remove();
+      if(typeof renderP2PRangeDetailContent === 'function') renderP2PRangeDetailContent(window.__p2pLastRange || 'today');
+      if(typeof showToast === 'function') showToast('% de Comisión operadora guardado');
     } else if(error){
       error.textContent = r.error || 'Error al guardar';
     }

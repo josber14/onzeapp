@@ -37,6 +37,12 @@ model Tenant {
   isOnzeInternal          Boolean                 @default(false)
   active                  Boolean                 @default(true)
   p2pPpmPct               Decimal?                @db.Decimal(6, 3)
+  // Comisión operadora (dic 2026, pedido explícito del usuario): % editable
+  // sobre la Ganancia (ya con comisión descontada) de CADA exchange/cuenta
+  // por separado (ONZE o ZINPLE, lo que esté viendo en el modal) -- null
+  // significa "nunca configurado", el default de 10% se aplica en la propia
+  // ruta /api/p2p/commission-config, no acá.
+  p2pCommissionPct        Decimal?                @db.Decimal(6, 3)
   // Pedido explícito del usuario (ago 2026), pensando el sistema como
   // vendible a otros clientes: el selector "ONZE/ZINPLE" (2 cuentas
   // Binance) y la pestaña "Skipo" del panel P2P son cosas específicas del
