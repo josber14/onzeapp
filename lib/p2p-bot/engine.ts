@@ -4836,9 +4836,41 @@ async function autoCloseCycle(
 
   const startMs = Number(cycle.startTime);
   const endMs = Date.now();
-  let stats: any = exchange === "binance"
-    ? await computeCycleOrderStats(client, startMs, endMs, recentOrders, side)
-    : await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, side, label);
+  let stats: any;
+  if (exchange === "binance") {
+    // Blindaje (dic 2026): el historial de Binance que usa computeCycleOrderStats
+    // puede "perder" una orden ya completada en CUALQUIER punto de la ventana del
+    // ciclo, no solo justo al cerrar -- confirmado en vivo: el ciclo 1618 se
+    // cerró sin una venta real de 20 minutos antes (1.056,20 USDT / $1.100.000
+    // CLP), que Binance nunca dejó de reconocer como completada, simplemente no
+    // vino en esa consulta puntual de historial. `recentOrders` (arriba) solo
+    // cubre las últimas 20 órdenes, que no alcanza para cubrir ventanas largas.
+    // Acá se cruza además con lo que el propio bot ya sincronizó en
+    // P2PBotOrder durante todo el ciclo (independiente del historial de
+    // Binance) -- esa fuente nunca le erró a esta venta, así que sirve de
+    // resguardo real si el historial vuelve a fallar.
+    const localOrders = await prisma.p2PBotOrder.findMany({
+      where: {
+        tenantId,
+        exchange,
+        label,
+        executedAt: { gte: new Date(startMs), lte: new Date(endMs) },
+      },
+    });
+    const localAsExtra = localOrders
+      .filter((o: any) => (o.tradeType || "SELL") === side)
+      .map((o: any) => ({
+        orderNumber: o.orderNumber,
+        orderStatus: o.status,
+        fiat: o.fiat,
+        amount: Number(o.amount),
+        totalPrice: Number(o.totalPrice),
+        createTime: o.executedAt.getTime(),
+      }));
+    stats = await computeCycleOrderStats(client, startMs, endMs, [...recentOrders, ...localAsExtra], side);
+  } else {
+    stats = await computeLocalCycleStats(prisma, tenantId, exchange, startMs, endMs, side, label);
+  }
 
   // Botón "Sacar del ciclo" (ago 2026): mismo criterio que el cierre manual
   // (app/api/p2p/cycle/close/route.ts) -- lo apartado sin reclamar no debe
