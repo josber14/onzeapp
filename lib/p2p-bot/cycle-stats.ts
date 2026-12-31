@@ -201,20 +201,34 @@ export async function computeLocalCycleStats(
     totalClp += Math.round(Number(o.totalPrice) || 0);
   }
 
-  const firstOrder = completed[0] || null;
-  const lastOrder = completed[completed.length - 1] || null;
+  // Bug real (confirmado en vivo, 31 dic 2026): esta función devolvía las
+  // filas crudas de P2PBotOrder en `orders` -- esas filas tienen `executedAt`
+  // (un Date), NO `createTime`. recomputeStatsFromOrders/mergeExtraOrdersIntoStats
+  // (cycle/close y cycle/status, al sumar una venta reclamada vía "Sacar del
+  // ciclo"/set-aside) solo saben leer `createTime` para ordenar por fecha --
+  // al no encontrarlo en las órdenes normales, las trataba como si fueran de
+  // 1970, invirtiendo cuál era la primera y cuál la última orden del ciclo, y
+  // terminando en una fecha inválida al cerrar. Se normaliza acá mismo, en el
+  // único lugar que arma esta lista, para que CUALQUIER consumidor de
+  // `orders`/`firstOrder`/`lastOrder` reciba siempre el mismo formato
+  // (orderNumber, totalPrice, amount, createTime en milisegundos) sin importar
+  // si la orden vino del bot o se agregó a mano.
+  const normalizedOrders = completed.map((o: any) => ({
+    orderNumber: o.orderNumber,
+    totalPrice: o.totalPrice,
+    amount: o.amount,
+    createTime: o.executedAt.getTime(),
+  }));
+  const firstOrder = normalizedOrders[0] || null;
+  const lastOrder = normalizedOrders[normalizedOrders.length - 1] || null;
 
   return {
     totalUsdt,
     totalBinanceClp: totalClp,
     orderCount: completed.length,
-    firstOrder: firstOrder
-      ? { orderNumber: firstOrder.orderNumber, totalPrice: firstOrder.totalPrice, createTime: firstOrder.executedAt.getTime() }
-      : null,
-    lastOrder: lastOrder
-      ? { orderNumber: lastOrder.orderNumber, totalPrice: lastOrder.totalPrice, createTime: lastOrder.executedAt.getTime() }
-      : null,
-    orders: completed,
+    firstOrder,
+    lastOrder,
+    orders: normalizedOrders,
   };
 }
 
