@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { BinanceP2PClient } from "@/lib/p2p-bot/binance-adapter";
+import { BybitP2PClient, getBybitCredentials, bybitOrderGroup } from "@/lib/p2p-bot/bybit-adapter";
+import { OkxP2PClient, getOkxCredentials, okxOrderIsFinal } from "@/lib/p2p-bot/okx-adapter";
 import { computeCycleOrderStats, computeLocalCycleStats, mapCycleOrdersForDisplay, excludeOrdersFromStats, mergeExtraOrdersIntoStats } from "@/lib/p2p-bot/cycle-stats";
 
 export const runtime = "nodejs";
@@ -37,7 +39,17 @@ export async function POST(req: NextRequest) {
     const startMs = Number(cycle.startTime);
     const endMs = Date.now();
 
-    let stats: any;
+    // Blindaje (dic 2026): el cierre AUTOMÁTICO (autoCloseCycle, engine.ts)
+    // ya esperaba a que no quedara ninguna orden reciente sin llegar a un
+    // estado FINAL antes de cerrar -- este botón de cierre MANUAL nunca tuvo
+    // ese mismo chequeo. Confirmado en vivo (31 dic 2026): una venta real de
+    // OKX (200.000 CLP) quedó afuera de un ciclo cerrado a mano porque en el
+    // instante del click todavía estaba en un estado intermedio (pagada, sin
+    // liberar) -- minutos después sí se completó, pero el ciclo ya estaba
+    // cerrado y guardado para siempre. Mismo criterio que autoCloseCycle,
+    // repetido acá para los 3 exchanges.
+    let hasPending = false;
+    let client: any = null;
     if (exchange === "binance") {
       const creds = await prisma.binanceCredentials.findFirst({
         where: { tenantId: session.tenantId, isActive: true, label },
@@ -46,7 +58,37 @@ export async function POST(req: NextRequest) {
       if (!creds) {
         return Response.json({ ok: false, error: "Sin credenciales Binance" });
       }
-      const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
+      client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
+      const FINAL_ORDER_STATUSES = new Set(["COMPLETED", "CANCELLED", "CANCELLED_BY_SYSTEM"]);
+      const recentOrdersRes = await client.getOrders({ page: 1, rows: 20 });
+      const recentOrders = recentOrdersRes?.data || [];
+      hasPending = recentOrders.some((o: any) => !FINAL_ORDER_STATUSES.has(o.orderStatus));
+    } else if (exchange === "okx") {
+      const creds = await getOkxCredentials(session.tenantId, label);
+      if (creds && creds.passphrase) {
+        const okxClient = new OkxP2PClient(creds.apiKey, creds.secretKey, creds.passphrase);
+        const recentOrdersRes = await okxClient.getOrders({ page: 1, limit: 20, side: "all" });
+        const recentOrders = recentOrdersRes?.data || [];
+        hasPending = recentOrders.some((o: any) => !okxOrderIsFinal(o.orderStatus));
+      }
+    } else if (exchange === "bybit") {
+      const creds = await getBybitCredentials(session.tenantId, label);
+      if (creds) {
+        const bybitClient = new BybitP2PClient(creds.apiKey, creds.secretKey);
+        const recentOrdersRes = await bybitClient.getOrders({ page: 1, size: 20 });
+        const recentOrders = recentOrdersRes?.result?.items || [];
+        hasPending = recentOrders.some((o: any) => bybitOrderGroup(Number(o.status)) === "pending");
+      }
+    }
+    if (hasPending) {
+      return Response.json({
+        ok: false,
+        error: "Hay una orden sin resolver todavía (pagada pero sin liberar, por ejemplo) -- esperá un momento a que se resuelva y volvé a intentar cerrar el ciclo.",
+      });
+    }
+
+    let stats: any;
+    if (exchange === "binance") {
       stats = await computeCycleOrderStats(client, startMs, endMs, [], side);
     } else {
       // Bybit/OKX: sin API de historial propia integrada acá todavía --
@@ -75,8 +117,15 @@ export async function POST(req: NextRequest) {
 
     const totalManualClp = Number(cycle.totalManualClp);
 
-    const closed = await prisma.p2PCycle.update({
-      where: { id: cycle.id },
+    // Blindaje (dic 2026): el `update` de abajo no tenía ninguna protección
+    // contra un doble-cierre (dos clicks, o un cierre manual corriendo casi
+    // al mismo tiempo que uno automático) -- el segundo en terminar podía
+    // pisar silenciosamente el resultado correcto del primero. `updateMany`
+    // con `status: "active"` en el where hace que solo UNO de los dos pueda
+    // ganar la carrera; el que pierde recibe un error claro en vez de
+    // corromper el ciclo ya cerrado por el otro.
+    const updateResult = await prisma.p2PCycle.updateMany({
+      where: { id: cycle.id, status: "active" },
       data: {
         status: "closed",
         endTime: new Date(endMs),
@@ -97,8 +146,11 @@ export async function POST(req: NextRequest) {
         // mapCycleOrdersForDisplay / P2PCycle.ordersJson).
         ordersJson: mapCycleOrdersForDisplay(orders),
       },
-      include: { manualSales: true },
     });
+    if (updateResult.count === 0) {
+      return Response.json({ ok: false, error: "Este ciclo ya se cerró (otra solicitud se adelantó) -- recargá para ver el resultado." });
+    }
+    const closed = await prisma.p2PCycle.findUnique({ where: { id: cycle.id }, include: { manualSales: true } });
 
     return Response.json({
       ok: true,
