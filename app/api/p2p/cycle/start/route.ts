@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { BinanceP2PClient } from "@/lib/p2p-bot/binance-adapter";
-import { okxOrderGroup } from "@/lib/p2p-bot/okx-adapter";
+import { resolveSetAsideOrders } from "@/lib/p2p-bot/cycle-stats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,55 +40,9 @@ export async function POST(req: NextRequest) {
     // órdenes en curso SOLO (sin que el usuario las haya mirado y confirmado
     // a mano, como sí pasaba siempre con el botón "Sacar del ciclo"), acá hay
     // que volver a chequear el resultado REAL de cada una antes de sumarla al
-    // ciclo que arranca: si de verdad se completó, se reclama; si se
-    // canceló, se descarta (nunca debe contar); si sigue sin resolver, se
-    // deja igual -- se vuelve a intentar la próxima vez que arranque un ciclo.
-    const pendingSetAside = await prisma.p2PCycleSetAsideOrder.findMany({
-      where: { tenantId, exchange, label, side, claimedByCycleId: null, discarded: false },
-    });
-    const confirmedCompletedOrderNumbers = new Set<string>();
-    if (pendingSetAside.length) {
-      const toDiscardIds: number[] = [];
-      if (exchange === "binance") {
-        const creds = await prisma.binanceCredentials.findFirst({
-          where: { tenantId, isActive: true, label },
-          orderBy: { id: "asc" },
-        });
-        if (creds) {
-          const client = new BinanceP2PClient(creds.apiKey, creds.secretKey);
-          const recentOrdersRes = await client.getOrders({ page: 1, rows: 100 });
-          const recentOrders = recentOrdersRes?.data || [];
-          const statusByOrderNumber = new Map<string, string>();
-          for (const o of recentOrders) statusByOrderNumber.set(String(o.orderNumber), o.orderStatus);
-          for (const row of pendingSetAside) {
-            const status = statusByOrderNumber.get(row.orderNumber);
-            if (status === "COMPLETED") confirmedCompletedOrderNumbers.add(row.orderNumber);
-            else if (status === "CANCELLED" || status === "CANCELLED_BY_SYSTEM") toDiscardIds.push(row.id);
-          }
-        }
-      } else {
-        // Bybit/OKX ya sincronizan sus órdenes reales a P2PBotOrder en cada
-        // vuelta del bot (ver engine.ts) -- alcanza con lo que ya guardó,
-        // sin necesidad de volver a llamar al exchange.
-        const rows = await prisma.p2PBotOrder.findMany({
-          where: { tenantId, exchange, label, orderNumber: { in: pendingSetAside.map((o) => o.orderNumber) } },
-          select: { orderNumber: true, status: true },
-        });
-        const statusByOrderNumber = new Map(rows.map((r) => [r.orderNumber, r.status]));
-        for (const row of pendingSetAside) {
-          const rawStatus = statusByOrderNumber.get(row.orderNumber);
-          if (rawStatus === undefined) continue;
-          const group = exchange === "okx"
-            ? okxOrderGroup(rawStatus)
-            : (rawStatus === "completed" ? "completed" : ["cancelled", "pay_fail"].includes(rawStatus) ? "cancelled" : "pending");
-          if (group === "completed") confirmedCompletedOrderNumbers.add(row.orderNumber);
-          else if (group === "cancelled") toDiscardIds.push(row.id);
-        }
-      }
-      if (toDiscardIds.length) {
-        await prisma.p2PCycleSetAsideOrder.updateMany({ where: { id: { in: toDiscardIds } }, data: { discarded: true } });
-      }
-    }
+    // ciclo que arranca (misma función que usa cada refresco en vivo del
+    // ciclo activo, ver status/route.ts -- resolveSetAsideOrders).
+    const { confirmedCompletedOrderNumbers } = await resolveSetAsideOrders(prisma, tenantId, exchange, label, side);
 
     const result = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${tenantId}, hashtext(${exchange + ":" + label + ":" + side}))`;

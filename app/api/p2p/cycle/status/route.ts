@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { verifySessionToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { BinanceP2PClient } from "@/lib/p2p-bot/binance-adapter";
-import { computeCycleOrderStats, computeLocalCycleStats, computeCycleProductionStats, excludeOrdersFromStats, mergeExtraOrdersIntoStats } from "@/lib/p2p-bot/cycle-stats";
+import { computeCycleOrderStats, computeLocalCycleStats, computeCycleProductionStats, excludeOrdersFromStats, mergeExtraOrdersIntoStats, resolveSetAsideOrders } from "@/lib/p2p-bot/cycle-stats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +77,32 @@ export async function GET(req: NextRequest) {
 
     if (active) {
       const startMs = Number(active.startTime);
+
+      // Pedido explícito del usuario (ene 2027): una venta apartada (orden
+      // que seguía en curso al cerrar el ciclo anterior) no debe quedar
+      // esperando a que arranque OTRO ciclo para resolverse -- acá, en cada
+      // refresco en vivo del ciclo activo, se vuelve a confirmar su
+      // resultado real y, si ya se completó de verdad, se reclama YA MISMO
+      // para este mismo ciclo (deja de verse como "apartada"). Se salta la
+      // parte de Binance cuando basicOnly pide evitar justamente la llamada
+      // lenta a la API en vivo (mismo criterio que el resto de este archivo).
+      if (!(exchange === "binance" && basicOnly)) {
+        try {
+          const { confirmedCompletedOrderNumbers } = await resolveSetAsideOrders(prisma, session.tenantId, exchange, label, side);
+          if (confirmedCompletedOrderNumbers.size) {
+            await prisma.p2PCycleSetAsideOrder.updateMany({
+              where: {
+                tenantId: session.tenantId, exchange, label, side, claimedByCycleId: null, discarded: false,
+                orderNumber: { in: Array.from(confirmedCompletedOrderNumbers) },
+              },
+              data: { claimedByCycleId: active.id, claimedAt: new Date() },
+            });
+          }
+        } catch (e: any) {
+          console.log(`[cycle/status] resolveSetAsideOrders ERROR ${diagTag} (${Date.now() - diagT0}ms) ${e?.name} ${e?.message}`);
+        }
+      }
+
       try {
         let stats: any = null;
         // Bug real confirmado en vivo (dic 2026): basicOnly nació para
