@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
     if (!session?.tenantId) {
       return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
     }
+    const tenantId = session.tenantId;
 
     const body = await req.json().catch(() => ({}));
     const label = body.label || "ONZE";
@@ -39,17 +40,18 @@ export async function POST(req: NextRequest) {
     const startMs = Number(cycle.startTime);
     const endMs = Date.now();
 
-    // Blindaje (dic 2026): el cierre AUTOMÁTICO (autoCloseCycle, engine.ts)
-    // ya esperaba a que no quedara ninguna orden reciente sin llegar a un
-    // estado FINAL antes de cerrar -- este botón de cierre MANUAL nunca tuvo
-    // ese mismo chequeo. Confirmado en vivo (31 dic 2026): una venta real de
-    // OKX (200.000 CLP) quedó afuera de un ciclo cerrado a mano porque en el
-    // instante del click todavía estaba en un estado intermedio (pagada, sin
-    // liberar) -- minutos después sí se completó, pero el ciclo ya estaba
-    // cerrado y guardado para siempre. Mismo criterio que autoCloseCycle,
-    // repetido acá para los 3 exchanges.
-    let hasPending = false;
+    // Pedido explícito del usuario (ene 2027): el cierre MANUAL ya NO espera
+    // a que una orden en curso se resuelva -- "no se sabe si la van a
+    // completar o no (puede pagar o cancelar) -- el ciclo debe ver solo lo
+    // que ya está completado". En vez de bloquear el botón, cualquier orden
+    // que siga sin resolver en el instante de cerrar se aparta SOLA (mismo
+    // mecanismo que el botón manual "Sacar del ciclo", pero automático, sin
+    // que el usuario tenga que tocar nada). El total de este ciclo nunca la
+    // cuenta (no está completada todavía); cuando se confirme su resultado
+    // real, el próximo ciclo que arranque la reclama o la descarta (ver
+    // start/route.ts) según haya terminado en venta real o en cancelación.
     let client: any = null;
+    const autoSetAsideOrders: { orderNumber: string; amount: number; totalPrice: number; createTime: number }[] = [];
     if (exchange === "binance") {
       const creds = await prisma.binanceCredentials.findFirst({
         where: { tenantId: session.tenantId, isActive: true, label },
@@ -62,14 +64,24 @@ export async function POST(req: NextRequest) {
       const FINAL_ORDER_STATUSES = new Set(["COMPLETED", "CANCELLED", "CANCELLED_BY_SYSTEM"]);
       const recentOrdersRes = await client.getOrders({ page: 1, rows: 20 });
       const recentOrders = recentOrdersRes?.data || [];
-      hasPending = recentOrders.some((o: any) => !FINAL_ORDER_STATUSES.has(o.orderStatus));
+      for (const o of recentOrders) {
+        if (FINAL_ORDER_STATUSES.has(o.orderStatus)) continue;
+        const t = Number(o.createTime) || Number(o.createDate) || 0;
+        if (t < startMs || t > endMs) continue;
+        autoSetAsideOrders.push({ orderNumber: String(o.orderNumber), amount: Number(o.amount) || 0, totalPrice: Number(o.totalPrice) || 0, createTime: t });
+      }
     } else if (exchange === "okx") {
       const creds = await getOkxCredentials(session.tenantId, label);
       if (creds && creds.passphrase) {
         const okxClient = new OkxP2PClient(creds.apiKey, creds.secretKey, creds.passphrase);
         const recentOrdersRes = await okxClient.getOrders({ page: 1, limit: 20, side: "all" });
         const recentOrders = recentOrdersRes?.data || [];
-        hasPending = recentOrders.some((o: any) => !okxOrderIsFinal(o.orderStatus));
+        for (const o of recentOrders) {
+          if (okxOrderIsFinal(o.orderStatus)) continue;
+          const t = Number(o.createdTimestamp) || 0;
+          if (t < startMs || t > endMs) continue;
+          autoSetAsideOrders.push({ orderNumber: String(o.orderId), amount: Number(o.cryptoAmount) || 0, totalPrice: Number(o.fiatAmount) || 0, createTime: t });
+        }
       }
     } else if (exchange === "bybit") {
       const creds = await getBybitCredentials(session.tenantId, label);
@@ -77,14 +89,28 @@ export async function POST(req: NextRequest) {
         const bybitClient = new BybitP2PClient(creds.apiKey, creds.secretKey);
         const recentOrdersRes = await bybitClient.getOrders({ page: 1, size: 20 });
         const recentOrders = recentOrdersRes?.result?.items || [];
-        hasPending = recentOrders.some((o: any) => bybitOrderGroup(Number(o.status)) === "pending");
+        for (const o of recentOrders) {
+          if (bybitOrderGroup(Number(o.status)) !== "pending") continue;
+          const t = Number(o.createDate) || 0;
+          if (t < startMs || t > endMs) continue;
+          autoSetAsideOrders.push({ orderNumber: String(o.id), amount: Number(o.notifyTokenQuantity) || 0, totalPrice: Number(o.amount) || 0, createTime: t });
+        }
       }
     }
-    if (hasPending) {
-      return Response.json({
-        ok: false,
-        error: "Hay una orden sin resolver todavía (pagada pero sin liberar, por ejemplo) -- esperá un momento a que se resuelva y volvé a intentar cerrar el ciclo.",
-      });
+    if (autoSetAsideOrders.length) {
+      await prisma.$transaction(
+        autoSetAsideOrders.map((o) =>
+          prisma.p2PCycleSetAsideOrder.upsert({
+            where: { tenantId_exchange_label_orderNumber: { tenantId, exchange, label, orderNumber: o.orderNumber } },
+            update: {},
+            create: {
+              tenantId, exchange, label, side,
+              orderNumber: o.orderNumber, amount: o.amount, totalPrice: o.totalPrice,
+              createTime: new Date(o.createTime),
+            },
+          })
+        )
+      );
     }
 
     let stats: any;
