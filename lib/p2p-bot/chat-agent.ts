@@ -928,7 +928,14 @@ export async function handleVerified(
         body = `Para esta operación transfiere a la siguiente cuenta:\n\n${formatSingleAccount(accounts[0])}`;
       }
 
-      const oldAccountWarning = "⚠️ Esta es la única cuenta válida para este anuncio. Si tienes alguna cuenta nuestra guardada de una operación anterior, por favor no la uses -- puede estar desactualizada.";
+      // Pedido explícito del usuario (ene 2027): un comprador desconfió al ver
+      // una cuenta distinta en el perfil del anuncio de Binance vs la que se
+      // le manda acá en el chat -- ambas son válidas (la del perfil es la que
+      // configuró Binance para el anuncio, esta es la misma para copiar y
+      // pegar), pero sin aclararlo generaba sospecha de fraude. Se mantiene
+      // la advertencia original (no usar una cuenta guardada de una operación
+      // DISTINTA/anterior) para no perder esa protección.
+      const oldAccountWarning = "Podés transferir a la cuenta que te acabamos de enviar acá (para copiar y pegar), o a la cuenta que te aparece en el perfil de nuestro anuncio en Binance -- las dos son válidas para esta operación. Si tenés guardada alguna cuenta nuestra de una operación anterior (de otra compra distinta a esta), esa no la uses -- puede estar desactualizada.";
 
       const greeting = [hello, body, oldAccountWarning, emergencyWarning].filter(Boolean).join("\n\n");
       const sent = await sendAndTrack(client, exchange, order.orderNumber, cs, greeting, createdAtTs);
