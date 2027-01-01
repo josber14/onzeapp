@@ -3859,10 +3859,13 @@
       __p2pMonthProfitCache = { key: monthCacheKey, value: monthlyProfit };
     }
     const accumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[fiat] || 0);
-    // Pedido explícito del usuario (ago 2026): igual que en el capital del
-    // socio, cada retiro/gasto registrado resta al instante del total.
-    const withdrawn = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[fiat] || 0);
-    const total = getP2PInitialCapital(fiat) + accumulatedProfit + monthlyProfit - withdrawn;
+    // Pedido explícito del usuario (ene 2027): un retiro/gasto ya no se
+    // resta acá en vivo -- /api/p2p/withdrawals lo resta UNA SOLA VEZ, al
+    // registrarse, directo de "Ganancia acumulada" (accumulatedProfit de
+    // arriba), para que no siga afectando el total después de aplicado ni
+    // vuelva a aparecer al pasar de mes/año. Restarlo también acá sería
+    // descontarlo dos veces.
+    const total = getP2PInitialCapital(fiat) + accumulatedProfit + monthlyProfit;
 
     // Bug real confirmado en vivo (dic 2026): "Capital P2P" tiene UNA sola
     // tarjeta/elemento compartido en el DOM (#p2pDashVolume), no una por
@@ -4490,8 +4493,11 @@
     const safeStats = typeof calculateP2PCapacityStats === "function" ? (calculateP2PCapacityStats(fiat) || {}) : {};
     const monthlyProfit = Number(getP2PRangeStatsFromCapacity(safeStats, "month").profitUsdt || 0);
     const accumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[fiat] || 0);
-    const totalWithdrawn = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[fiat] || 0);
-    const realTotal = current + accumulatedProfit + monthlyProfit - totalWithdrawn;
+    // Pedido explícito del usuario (ene 2027): los retiros ya no se restan
+    // acá -- quedan fundidos en `accumulatedProfit` apenas se registran (ver
+    // /api/p2p/withdrawals), así que ya no hace falta mostrarlos ni
+    // restarlos por separado.
+    const realTotal = current + accumulatedProfit + monthlyProfit;
 
     if(label) label.textContent = `${p2pCapMoney(realTotal, 2)} USDT`;
     if(breakdown){
@@ -4499,7 +4505,6 @@
       let parts = [`Inicial: ${p2pCapMoney(current, 2)}`];
       if(accumulatedProfit !== 0) parts.push(`Acumulado: ${p2pCapMoney(accumulatedProfit, 2)}`);
       parts.push(`Este mes: ${sign}${p2pCapMoney(Math.abs(monthlyProfit), 2)}`);
-      if(totalWithdrawn > 0) parts.push(`Retirado: -${p2pCapMoney(totalWithdrawn, 2)}`);
       breakdown.textContent = parts.join(" · ") + " USDT";
     }
 
@@ -5149,9 +5154,6 @@
     const dataAll = getP2PRangeStatsFromCapacity(stats, range);
 
     const initialCapital = typeof getP2PInitialCapital === "function" ? getP2PInitialCapital(modalFiat) : 0;
-    // Pedido explícito del usuario (ago 2026): igual que en el capital del
-    // socio, cada retiro/gasto registrado resta al instante del total.
-    const totalWithdrawnUsdt = Number((window.__p2pTotalWithdrawnUsdtByFiat || {})[modalFiat] || 0);
     // "Capital P2P" NO usa el rango elegido arriba (Hoy/Semana/Mes/Total) --
     // siempre es inicial (fijo) + acumulada de meses terminados + ganancia
     // de ESTE MES calendario, igual que updateP2PCapitalCard() (definición
@@ -5159,7 +5161,11 @@
     // antes de volver a tocar esto).
     const capitalMonthProfit = Number(getP2PRangeStatsFromCapacity(stats, "month").profitUsdt || 0);
     const capitalAccumulatedProfit = Number((window.__p2pAccumulatedProfitUsdtByFiat || {})[modalFiat] || 0);
-    const capitalByRange = initialCapital + capitalAccumulatedProfit + capitalMonthProfit - totalWithdrawnUsdt;
+    // Pedido explícito del usuario (ene 2027): los retiros ya no se restan
+    // acá -- quedan fundidos en capitalAccumulatedProfit apenas se registran
+    // (ver /api/p2p/withdrawals), para que no sigan afectando el total
+    // después de aplicados ni vuelvan a aparecer al pasar de mes/año.
+    const capitalByRange = initialCapital + capitalAccumulatedProfit + capitalMonthProfit;
 
     // PPM (SII) del rango elegido -- sobre el CLP recibido TOTAL (todos los
     // exchanges juntos, como el Capital P2P), igual que la tarjeta del socio.
@@ -5257,7 +5263,7 @@
             p2pDashCard(
               "Capital P2P",
               p2pCapMoney(capitalByRange, 2) + " USDT",
-              { color: GREEN, sub: `Inicial: ${p2pCapMoney(initialCapital, 2)} USDT · Este mes: ${sign}${p2pCapMoney(Math.abs(capitalMonthProfit), 2)} USDT${totalWithdrawnUsdt > 0 ? ` · Retirado: -${p2pCapMoney(totalWithdrawnUsdt, 2)} USDT` : ''}` }
+              { color: GREEN, sub: `Inicial: ${p2pCapMoney(initialCapital, 2)} USDT · Este mes: ${sign}${p2pCapMoney(Math.abs(capitalMonthProfit), 2)} USDT` }
             ),
             p2pDashCard(
               "PPM a pagar (SII)",
@@ -5981,6 +5987,11 @@
       if(noteEl) noteEl.value = '';
       if(conceptEl) conceptEl.value = '';
       if(personEl) personEl.value = '';
+      // Pedido explícito del usuario (ene 2027): el retiro ya bajó
+      // "Ganancia acumulada" en el servidor (ver /api/p2p/withdrawals) --
+      // hay que traer ese valor nuevo antes de re-pintar, si no la tarjeta
+      // sigue mostrando el total viejo hasta la próxima recarga de página.
+      if(typeof window.loadP2PInitialCapitalFromServer === 'function') await window.loadP2PInitialCapitalFromServer(fiat);
       await window.loadP2PWithdrawalsFromServer(fiat);
       // renderP2PRangeDetailContent reconstruye TODO el modal (incluyendo un
       // <div id="p2pWithdrawList"> nuevo y vacío) -- por eso p2pWithdrawRenderList()
@@ -6003,6 +6014,10 @@
     });
     const r = await res.json();
     if(r.ok){
+      // Ídem p2pWithdrawRegister: borrar un retiro también devuelve el monto
+      // a "Ganancia acumulada" en el servidor -- hay que traer ese valor
+      // nuevo antes de re-pintar.
+      if(typeof window.loadP2PInitialCapitalFromServer === 'function') await window.loadP2PInitialCapitalFromServer(window.__p2pModalFiat);
       await window.loadP2PWithdrawalsFromServer(window.__p2pModalFiat);
       // Mismo orden que en p2pWithdrawRegister -- reconstruir el modal
       // primero, LUEGO llenar la lista (ver comentario ahí arriba).

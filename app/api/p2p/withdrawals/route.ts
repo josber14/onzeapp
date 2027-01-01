@@ -11,6 +11,13 @@ async function getSession() {
   return verifySessionToken(token);
 }
 
+// Mismo esquema de id que capitalRecordId() en app/api/p2p/initial-capital/route.ts
+// -- el registro especial de P2PCapacity que guarda Inicial/Acumulado de
+// Capital P2P, por tenant y por moneda.
+function capitalRecordId(tenantId: number, fiat: string) {
+  return fiat === "CLP" ? `_p2p_initial_capital_${tenantId}` : `_p2p_initial_capital_${tenantId}_${fiat}`;
+}
+
 // Espejo de /api/partner/withdrawals pero para el "Capital P2P" propio de
 // ONZE (Métricas P2P en el panel) -- una sola bolsa por tenant, sin "label".
 // Dos tipos (`kind`): "retiro" (alguien saca plata) y "gasto" (ej: pago del
@@ -80,9 +87,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Fecha inválida" }, { status: 400 });
   }
 
-  const withdrawal = await prisma.p2PWithdrawal.create({
-    data: { tenantId: session.tenantId, kind, person, amountUsdt, note, withdrawnAt, fiat },
-  });
+  const chileMonth = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" }).slice(0, 7);
+  const capitalId = capitalRecordId(session.tenantId, fiat);
+
+  // Pedido explícito del usuario (ene 2027): un retiro/gasto debe restar UNA
+  // SOLA VEZ, en el momento en que se aplica, y quedar fundido para siempre
+  // en la "Ganancia acumulada" -- antes se guardaba en una lista aparte que
+  // la tarjeta de Capital P2P restaba en vivo para siempre (hasta un
+  // "Empezar de cero" manual), lo que hacía crecer indefinidamente la
+  // distancia entre "Inicial" y el total mostrado. NO se toca "Inicial"
+  // (capacityClp, el aporte original fijo) -- se resta de `usdtAmount`
+  // (Ganancia acumulada), el mismo casillero donde el rollover de fin de mes
+  // ya suma la ganancia de cada mes cerrado, así un retiro de este mes
+  // simplemente baja ese número y sigue sumando bien al pasar de mes.
+  const [withdrawal] = await prisma.$transaction([
+    prisma.p2PWithdrawal.create({
+      data: { tenantId: session.tenantId, kind, person, amountUsdt, note, withdrawnAt, fiat },
+    }),
+    prisma.p2PCapacity.upsert({
+      where: { id: capitalId },
+      update: { usdtAmount: { decrement: amountUsdt } },
+      create: {
+        id: capitalId,
+        tenantId: session.tenantId,
+        capacityClp: 0,
+        buyPrice: 0,
+        usdtAmount: -amountUsdt,
+        provider: "_initial_capital",
+        status: "_capital",
+        date: `${chileMonth}-01`,
+      },
+    }),
+  ]);
 
   return NextResponse.json({
     ok: true,
@@ -108,11 +144,35 @@ export async function DELETE(req: NextRequest) {
   if (!Number.isFinite(id)) {
     return NextResponse.json({ ok: false, error: "Falta id" }, { status: 400 });
   }
-  const result = await prisma.p2PWithdrawal.deleteMany({
+
+  const existing = await prisma.p2PWithdrawal.findFirst({
     where: { id, tenantId: session.tenantId },
   });
-  if (result.count === 0) {
+  if (!existing) {
     return NextResponse.json({ ok: false, error: "Retiro no encontrado" }, { status: 404 });
   }
+
+  // Deshace exactamente el efecto que este retiro aplicó sobre "Ganancia
+  // acumulada" al crearse (ver POST más arriba) -- vuelve a sumarle el mismo
+  // monto, dejando todo como si ese retiro nunca hubiese pasado.
+  const capitalId = capitalRecordId(session.tenantId, existing.fiat);
+  await prisma.$transaction([
+    prisma.p2PWithdrawal.delete({ where: { id: existing.id } }),
+    prisma.p2PCapacity.upsert({
+      where: { id: capitalId },
+      update: { usdtAmount: { increment: Number(existing.amountUsdt) } },
+      create: {
+        id: capitalId,
+        tenantId: session.tenantId,
+        capacityClp: 0,
+        buyPrice: 0,
+        usdtAmount: Number(existing.amountUsdt),
+        provider: "_initial_capital",
+        status: "_capital",
+        date: new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" }).slice(0, 7) + "-01",
+      },
+    }),
+  ]);
+
   return NextResponse.json({ ok: true });
 }
