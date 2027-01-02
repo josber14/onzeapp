@@ -7434,9 +7434,24 @@
         updateP2PDashboardWithCapacity();
       });
       // Auto-refresh cada 30 segundos para detectar cambios de otros dispositivos
+      // Pedido explícito del usuario (ene 2027, plata real afectada): antes
+      // este intervalo solo refrescaba los capacities en sí -- las VENTAS
+      // reales de ambas cuentas (ONZE+ZINPLE) solo se volvían a sincronizar
+      // cuando el usuario hacía alguna acción puntual de Capacity (crear,
+      // completar, etc.) o abría esa pestaña. Si el usuario se quedaba mirando
+      // el Dashboard/Ciclo de Ventas por horas sin tocar Capacity, el capacity
+      // de la otra cuenta (ZINPLE) seguía vendiendo solo en el servidor (su
+      // propio bot nunca para) y el navegador nunca se enteraba -- "Capital
+      // P2P" quedaba calculando con una foto vieja, sin las ventas reales que
+      // ya habían movido el capacity activo en el servidor. Ahora este mismo
+      // tick también llama a renderP2PCapacityPanel(), que ya trae las
+      // ventas de ambas cuentas (ver syncAllLabelsBinanceSalesForCapacity) y
+      // tiene su propio throttle interno de 10s -- así el Dashboard se
+      // mantiene al día solo, sin depender de que el usuario entre a Capacity.
       if(!window.__p2pCapacitySyncInterval){
         window.__p2pCapacitySyncInterval = setInterval(()=>{
           window.syncP2PCapacityFromServer();
+          if(typeof renderP2PCapacityPanel === 'function') renderP2PCapacityPanel();
         }, 30000);
       }
     }
