@@ -66,6 +66,13 @@ export async function POST(req: NextRequest) {
       const recentOrders = recentOrdersRes?.data || [];
       for (const o of recentOrders) {
         if (FINAL_ORDER_STATUSES.has(o.orderStatus)) continue;
+        // "Ciclo de Ventas" (P2PCycle) solo existe para CLP -- igual que
+        // computeCycleOrderStats más abajo. Sin este filtro, una orden
+        // pendiente en OTRA moneda (ej. VES, en la misma cuenta de Binance)
+        // se apartaba bajo este ciclo de CLP sin ninguna relación real
+        // (confirmado en vivo, ene 2027: apareció como "apartada" en el
+        // ciclo CLP de ZINPLE una orden que era de VES).
+        if (o.fiat !== "CLP") continue;
         const t = Number(o.createTime) || Number(o.createDate) || 0;
         if (t < startMs || t > endMs) continue;
         autoSetAsideOrders.push({ orderNumber: String(o.orderNumber), amount: Number(o.amount) || 0, totalPrice: Number(o.totalPrice) || 0, createTime: t });
